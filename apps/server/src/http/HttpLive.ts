@@ -5,7 +5,7 @@
 import { NodeHttpServer } from "@effect/platform-node"
 import { Api } from "@open-seats/domain"
 import { Effect, Layer } from "effect"
-import { HttpMiddleware, HttpRouter, HttpServerRequest } from "effect/http"
+import { HttpMiddleware, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api"
 import { createServer } from "node:http"
 import { AppConfig } from "../AppConfig.ts"
@@ -31,15 +31,29 @@ export const isLocalhostOrigin = (origin: string): boolean => /^http:\/\/localho
 export const CorsLive = HttpRouter.middleware(
   Effect.gen(function*() {
     const config = yield* AppConfig
+    const trustedOrigin = (origin: string) => origin === config.webOrigin || isLocalhostOrigin(origin)
+    const trustedHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i
+    const configuredHost = new URL(config.webOrigin).host
     const cors = HttpMiddleware.cors({
-      allowedOrigins: (origin) => origin === config.webOrigin || isLocalhostOrigin(origin),
+      allowedOrigins: trustedOrigin,
       allowedMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
       maxAge: 600
     })
     return (httpEffect) =>
       Effect.flatMap(
         HttpServerRequest.HttpServerRequest,
-        (request) => request.url.startsWith("/api/") ? cors(httpEffect) : httpEffect
+        (request) => {
+          const host = request.headers.host
+          if (host && host !== configuredHost && !trustedHost.test(host)) {
+            return Effect.succeed(HttpServerResponse.empty({ status: 403 }))
+          }
+          const origin = request.headers.origin
+          if (origin && !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
+            !trustedOrigin(origin) && !/^http:\/\/(?:127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(origin)) {
+            return Effect.succeed(HttpServerResponse.empty({ status: 403 }))
+          }
+          return request.url.startsWith("/api/") ? cors(httpEffect) : httpEffect
+        }
       )
   }),
   { global: true }

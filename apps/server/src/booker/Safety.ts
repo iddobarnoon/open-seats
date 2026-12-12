@@ -23,6 +23,8 @@ export interface Policy {
   readonly attendee: Attendee
   /** Texts that may be typed into a search box: the event's title and the merchant's name. */
   readonly searchTerms: ReadonlyArray<string>
+  readonly bookingUrl: string
+  readonly quantity: number
 }
 
 export const makePolicy = (input: {
@@ -30,8 +32,13 @@ export const makePolicy = (input: {
   readonly bookingKind: BookingKind
   readonly attendee: Attendee
   readonly searchTerms: ReadonlyArray<string>
+  readonly bookingUrl: string
+  readonly quantity: number
 }): Policy => ({
   ...input,
+  attendee: input.mode === "dry_run"
+    ? { name: "Open Seats Test", email: "test@openseats.example", phone: null }
+    : input.attendee,
   commitAllowed: input.mode === "live" && input.bookingKind === "free_rsvp"
 })
 
@@ -111,7 +118,8 @@ export const parseSnapshot = (snapshot: string): Map<string, PageElement> => {
 
 /** The page address from a snapshot's header (`URL: https://…`), if it has one. */
 export const snapshotUrl = (snapshot: string): string | null => {
-  const match = /^URL: (\S+)/m.exec(snapshot)
+  const header = snapshot.split(/^\s*- /m, 1)[0] ?? ""
+  const match = /^URL: (\S+)/m.exec(header)
   return match?.[1] ?? null
 }
 
@@ -121,8 +129,7 @@ const normalize = (label: string): string => squash(label.toLowerCase().replace(
 
 /**
  * Labels of buttons that, at the last step of a flow, register, reserve, order
- * or pay. "Check out", "Continue" and "Next" are left out on purpose: they move
- * to another step and never finish one.
+ * or pay. Other controls require a separate positive check before they can be clicked.
  */
 const COMMIT_LABELS: ReadonlyArray<RegExp> = [
   /\bregist(?:er|ration)\b/,
@@ -152,8 +159,7 @@ const COMMIT_LABELS: ReadonlyArray<RegExp> = [
 /** Whether an element's label reads like a button that registers, reserves, orders or pays. */
 export const looksLikeCommit = (label: string): boolean => {
   const text = normalize(label)
-  // A long text is a paragraph that happens to contain the word, not a button.
-  if (text.length === 0 || text.length > 80) return false
+  if (text.length === 0) return false
   return COMMIT_LABELS.some((pattern) => pattern.test(text))
 }
 
@@ -244,25 +250,22 @@ export const judgeText = (policy: Policy, fieldLabel: string, text: string): Tex
   if (looksLikeCardNumber(text)) return { allowed: false, message: REFUSE_FIELD.payment }
 
   const typed = normalize(text)
-  if (typed.length === 0) return { allowed: true, attendeeDetail: false } // emptying a field
-
-  const { attendee } = policy
-  if (typed === normalize(attendee.email)) return { allowed: true, attendeeDetail: true }
-
-  const nameWords = new Set(normalize(attendee.name).split(" "))
-  if (typed.split(" ").every((word) => nameWords.has(word))) return { allowed: true, attendeeDetail: true }
-
-  if (attendee.phone !== null) {
-    const phone = digitsOf(attendee.phone)
-    const typedDigits = digitsOf(typed)
-    if (phone.length >= 7 && typedDigits.length >= 7 && /^[\d\s()+.-]+$/.test(typed)) {
-      if (phone.endsWith(typedDigits) || typedDigits.endsWith(phone)) return { allowed: true, attendeeDetail: true }
-    }
+  const fieldName = normalize(fieldLabel)
+  if (/\bemail\b/.test(fieldName) && typed === normalize(policy.attendee.email)) {
+    return { allowed: true, attendeeDetail: true }
   }
-
-  if (/^\d{1,2}$/.test(typed)) return { allowed: true, attendeeDetail: false } // a quantity
-
-  if (typed.length >= 3 && policy.searchTerms.some((term) => normalize(term).includes(typed))) {
+  if (/\b(?:full|first|last|attendee|your|given|family)? *name\b/.test(fieldName)) {
+    const nameWords = normalize(policy.attendee.name).split(" ")
+    if (typed === normalize(policy.attendee.name) || nameWords.includes(typed)) return { allowed: true, attendeeDetail: true }
+  }
+  if (/\b(?:phone|mobile|telephone)\b/.test(fieldName) && policy.attendee.phone &&
+    digitsOf(typed) === digitsOf(policy.attendee.phone) && /^[+() 0-9.-]+$/.test(typed)) {
+    return { allowed: true, attendeeDetail: true }
+  }
+  if (/\b(?:quantity|number of (?:tickets|guests|seats))\b/.test(fieldName) && typed === String(policy.quantity)) {
+    return { allowed: true, attendeeDetail: false }
+  }
+  if (/\bsearch\b/.test(fieldName) && policy.searchTerms.some((term) => typed === normalize(term))) {
     return { allowed: true, attendeeDetail: false }
   }
 
@@ -292,106 +295,56 @@ export type ActionVerdict =
     /**
      * - `final_commit`: the model flagged the click as the final commitment and this run may not make it.
      * - `looks_final`: the model did not flag it, but the label and the entered details say it is final.
-     * - `confirm_intent`: a commitment-like label with no flag and no reason; the model is asked which it is.
      * - `marketing`: it would tick a marketing opt-in.
      * - `key`: a key that is not allowed, or that could submit the form.
      */
-    readonly reason: "final_commit" | "looks_final" | "confirm_intent" | "marketing" | "key"
+    readonly reason: "final_commit" | "looks_final" | "marketing" | "key"
     readonly message: string
   }
 
 const stopAdvice = (policy: Policy, label: string): string =>
   policy.mode === "dry_run"
-    ? `This is a dry run, so the final commitment is never made. Everything before it should now be done: call finish with outcome "dry_run_complete" and say that you stopped before "${label}".`
+    ? `This is a dry run, so the final commitment is never made. Call finish with outcome "dry_run_complete" and say that you stopped before "${label}".`
     : `This is a paid listing, and Open Seats never places an order, reserves or pays on a merchant's site. Stop here: call finish with outcome "ready_for_merchant_payment" if the page is at the merchant's payment step, otherwise "failed", and say where you stopped.`
 
-const isToggle = (role: string): boolean => role === "checkbox" || role === "switch"
-
-/**
- * Whether a click may be made.
- *
- * - A click the model flags as the final commitment is made only in a live run
- *   of a free registration.
- * - A click on a commitment-like label ("Register", "Place order", "Pay", …)
- *   after the attendee's details were entered is treated as final whatever the
- *   model says.
- * - Before any details are entered such a label usually opens the flow, so the
- *   model is asked once to say which it is; with a reason the click goes ahead.
- */
+/** Only a named free-registration control may commit, and only on a verified free event page. */
 export const judgeClick = (
   policy: Policy,
-  progress: Progress,
+  _progress: Progress,
   element: PageElement,
   intent: { readonly finalCommit: boolean; readonly notFinalReason: string | null }
 ): ActionVerdict => {
-  const label = element.label.length > 0 ? element.label : element.role
-
-  if (isToggle(element.role) && looksLikeMarketingOptIn(element.label) && !element.states.includes("checked")) {
-    return {
-      _tag: "Refuse",
-      reason: "marketing",
-      message: `Refused: "${label}" is a marketing opt-in and it is not ticked. Leave it that way.`
+  const label = normalize(element.label)
+  if (looksLikeMarketingOptIn(label) || /\b(?:password|account|log in|sign in|sign up|pay|purchase|buy|checkout|order)\b/.test(label)) {
+    return { _tag: "Refuse", reason: "marketing", message: "This control could change an account, subscription or payment." }
+  }
+  if (intent.finalCommit || looksLikeCommit(label)) {
+    if (intent.finalCommit && policy.commitAllowed && element.role === "button" && /^(?:rsvp|register|confirm (?:free )?(?:rsvp|registration))$/.test(label)) {
+      return { _tag: "Allow", commits: true }
     }
+    return { _tag: "Refuse", reason: looksLikeCommit(label) ? "looks_final" : "key", message: stopAdvice(policy, label) }
   }
-
-  if (intent.finalCommit) {
-    return policy.commitAllowed
-      ? { _tag: "Allow", commits: true }
-      : { _tag: "Refuse", reason: "final_commit", message: `Refused: "${label}" was not clicked. ${stopAdvice(policy, label)}` }
+  if (element.role === "button" && /^(?:show (?:ticket options|details)|view (?:ticket options|details)|choose tickets)$/.test(label)) {
+    return { _tag: "Allow", commits: false }
   }
-
-  if (!looksLikeCommit(element.label)) return { _tag: "Allow", commits: false }
-
-  if (progress.detailsEntered) {
-    return policy.commitAllowed
-      ? { _tag: "Allow", commits: true }
-      : {
-        _tag: "Refuse",
-        reason: "looks_final",
-        message:
-          `Refused: "${label}" was not clicked. The attendee's details are already entered and this label reads like the final commitment, so it is treated as one whatever comes after it. ${stopAdvice(policy, label)}`
-      }
-  }
-
-  const reason = intent.notFinalReason?.trim() ?? ""
-  if (reason.length === 0) {
-    return {
-      _tag: "Refuse",
-      reason: "confirm_intent",
-      message:
-        `Not clicked yet: "${label}" reads like a commitment button, but final_commit was false. If this click would itself register, RSVP, reserve, order or pay, call click again with final_commit true. If it only opens the next step (a form, a ticket picker), call click again with final_commit false and not_final_reason saying what still comes after it.`
-    }
-  }
-  return { _tag: "Allow", commits: false }
+  return { _tag: "Refuse", reason: "key", message: "This control has no verified non-submitting action. Stop here." }
 }
 
-const PLAIN_KEYS = /^(?:Escape|Tab|Shift\+Tab|Arrow(?:Up|Down|Left|Right)|Page(?:Up|Down)|Home|End|Backspace|Delete)$/
-const ACTIVATING_KEYS = /^(?:Enter|NumpadEnter|Space| )$/
+export const judgeKey = (_policy: Policy, _progress: Progress, key: string): ActionVerdict =>
+  /^(?:Escape|Tab|Shift\+Tab|PageUp|PageDown)$/.test(key)
+    ? { _tag: "Allow", commits: false }
+    : { _tag: "Refuse", reason: "key", message: "Only focus, scrolling and dismissal keys are available." }
 
-/**
- * Whether a key may be pressed. Enter and Space activate whatever has focus,
- * which after the details are entered can be the form's submit button, so they
- * are judged like a commitment click. Other keys are limited to moving around.
- */
-export const judgeKey = (policy: Policy, progress: Progress, key: string): ActionVerdict => {
-  if (PLAIN_KEYS.test(key)) return { _tag: "Allow", commits: false }
-  if (!ACTIVATING_KEYS.test(key)) {
-    return {
-      _tag: "Refuse",
-      reason: "key",
-      message:
-        `Refused: press_key takes only Escape, Tab, Shift+Tab, the arrow keys, PageUp, PageDown, Home, End, Backspace, Delete, Enter and Space. Use type_text to enter text.`
-    }
-  }
-  if (!progress.detailsEntered) return { _tag: "Allow", commits: false }
-  return policy.commitAllowed
-    ? { _tag: "Allow", commits: true }
-    : {
-      _tag: "Refuse",
-      reason: "key",
-      message:
-        `Refused: ${key === " " ? "Space" : key} was not pressed. With the attendee's details entered it can submit the form, which this run must not do. Use click on the element you mean instead.`
-    }
+/** Luma serves the same public events at its short and canonical domains. */
+export const isBookingLocation = (url: string | null, bookingUrl: string): boolean => {
+  if (!url || !URL.canParse(url) || !URL.canParse(bookingUrl)) return false
+  const actual = new URL(url)
+  const expected = new URL(bookingUrl)
+  const safe = (address: URL) => address.protocol === "https:" && !address.port && !address.username && !address.password &&
+    /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(address.hostname) &&
+    !/\.(?:localhost|local|internal|test|invalid|lan|home)$/i.test(address.hostname)
+  const luma = (host: string) => host === "lu.ma" || host === "luma.com"
+  return safe(actual) && safe(expected) && (actual.origin === expected.origin || (luma(actual.hostname) && luma(expected.hostname)))
 }
 
 // ---- what the member reads ---------------------------------------------------

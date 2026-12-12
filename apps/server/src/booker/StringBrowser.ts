@@ -30,13 +30,11 @@ export type BrowserTool =
   | "browser_snapshot"
   | "browser_click"
   | "browser_type"
-  | "browser_fill_form"
   | "browser_select_option"
   | "browser_press_key"
   | "browser_handle_dialog"
   | "browser_wait_for"
   | "browser_take_screenshot"
-  | "browser_solve"
 
 /** What a tool answered. `ok: false` is the tool's own refusal ("ref_stale: …"), which the model can act on. */
 export interface ToolReply {
@@ -173,7 +171,7 @@ const capturePngOverCdp = (cdpUrl: string, pageUrl: string | null, signal: Abort
       const capture = async () => {
         const { targetInfos } = Schema.decodeUnknownSync(CdpTargets)(await send("Target.getTargets", {}))
         const pages = targetInfos.filter((target) => target.type === "page")
-        const page = pages.find((target) => target.url === pageUrl) ?? pages[0]
+        const page = pages.find((target) => target.url === pageUrl)
         if (page === undefined) throw new Error("the session has no page to capture")
         const attached = Schema.decodeUnknownSync(CdpAttached)(
           await send("Target.attachToTarget", { targetId: page.targetId, flatten: true })
@@ -230,16 +228,17 @@ export const makeStringBrowser = (options: {
 }) => {
   const authorization = () => ({ Authorization: `Bearer ${Redacted.value(options.apiKey)}` })
 
-  const rest = (method: "GET" | "POST" | "DELETE", path: string, body?: unknown) =>
+  const rest = (method: "GET" | "POST" | "DELETE", path: string, body?: unknown, idempotencyKey?: string) =>
     Effect.tryPromise({
       try: async (signal) => {
         const response = await fetch(`${options.baseUrl}${path}`, {
           method,
-          signal,
-          headers: body === undefined ? authorization() : { ...authorization(), "Content-Type": "application/json" },
+          signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+          headers: { ...authorization(), ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+            ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
           ...(body === undefined ? {} : { body: JSON.stringify(body) })
         })
-        return { status: response.status, text: await response.text(), retryAfter: response.headers.get("retry-after") }
+        return { status: response.status, text: await response.text(), retryAfter: response.headers.get("retry-after"), location: response.headers.get("location") }
       },
       catch: (cause) => new BrowserError({ message: `String Browser could not be reached: ${describe(cause)}`, code: null })
     })
@@ -283,7 +282,7 @@ export const makeStringBrowser = (options: {
     rest("DELETE", `/v1/sessions/${encodeURIComponent(sessionId)}`).pipe(
       Effect.flatMap((response) =>
         // 404, 409 and 410 mean it is already gone, which is what we want.
-        response.status < 500 && response.status !== 429
+        (response.status >= 200 && response.status < 300) || [404, 409, 410].includes(response.status)
           ? Effect.void
           : Effect.fail(new BrowserError({ message: `HTTP ${response.status}`, code: refusal(response).code }))
       ),
@@ -308,8 +307,9 @@ export const makeStringBrowser = (options: {
       proxy: { type: "datacenter", country: "US" },
       record,
       labels
-    }).pipe(
-      Effect.mapError((error) => new BookingError({ message: `${error.message}. No browser was started.` }))
+    }, crypto.randomUUID()).pipe(
+      Effect.retry({times: 1}),
+      Effect.mapError(() => new BookingError({ message: "String did not acknowledge the session request. Any unclaimed session expires automatically." }))
     )
 
   const open: BrowserBackend["open"] = Effect.fnUntraced(function*({ labels }) {
@@ -331,7 +331,7 @@ export const makeStringBrowser = (options: {
       (client) => Effect.promise(() => client.close().catch(() => undefined))
     )
 
-    const created = yield* Effect.acquireRelease(
+    const handle = yield* Effect.acquireRelease(
       Effect.gen(function*() {
         let response = yield* createSession(labels, true)
         if (response.status === 403 && refusal(response).code === "recording_disabled") {
@@ -342,13 +342,16 @@ export const makeStringBrowser = (options: {
           const { code, detail } = refusal(response)
           return yield* new BookingError({ message: createRefusal(response.status, code, detail, response.retryAfter) })
         }
-        return yield* Schema.decodeUnknownEffect(SessionJson)(response.text).pipe(
-          Effect.mapError(() => new BookingError({ message: "String Browser started a session but its answer could not be read." }))
-        )
+        const parsed = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ id: Schema.NonEmptyString })))(response.text)
+        const id = parsed._tag === "Some" ? parsed.value.id : /\/v1\/sessions\/([a-zA-Z0-9_-]+)$/.exec(response.location ?? "")?.[1]
+        if (!id) return yield* new BookingError({ message: "String did not return a session ID for cleanup. Its idle timeout still applies." })
+        return { id, response }
       }),
       (session) => endSession(session.id)
     )
-
+    const created = yield* Schema.decodeUnknownEffect(SessionJson)(handle.response.text).pipe(
+      Effect.mapError(() => new BookingError({ message: "String returned an unreadable session. The session has been released." }))
+    )
     const cdpUrl = created.cdpUrl == null ? null : Redacted.make(created.cdpUrl)
 
     const call: BrowserSession["call"] = (tool, args) =>

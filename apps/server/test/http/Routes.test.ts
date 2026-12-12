@@ -253,6 +253,15 @@ describe("CORS", () => {
       }
     }).pipe(withApp))
 
+  it.effect("rejects a cross-origin write before the handler runs", () =>
+    Effect.gen(function*() {
+      const { request } = yield* TestApp
+      const blocked = yield* request("/api/bilt/disconnect", { method: "POST", headers: { origin: "https://example.org" } })
+      assert.strictEqual(blocked.status, 403)
+      const host = yield* request("/api/me", { headers: { host: "example.org" } })
+      assert.strictEqual(host.status, 403)
+    }).pipe(withApp))
+
   it.effect("answers the preflight for a JSON POST", () =>
     Effect.gen(function*() {
       const { request } = yield* TestApp

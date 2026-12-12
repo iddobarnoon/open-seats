@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.17.1",
-  "engines": { "node": ">=22.13" },
+  "engines": { "node": ">=22.19" },
   "scripts": {
     "dev": "pnpm --parallel --filter @open-seats/server --filter @open-seats/web run dev",
     "dev:server": "pnpm --filter @open-seats/server run dev",

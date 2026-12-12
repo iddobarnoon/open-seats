@@ -14,7 +14,7 @@ import {
   judgeClick,
   judgeKey,
   judgeText,
-  looksLikeMarketingOptIn,
+  isBookingLocation,
   type PageElement,
   parseSnapshot,
   type Policy,
@@ -48,18 +48,13 @@ export const makeTools = (policy: Policy): Array<Anthropic.Tool> => [
   {
     name: "navigate",
     description:
-      "Load a URL in the browser and read the page. The booking page is already open when you start, so use this only to follow a link you cannot click or to recover from a wrong page.",
+      "Reopen the original listing URL. Other addresses are outside this booking.",
     input_schema: {
       type: "object",
       properties: { url: { type: "string", description: "An http(s) URL." }, note },
       required: ["url", "note"],
       additionalProperties: false
     }
-  },
-  {
-    name: "go_back",
-    description: "Go back one page in the browser's history and read the page.",
-    input_schema: { type: "object", properties: { note }, required: ["note"], additionalProperties: false }
   },
   {
     name: "read_page",
@@ -98,38 +93,11 @@ export const makeTools = (policy: Policy): Array<Anthropic.Tool> => [
   {
     name: "type_text",
     description:
-      "Click one text field and type into it, replacing what it holds. Only the attendee's own details from the task, a ticket quantity, or the event's name in a search box may be typed. To fill several fields, use fill_form instead.",
+      "Click one text field and type into it, replacing what it holds. Only the attendee's own details from the task, a ticket quantity, or the event's name in a search box may be typed.",
     input_schema: {
       type: "object",
       properties: { ref, text: { type: "string" }, note },
       required: ["ref", "text", "note"],
-      additionalProperties: false
-    }
-  },
-  {
-    name: "fill_form",
-    description:
-      "Fill several fields in one call, in order, and read the page afterwards. Each field takes exactly one of: `text` for a text field, `values` for a dropdown (<select>), `checked` for a checkbox or radio button. It does not submit the form.",
-    input_schema: {
-      type: "object",
-      properties: {
-        fields: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              ref,
-              text: { type: "string", description: "For a text field: the text it should hold." },
-              values: { type: "array", items: { type: "string" }, description: "For a dropdown: the option(s) to select, by label or value." },
-              checked: { type: "boolean", description: "For a checkbox or radio button: whether it should be checked." }
-            },
-            required: ["ref"],
-            additionalProperties: false
-          }
-        },
-        note
-      },
-      required: ["fields", "note"],
       additionalProperties: false
     }
   },
@@ -146,7 +114,7 @@ export const makeTools = (policy: Policy): Array<Anthropic.Tool> => [
   {
     name: "press_key",
     description:
-      "Press one key on whatever has focus: Escape, Tab, Shift+Tab, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, PageUp, PageDown, Home, End, Backspace, Delete, Enter or Space. Enter and Space are refused once the attendee's details are entered if this run may not submit.",
+      "Press one key on whatever has focus: Escape, Tab, Shift+Tab, PageUp or PageDown. Only focus, scroll and dismissal keys are permitted.",
     input_schema: {
       type: "object",
       properties: { key: { type: "string" }, note },
@@ -174,12 +142,6 @@ export const makeTools = (policy: Policy): Array<Anthropic.Tool> => [
     name: "dismiss_dialog",
     description:
       "Dismiss the JavaScript dialog (alert, confirm, prompt) that a page snapshot shows on its Dialog line. It answers Cancel, never OK.",
-    input_schema: { type: "object", properties: { note }, required: ["note"], additionalProperties: false }
-  },
-  {
-    name: "solve_challenge",
-    description:
-      "Ask the browser to solve the bot check (captcha) that the page shows. Call it only when a challenge is blocking the next step.",
     input_schema: { type: "object", properties: { note }, required: ["note"], additionalProperties: false }
   },
   {
@@ -219,19 +181,9 @@ const MaybeText = Schema.optional(Schema.NullOr(Schema.String))
 
 const Inputs = {
   navigate: Schema.Struct({ url: Text, note: Text }),
-  go_back: Schema.Struct({ note: Text }),
   read_page: Schema.Struct({ ref: MaybeText }),
   click: Schema.Struct({ ref: Text, final_commit: Schema.Boolean, not_final_reason: MaybeText, note: Text }),
   type_text: Schema.Struct({ ref: Text, text: Text, note: Text }),
-  fill_form: Schema.Struct({
-    fields: Schema.Array(Schema.Struct({
-      ref: Text,
-      text: MaybeText,
-      values: Schema.optional(Schema.NullOr(Schema.Array(Text))),
-      checked: Schema.optional(Schema.NullOr(Schema.Boolean))
-    })),
-    note: Text
-  }),
   select_option: Schema.Struct({ ref: Text, values: Schema.Array(Text), note: Text }),
   press_key: Schema.Struct({ key: Text, note: Text }),
   wait: Schema.Struct({
@@ -241,7 +193,6 @@ const Inputs = {
     note: Text
   }),
   dismiss_dialog: Schema.Struct({ note: Text }),
-  solve_challenge: Schema.Struct({ note: Text }),
   screenshot: Schema.Struct({}),
   finish: Schema.Struct({
     outcome: Schema.Literals(["confirmed", "ready_for_merchant_payment", "dry_run_complete", "failed"]),
@@ -344,6 +295,7 @@ export const makeExecutor = (options: {
   let commitPerformed = false
   let stoppedBefore: string | null = null
   let silentFailures = 0
+  let snapshot = ""
 
   const readPage = (pageText: string, partial: boolean) => {
     const parsed = parseSnapshot(pageText)
@@ -351,7 +303,8 @@ export const makeExecutor = (options: {
       for (const [key, element] of parsed) elements.set(key, element)
     } else {
       elements = parsed
-      pageUrl = snapshotUrl(pageText) ?? pageUrl
+      pageUrl = snapshotUrl(pageText)
+      snapshot = pageText
     }
   }
 
@@ -411,6 +364,7 @@ export const makeExecutor = (options: {
     act(tool, args, (reply) =>
       Effect.gen(function*() {
         readPage(reply.text, false)
+        if (!isBookingLocation(pageUrl, policy.bookingUrl)) return { _tag: "Abort", summary: "The page left the verified merchant location." }
         yield* after
         yield* say(text, fallback)
         return { _tag: "Result", result: pageResult(reply.text, includePage) }
@@ -433,23 +387,40 @@ export const makeExecutor = (options: {
         Effect.mapError((error) => failure(`Invalid input for ${call.name}: ${error.message}`))
       )
 
+    if (!isBookingLocation(pageUrl, policy.bookingUrl)) return { _tag: "Abort" as const, summary: "The merchant page address could not be verified." }
+    // A frame can be hosted by a different site (including a card processor).
+    // Only the top-level page may receive input, and one fresh snapshot must
+    // still identify the same element that Claude chose.
+    if (["click", "type_text", "select_option", "press_key"].includes(call.name)) {
+      if (commitPerformed) return refuse("A registration was already attempted. Read the result and finish.")
+      const chosen = elements
+      const observed = yield* session.call("browser_snapshot", {}).pipe(Effect.mapError(lost))
+      if (!observed.ok) return refuse("The current page could not be verified.")
+      readPage(observed.text, false)
+      if (!isBookingLocation(pageUrl, policy.bookingUrl)) return { _tag: "Abort" as const, summary: "The page left the verified merchant location." }
+      if (/^\s*- (?:heading|dialog) "(?:sign in|log in|create (?:an |your )?account|sign up)(?: to continue)?"/im.test(snapshot)) {
+        return { _tag: "Abort" as const, summary: "This page asks for a merchant account." }
+      }
+      if (call.name !== "press_key") {
+        const {ref} = yield* decode(Schema.Struct({ ref: Schema.String }))
+        const before = chosen.get(ref), after = elements.get(ref)
+        if (!/^e[0-9]+$/.test(ref) || !before || !after || before.label !== after.label || before.role !== after.role) {
+          return refuse("This field or button has changed or belongs to a frame. Read the page again.")
+        }
+      }
+    }
     switch (call.name) {
       case "navigate": {
         const input = yield* decode(Inputs.navigate)
-        if (!/^https?:\/\//i.test(input.url) || !URL.canParse(input.url)) {
-          return refuse("Refused: navigate takes a full http(s) URL.")
-        }
+        if (input.url !== policy.bookingUrl || commitPerformed) return refuse("Only the listing’s original booking URL can be reopened.")
         return yield* pageAction("browser_navigate", { url: input.url }, input.note, "Opened a page", includePage)
-      }
-      case "go_back": {
-        const input = yield* decode(Inputs.go_back)
-        return yield* pageAction("browser_navigate", { history: "back" }, input.note, "Went back a page", includePage)
       }
       case "read_page": {
         const input = yield* decode(Inputs.read_page)
         const part = input.ref ?? null
         return yield* act("browser_snapshot", part === null ? {} : { ref: part }, (reply) =>
           Effect.sync(() => {
+            if (!isBookingLocation(snapshotUrl(reply.text), policy.bookingUrl)) return { _tag: "Abort", summary: "The merchant address could not be verified." }
             readPage(reply.text, part !== null)
             return { _tag: "Result", result: pageResult(reply.text, true) }
           }))
@@ -466,7 +437,23 @@ export const makeExecutor = (options: {
           if (verdict.reason === "final_commit" || verdict.reason === "looks_final") {
             yield* stopStep(element.label.length > 0 ? element.label : element.role)
           }
-          return refuse(verdict.message)
+          if (policy.mode === "dry_run" && stoppedBefore) return {
+            _tag: "Finish" as const, finish: {
+              outcome: "dry_run_complete" as const, confirmationCode: null,
+              summary: `Stopped before “${stoppedBefore}”. No registration or purchase was submitted.`
+            }
+          }
+          return { _tag: "Abort" as const, summary: verdict.message }
+        }
+        if (verdict.commits) {
+          const expectedTitle = policy.searchTerms[0]?.trim().toLowerCase()
+          if (policy.quantity !== 1 || !expectedTitle || !snapshot.toLowerCase().includes(expectedTitle) ||
+            !/\bfree (?:rsvp|registration|ticket|admission)\b/i.test(snapshot) ||
+            /(?:\$|USD\s*)[1-9]|\$0\.\d*[1-9]|\b(?:subscription|membership|credit card|trial)\b/i.test(snapshot)) {
+            return refuse("This page does not verify a single free registration for the requested event.")
+          }
+          // An ambiguous network failure must never cause a second submit.
+          commitPerformed = true
         }
         return yield* pageAction(
           "browser_click",
@@ -483,6 +470,7 @@ export const makeExecutor = (options: {
         const input = yield* decode(Inputs.type_text)
         const element = elements.get(input.ref)
         if (element === undefined) return noSuchElement(input.ref)
+        if (!["textbox", "searchbox", "spinbutton"].includes(element.role)) return refuse("Only a named text or quantity field may receive text.")
         const verdict = judgeText(policy, element.label, input.text)
         if (!verdict.allowed) return refuse(verdict.message)
         // Set before the call: if it half-happened, the details may be in the page.
@@ -495,47 +483,13 @@ export const makeExecutor = (options: {
           includePage
         )
       }
-      case "fill_form": {
-        const input = yield* decode(Inputs.fill_form)
-        const fields: Array<Record<string, unknown>> = []
-        let enters = false
-        for (const field of input.fields) {
-          const element = elements.get(field.ref)
-          if (element === undefined) return noSuchElement(field.ref)
-          const given = [field.text, field.values, field.checked].filter((value) => value != null).length
-          if (given !== 1) {
-            return refuse(`Field ${field.ref} must give exactly one of text, values and checked. Nothing was filled.`)
-          }
-          if (field.text != null) {
-            const verdict = judgeText(policy, element.label, field.text)
-            if (!verdict.allowed) return refuse(`Field ${field.ref} ("${element.label}"): ${verdict.message} Nothing was filled.`)
-            enters = enters || verdict.attendeeDetail
-            fields.push({ ref: field.ref, text: field.text })
-          } else if (field.values != null) {
-            if (sensitiveField(element.label) === "payment") {
-              return refuse(`Refused: field ${field.ref} ("${element.label}") asks for payment details. Nothing was filled.`)
-            }
-            fields.push({ ref: field.ref, values: field.values })
-          } else {
-            if (field.checked === true && looksLikeMarketingOptIn(element.label)) {
-              return refuse(
-                `Refused: field ${field.ref} ("${element.label}") is a marketing opt-in and must stay unticked. Nothing was filled; send the other fields again without it.`
-              )
-            }
-            fields.push({ ref: field.ref, checked: field.checked })
-          }
-        }
-        if (fields.length === 0) return refuse("fill_form needs at least one field.")
-        if (enters) detailsEntered = true
-        return yield* pageAction("browser_fill_form", { fields }, input.note, "Filled in the form", includePage)
-      }
       case "select_option": {
         const input = yield* decode(Inputs.select_option)
         const element = elements.get(input.ref)
         if (element === undefined) return noSuchElement(input.ref)
-        if (sensitiveField(element.label) === "payment") {
-          return refuse(`Refused: "${element.label}" asks for payment details, which Open Seats never enters.`)
-        }
+        if (element.role !== "combobox" || sensitiveField(element.label) !== null ||
+          !/quantity|number of (?:tickets|seats|guests)/i.test(element.label) || input.values.length !== 1 ||
+          input.values[0] !== String(policy.quantity)) return refuse("Only the requested ticket quantity can be selected.")
         return yield* pageAction(
           "browser_select_option",
           { ref: input.ref, values: input.values },
@@ -574,13 +528,6 @@ export const makeExecutor = (options: {
         const input = yield* decode(Inputs.dismiss_dialog)
         return yield* pageAction("browser_handle_dialog", { accept: false }, input.note, "Closed a dialog", includePage)
       }
-      case "solve_challenge": {
-        const input = yield* decode(Inputs.solve_challenge)
-        return yield* act("browser_solve", { start: true }, (reply) =>
-          say(input.note, "Passed a bot check").pipe(
-            Effect.as<ToolOutcome>({ _tag: "Result", result: { content: reply.text, stub: reply.text, isError: false } })
-          ))
-      }
       case "screenshot": {
         yield* decode(Inputs.screenshot)
         return yield* act("browser_take_screenshot", {}, (reply) =>
@@ -607,18 +554,34 @@ export const makeExecutor = (options: {
         if (!allowed.includes(input.outcome)) {
           return refuse(`In this run the outcome must be one of: ${allowed.join(", ")}. Call finish again.`)
         }
-        if (input.outcome === "confirmed" && !commitPerformed) {
+        if (input.outcome === "dry_run_complete") {
+          // The agent can stop on sight. It does not need to attempt a prohibited click.
+          const button = [...elements.values()].find(element =>
+            (element.role === "button" || element.role === "link") &&
+            /^(?:register|rsvp|reserve|confirm registration|get tickets|place order|pay now)$/i.test(element.label.trim()))
+          if (!stoppedBefore && button) yield* stopStep(button.label)
+          if (!stoppedBefore) return refuse("A registration or reservation control must be visible before reporting a completed practice run.")
+          return {
+            _tag: "Finish" as const, finish: { outcome: input.outcome, confirmationCode: null,
+              summary: `Stopped before “${stoppedBefore}”. No registration or purchase was submitted.` }
+          }
+        }
+        if (input.outcome === "ready_for_merchant_payment" && !/credit card|payment details|payment method|card number/i.test(snapshot)) {
+          return refuse("No merchant payment field is visible.")
+        }
+        if (input.outcome === "confirmed" && (!commitPerformed || !/registration (?:is )?confirmed|you(?:'re| are) registered|rsvp (?:is )?confirmed/i.test(snapshot))) {
           return refuse(
             "No final commitment has been made in this run, so the outcome cannot be \"confirmed\". Make the final click first, or call finish with outcome \"failed\" and say why."
           )
         }
         const code = input.confirmation_code?.trim() ?? ""
         return {
-          _tag: "Finish",
+          _tag: "Finish" as const,
           finish: {
             outcome: input.outcome,
-            confirmationCode: input.outcome === "confirmed" && code.length > 0 ? code.slice(0, 80) : null,
-            summary: cleanNote(input.summary, policy.attendee, "The booking agent finished without a summary.", 600)
+            confirmationCode: input.outcome === "confirmed" && code.length > 0 && snapshot.includes(code) ? code.slice(0, 80) : null,
+            summary: input.outcome === "ready_for_merchant_payment" ? "Reached the merchant payment fields and stopped before purchase."
+              : cleanNote(input.summary, policy.attendee, "The booking agent finished without a summary.")
           }
         }
       }

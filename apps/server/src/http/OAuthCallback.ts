@@ -1,6 +1,6 @@
 import { BiltAuthError } from "@open-seats/domain"
 import { Effect } from "effect"
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
+import { HttpMiddleware, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { AppConfig } from "../AppConfig.ts"
 import { BiltRedirectParams, makeBiltSignIn } from "./BiltSignIn.ts"
 
@@ -29,11 +29,12 @@ export const OAuthCallbackRoute = HttpRouter.use(Effect.fn(function*(router) {
         onFailure: (error) => failed(error.message)
       }),
       // The member is mid-redirect in their browser: always land them back in the app.
-      Effect.catchCause((cause) =>
-        Effect.logError("Bilt sign-in callback failed", cause).pipe(
+      Effect.catchCause(() =>
+        Effect.logError("Bilt sign-in callback failed").pipe(
           Effect.as(failed("Something went wrong while finishing the Bilt sign-in. Please try again."))
         )
-      )
+      ),
+      HttpMiddleware.withLoggerDisabled
     )
   )
 }))

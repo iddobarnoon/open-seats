@@ -8,7 +8,7 @@ import { defineConfig, loadEnv } from "vite"
  */
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, import.meta.dirname, ["VITE_", "OPEN_SEATS_"])
-  const apiTarget = env["OPEN_SEATS_API"] ?? "http://localhost:45454"
+  const apiTarget = env["OPEN_SEATS_API"] ?? "http://127.0.0.1:45454"
   const fixtures = env["VITE_FIXTURES"] === "1"
   const proxy = {
     "/api": { target: apiTarget, changeOrigin: true },
@@ -23,17 +23,15 @@ export default defineConfig(({ mode }) => {
       __FIXTURES__: JSON.stringify(fixtures)
     },
     server: {
-      host: true,
+      host: "127.0.0.1",
       port: 5173,
       strictPort: true,
-      allowedHosts: true,
       proxy
     },
     preview: {
-      host: true,
+      host: "127.0.0.1",
       port: 5173,
       strictPort: true,
-      allowedHosts: true,
       proxy
     },
     build: {

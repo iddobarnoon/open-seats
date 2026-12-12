@@ -1,36 +1,32 @@
 # Open Seats
 
-Too Good To Go for local experiences, for Bilt members: when a class or event still has empty
-seats close to its start time, the seats show up on Open Seats at a steep discount, priced in
-Bilt points. Tell the agent when you are free and what you like, and it finds a match, holds
-the seat and sends you a one-tap Bilt Checkout link. After you pay, a stealth browser books
-the seat on the merchant's own site while you watch.
+Open Seats lets a Bilt member find discounted seats at local experiences in New York. A member can ask for a pottery class on Thursday evening, save a watch and have the concierge hold a matching seat. The member opens the order to pay through hosted Bilt Checkout.
 
-Built for the Bilt hackathon on two tracks:
+Partner listings represent demo inventory released through the merchant console. Scouted listings come from public event pages through String. Open Seats estimates their discount and points value. Bilt Checkout uses guest staging sessions and test cards. It does not spend the member’s points.
 
-- **Bilt**: the Bilt Member MCP (the member's real points, tier and neighbourhood) and Bilt
-  Checkout (the payment).
-- **String**: the Web Access API finds real sessions with open seats on the public web, and
-  the String stealth browser completes the booking on the merchant site.
+## Run locally
 
-## Run it
+Install Node 24 LTS and pnpm 10.17.1. The server uses Node’s built-in SQLite driver. From PowerShell, Windows Command Prompt or a macOS or Linux terminal, run:
 
-You need Node 22.13 or newer and pnpm (`corepack enable` gives you pnpm).
-
-```
-git clone https://github.com/iddobarnoon/open-seats.git
+```bash
+git clone --branch wip/first-build https://github.com/iddobarnoon/open-seats.git
 cd open-seats
-pnpm install
-cp .env.example .env      # Windows: copy .env.example .env
-# fill in ANTHROPIC_API_KEY, STRING_API_KEY and BILT_CHECKOUT_CLIENT_SECRET in .env
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Then open http://localhost:5173. The API runs on http://localhost:45454, the port Bilt's
-sign-in redirects to, so keep it free.
+Open <http://localhost:5173>. The API and Bilt callback use port 45454. The local marketplace runs with sample inventory and no vendor credentials. To enable integrations, copy `.env.example` to `.env` in the repository root with your editor, add the relevant keys and restart the server.
 
-## How it is built
+| Feature | Setup |
+| --- | --- |
+| Parse watches and chat | `ANTHROPIC_API_KEY` |
+| Discover public sessions | `STRING_API_KEY` |
+| Merchant browser | String and Anthropic keys. The default `BOOKER_MODE=dry-run` stops before submission. |
+| Hosted Bilt Checkout | `BILT_CHECKOUT_CLIENT_SECRET` and access to the staging hosted page |
+| Member balance and tier | Connect your account from Account. Open the app on the same machine as the server for the localhost OAuth callback. |
 
-TypeScript end to end with [Effect](https://effect.website): typed errors, services and
-layers, schema-validated boundaries, SQLite through Node's built-in driver. See `AGENTS.md`
-for the layout and conventions.
+`pnpm start` builds the site and serves it with the API on <http://localhost:45454>. `pnpm typecheck`, `pnpm test` and `pnpm build` run the local checks. Bilt member credentials stay in memory by default. To keep a sign-in across restarts, set `BILT_MEMBER_STORAGE_KEY` in the local environment to a random 32-byte key in hex. SQLite stores the encrypted credentials.
+
+The API reference is at <http://localhost:45454/api/docs> and the local Streamable HTTP MCP endpoint is <http://localhost:45454/mcp>.
+
+See [the recovery plan](docs/plans/README.md) for verified flows, pending vendor checks and the per-module plans.

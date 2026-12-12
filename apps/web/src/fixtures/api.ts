@@ -746,7 +746,7 @@ const connect = (): BiltConnection => {
 
 // ---- the API ----------------------------------------------------------------
 
-export const makeFixturesApi = (): OpenSeatsApi => ({
+const fixturesApi: OpenSeatsApi = {
   system: {
     config: () => respond(() => config, 60)
   },
@@ -1032,7 +1032,13 @@ export const makeFixturesApi = (): OpenSeatsApi => ({
       })
     }
   }
-})
+}
+
+export const makeFixturesApi = (): OpenSeatsApi => {
+  // Restore the fixture clock before the first screen computes a time filter or hold countdown.
+  getState()
+  return fixturesApi
+}
 
 /** Extra controls for the stand-in pages; not part of the API. */
 export const fixtureControls = {

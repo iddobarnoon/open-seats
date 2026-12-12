@@ -147,6 +147,10 @@ const migrations = SqliteMigrator.fromRecord({
         updatedAt TEXT NOT NULL
       )
     `
+  }),
+  "0002_listing_supply": Effect.gen(function*() {
+    const sql = yield* SqlClient.SqlClient
+    yield* sql`CREATE TABLE listing_supply (listingId TEXT PRIMARY KEY, seats INTEGER)`
   })
 })
 

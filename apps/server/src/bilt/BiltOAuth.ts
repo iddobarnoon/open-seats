@@ -1,4 +1,4 @@
-import { DateTime, Effect, Option, Schema } from "effect"
+import { DateTime, Effect, Option, Redacted, Schema } from "effect"
 import { type HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { createHash, randomBytes } from "node:crypto"
 import type { AppConfigShape } from "../AppConfig.ts"
@@ -19,9 +19,9 @@ export const tokensKey = "bilt:tokens"
 export const pendingSignInsKey = "bilt:oauth:pending"
 
 export const StoredTokens = Schema.Struct({
-  accessToken: Schema.String,
+  accessToken: Schema.RedactedFromValue(Schema.String),
   accessTokenExpiresAt: Schema.DateTimeUtcFromString,
-  refreshToken: Schema.NullOr(Schema.String),
+  refreshToken: Schema.NullOr(Schema.RedactedFromValue(Schema.String)),
   /** null when Bilt did not say how long the refresh token lasts. */
   refreshTokenExpiresAt: Schema.NullOr(Schema.DateTimeUtcFromString)
 })
@@ -92,9 +92,9 @@ export class OAuthUnavailable extends Schema.TaggedError<OAuthUnavailable>()("OA
 }) {}
 
 const TokenResponse = Schema.Struct({
-  access_token: Schema.String,
+  access_token: Schema.RedactedFromValue(Schema.String),
   expires_in: Schema.Finite,
-  refresh_token: Schema.optional(Schema.NullOr(Schema.String)),
+  refresh_token: Schema.optional(Schema.NullOr(Schema.RedactedFromValue(Schema.String))),
   refresh_expires_in: Schema.optional(Schema.NullOr(Schema.Finite))
 })
 
@@ -113,7 +113,7 @@ const requestTokens = Effect.fnUntraced(function*(
   config: BiltMcpConfig,
   form: Record<string, string>,
   /** The refresh token in use, kept when Bilt does not send a new one. */
-  previous: { readonly refreshToken: string; readonly refreshTokenExpiresAt: DateTime.Utc | null } | null
+  previous: { readonly refreshToken: Redacted.Redacted<string>; readonly refreshTokenExpiresAt: DateTime.Utc | null } | null
 ): Effect.fn.Return<StoredTokens, OAuthRejected | OAuthUnavailable> {
   const response = yield* HttpClientRequest.post(config.tokenEndpoint).pipe(
     HttpClientRequest.acceptJson,
@@ -170,11 +170,11 @@ export const exchangeCode = (
 export const refreshTokens = (
   http: HttpClient.HttpClient,
   config: BiltMcpConfig,
-  current: { readonly refreshToken: string; readonly refreshTokenExpiresAt: DateTime.Utc | null }
+  current: { readonly refreshToken: Redacted.Redacted<string>; readonly refreshTokenExpiresAt: DateTime.Utc | null }
 ) =>
   requestTokens(http, config, {
     grant_type: "refresh_token",
     client_id: config.clientId,
-    refresh_token: current.refreshToken,
+    refresh_token: Redacted.value(current.refreshToken),
     resource: config.url
   }, current)

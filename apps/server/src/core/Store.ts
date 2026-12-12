@@ -27,7 +27,7 @@ export const CheckoutAttempt = Schema.Struct({
 export type CheckoutAttempt = typeof CheckoutAttempt.Type
 
 /** Orders in these states are keeping seats away from other members. */
-export const seatHoldingStatuses: ReadonlyArray<OrderStatus> = ["held", "checkout_open", "paid", "booking"]
+export const seatHoldingStatuses: ReadonlyArray<OrderStatus> = ["held", "checkout_open", "paid", "booking", "needs_attention", "confirmed"]
 
 const Count = Schema.Struct({ count: Schema.Int })
 const ListingRef = Schema.Struct({ listingId: Schema.String })
@@ -266,7 +266,7 @@ export const makeStore = Effect.gen(function*() {
         sql.in("status", seatHoldingStatuses)
       }`
   })
-  /** Seats of a listing tied up in holds and unfinished orders. */
+  /** Seats allocated to holds, unfinished orders and completed reservations. */
   const seatsHeld = (listingId: ListingId) =>
     selectSeatsHeld(listingId).pipe(Effect.map((row) => row.count), Effect.orDie)
 
@@ -307,7 +307,20 @@ export const makeStore = Effect.gen(function*() {
       Effect.orDie
     )
 
+  const saveSupply = (id: ListingId, seats: number | null) =>
+    sql`INSERT INTO listing_supply (listingId,seats) VALUES (${id},${seats})
+        ON CONFLICT(listingId) DO UPDATE SET seats = excluded.seats`.pipe(Effect.asVoid, Effect.orDie)
+  const selectSupply = SqlSchema.findOneOption({
+    Request: Schema.String,
+    Result: Schema.Struct({ seats: Schema.NullOr(Schema.Int) }),
+    execute: (id) => sql`SELECT seats FROM listing_supply WHERE listingId = ${id}`
+  })
+  const supply = (id: ListingId) => selectSupply(id).pipe(Effect.orDie)
   return {
+    deleteUnusedAttempt: (orderId: OrderId, attempt: number) =>
+      sql`DELETE FROM checkout_attempts WHERE orderId = ${orderId} AND attempt = ${attempt} AND sessionId IS NULL`.pipe(Effect.asVoid, Effect.orDie),
+    supply,
+    saveSupply,
     transaction,
     firstMember,
     insertMember,

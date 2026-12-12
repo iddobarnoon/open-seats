@@ -1,0 +1,189 @@
+import { assert, describe, it } from "@effect/vitest"
+import { DateTime, Effect, Layer, Result } from "effect"
+import { TestClock } from "effect/testing"
+import { BookingError, type ListingDraft, type WatchRule } from "@open-seats/domain"
+import { AppConfig } from "../../src/AppConfig.ts"
+import { ActivityFeed } from "../../src/ActivityFeed.ts"
+import { KeyValueSql } from "../../src/db/KeyValueSql.ts"
+import { ActivityFeedSql } from "../../src/db/ActivityFeedSql.ts"
+import { SqlTest } from "../../src/db/Sql.ts"
+import { BiltCheckout, type CheckoutSession, type CreateCheckoutInput } from "../../src/bilt/BiltCheckout.ts"
+import { IntentParser } from "../../src/agent/IntentParser.ts"
+import { Booker } from "../../src/booker/Booker.ts"
+import { ScoutSources } from "../../src/scout/ScoutSources.ts"
+import { Marketplace } from "../../src/core/Marketplace.ts"
+import { MarketplaceJobs } from "../../src/core/MarketplaceJobs.ts"
+import { MarketplaceLive } from "../../src/core/MarketplaceLive.ts"
+
+const rule: WatchRule = {
+  summary: "One seat at the test event", windows: [], categories: [], keywords: ["coppersmith"],
+  neighborhoods: [], maxPoints: null, partySize: 1, autoHold: true
+}
+
+function world() {
+  const calls: CreateCheckoutInput[] = []
+  const scans: string[] = []
+  const session = {
+    sessionId: "staging-session", status: "OPEN", checkoutPaymentId: null, subtotalCents: null,
+    expiresAt: null, launchUrl: "https://checkout.example/launch", launchCodeExpiresAt: null
+  } satisfies CheckoutSession
+  const state: {session: CheckoutSession; bookings: number; refunds: number; fail: boolean; refundStatus: string} =
+    { session, bookings: 0, refunds: 0, fail: false, refundStatus: "SUCCEEDED" }
+  const db = Layer.mergeAll(ActivityFeedSql, KeyValueSql).pipe(Layer.provideMerge(SqlTest))
+  const layer = MarketplaceLive.pipe(Layer.provideMerge(Layer.mergeAll(db, AppConfig.layer,
+    Layer.succeed(IntentParser, { parseWatch: () => Effect.succeed(rule) }),
+    Layer.succeed(ScoutSources, {
+      sources: [{ name: "test", description: "Workshops" }],
+      scout: (name) => Effect.gen(function*() {
+        scans.push(name)
+        yield* Effect.sleep("1 second")
+        return [yield* draft]
+      })
+    }),
+    Layer.succeed(BiltCheckout, {
+      createSession: (input) => Effect.sync(() => { calls.push(input); return state.session }),
+      getSession: () => Effect.succeed(state.session),
+      refund: () => Effect.sync(() => { state.refunds++; return { refundId: null, status: state.refundStatus } })
+    }),
+    Layer.succeed(Booker, {book: (request, hooks) => Effect.gen(function*() {
+      assert.equal(request.mode, "dry_run")
+      state.bookings++
+      yield* hooks.onSession({ browserSessionId: "fake", watchUrl: null })
+      yield* hooks.onStep("Located the registration page.")
+      if (state.fail) return yield* new BookingError({message: "Sold out at the merchant."})
+      return { mode: request.mode, outcome: "dry_run_complete", browserSessionId: "fake",
+        watchUrl: null, replayUrl: null, confirmationCode: null, summary: "Stopped before RSVP.", screenshotPath: null, steps: [] }
+    })})
+  )))
+  return { layer, state, calls, scans }
+}
+const draft = Effect.gen(function*() {
+  const now = yield* DateTime.now
+  return {
+    source: "scouted", sourceName: "test", sourceKey: "workshop", sourceUrl: "https://example.com/test",
+    bookingUrl: "https://example.com/test", bookingKind: "paid_ticket", merchantName: "Test Studio", title: "Coppersmith workshop",
+    description: "Hammer a bowl.", category: "craft", tags: [], imageUrl: null, neighborhood: "SoHo",
+    address: null, startsAt: DateTime.add(now, {hours: 4}), endsAt: null, capacity: 5, seatsLeft: 1, listPriceCents: 3000
+  } satisfies ListingDraft
+})
+const add = Effect.gen(function*() {
+  const market = yield* Marketplace
+  const data = yield* draft
+  const result = yield* market.upsertDrafts([data])
+  const row = result.listings[0]
+  assert.isDefined(row)
+  return {listing: row, data, market}
+})
+
+describe("SQLite marketplace", () => {
+  it.effect("coalesces scans of a source and exposes its persisted result", () => {
+    const test = world()
+    return Effect.gen(function*() {
+      const market = yield* Marketplace
+      yield* Effect.all([market.startScan(), market.startScan("test")], { concurrency: 2 })
+      yield* TestClock.adjust("1 second")
+      assert.deepEqual(test.scans, ["test"])
+      const info = (yield* market.scoutSources)[0]
+      assert.equal(info?.lastFound, 1)
+      assert.equal(info?.lastError, null)
+      assert.equal((yield* market.searchListings({q: "coppersmith"})).length, 1)
+    }).pipe(Effect.provide(test.layer))
+  })
+
+  it.effect("serializes competing last-seat holds and restores only current upstream supply", () => {
+    const test = world()
+    return Effect.gen(function*() {
+      const {market, listing, data} = yield* add
+      const attempts = yield* Effect.all([
+        Effect.result(market.hold({listingId: listing.id})), Effect.result(market.hold({listingId: listing.id}))
+      ], {concurrency: 2})
+      assert.equal(attempts.filter(Result.isSuccess).length, 1)
+      const won = attempts.find(Result.isSuccess)
+      assert.isDefined(won)
+      assert.equal((yield* market.getListing(listing.id)).seatsLeft, 0)
+      yield* market.upsertDrafts([data])
+      assert.equal((yield* market.getListing(listing.id)).seatsLeft, 0)
+      yield* market.upsertDrafts([{ ...data, seatsLeft: 0 }])
+      yield* market.cancelOrder(won.success.order.id)
+      yield* market.cancelOrder(won.success.order.id)
+      assert.equal((yield* market.getListing(listing.id)).seatsLeft, 0)
+    }).pipe(Effect.provide(test.layer))
+  })
+
+  it.effect("deduplicates notify matches and never re-holds an expired match", () => {
+    const test = world()
+    return Effect.gen(function*() {
+      const {market, listing} = yield* add
+      yield* market.createWatchFromRule("Tell me", { ...rule, autoHold: false })
+      const watch = yield* market.createWatch("Hold for me")
+      assert.equal(watch.status, "fulfilled")
+      yield* market.runMatcher
+      yield* TestClock.adjust("31 minutes")
+      assert.equal((yield* (yield* MarketplaceJobs).sweepHolds).expired, 1)
+      yield* market.runMatcher
+      assert.equal((yield* market.getListing(listing.id)).seatsLeft, 1)
+      assert.equal((yield* market.listOrders).length, 1)
+      assert.equal((yield* market.listWatches).filter((row) => row.status === "active").length, 2)
+      const feed = yield* ActivityFeed
+      assert.equal((yield* feed.recent()).filter((event) => event.kind === "match").length, 2)
+    }).pipe(Effect.provide(test.layer))
+  })
+
+  it.effect("verifies Bilt, protects still-payable expired holds, and books repeated callbacks only once", () => {
+    const test = world()
+    return Effect.gen(function*() {
+      const {market, listing} = yield* add
+      const {order} = yield* market.hold({listingId: listing.id})
+      const launch = yield* market.startCheckout(order.id)
+      assert.equal(launch.order.status, "checkout_open")
+      yield* market.startCheckout(order.id)
+      assert.deepEqual(test.calls[0], test.calls[1])
+      assert.equal((yield* Effect.flip(market.confirmPayment(order.id)))._tag, "PaymentNotCompleted")
+      yield* TestClock.adjust("11 minutes")
+      assert.equal((yield* (yield* MarketplaceJobs).sweepHolds).expired, 0)
+      test.state.session = { ...test.state.session, status: "COMPLETED", checkoutPaymentId: "paid" }
+      yield* Effect.all([market.confirmPayment(order.id), market.confirmPayment(order.id)], {concurrency: 2})
+      yield* TestClock.adjust(1)
+      const done = yield* market.getOrder(order.id)
+      assert.equal(done.order.status, "confirmed")
+      assert.equal(done.order.booking?.outcome, "dry_run_complete")
+      assert.equal(done.order.booking?.steps[0]?.text, "Located the registration page.")
+      assert.equal(test.state.bookings, 1)
+    }).pipe(Effect.provide(test.layer))
+  })
+  it.effect("confirms free partner reservations directly", () => {
+    const test = world()
+    return Effect.gen(function*() {
+      const market = yield* Marketplace
+      const input = yield* draft
+      const listing = yield* market.releaseSeats({ ...input, listPriceCents: 0 })
+      const {order} = yield* market.hold({listingId: listing.id})
+      yield* market.confirmPayment(order.id)
+      yield* TestClock.adjust(1)
+      const done = yield* market.getOrder(order.id)
+      assert.equal(done.order.status, "confirmed")
+      assert.match(done.order.booking?.confirmationCode ?? "", /^OS-/)
+      assert.equal(test.calls.length, 0)
+      assert.equal(test.state.bookings, 0)
+    }).pipe(Effect.provide(test.layer))
+  })
+  it.effect("keeps a pending refund out of retry and returns its seat once Bilt confirms", () => {
+    const test = world()
+    return Effect.gen(function*() {
+      const {market,listing} = yield* add
+      const {order} = yield* market.hold({listingId: listing.id})
+      yield* market.startCheckout(order.id)
+      test.state.session = { ...test.state.session, status: "COMPLETED", checkoutPaymentId: "paid" }
+      test.state.fail = true
+      test.state.refundStatus = "PROCESSING"
+      yield* market.confirmPayment(order.id)
+      yield* TestClock.adjust(1)
+      assert.equal((yield* market.getOrder(order.id)).order.status, "needs_attention")
+      assert.equal((yield* Effect.flip(market.retryBooking(order.id)))._tag, "InvalidOrderState")
+      test.state.refundStatus = "SUCCEEDED"
+      yield* (yield* MarketplaceJobs).sweepHolds
+      assert.equal((yield* market.getOrder(order.id)).order.status, "refunded")
+      assert.equal((yield* market.getListing(listing.id)).seatsLeft, 1)
+    }).pipe(Effect.provide(test.layer))
+  })
+})

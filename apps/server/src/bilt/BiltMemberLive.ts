@@ -1,8 +1,8 @@
 import { BiltAuthError, BiltMcpError, BiltNotConnected, BiltRateLimited, type BiltProfile } from "@open-seats/domain"
-import { DateTime, Effect, Layer, Option, Schema, Semaphore } from "effect"
+import { DateTime, Effect, Layer, Option, Redacted, Schema, Semaphore } from "effect"
 import { HttpClient } from "effect/http"
 import { AppConfig } from "../AppConfig.ts"
-import { KeyValue } from "../KeyValue.ts"
+import { makeMemberTokenStore } from "./MemberTokenStore.ts"
 import { BiltMember } from "./BiltMember.ts"
 import { makeMcpConnections, McpFailure } from "./BiltMcpConnection.ts"
 import * as OAuth from "./BiltOAuth.ts"
@@ -17,7 +17,7 @@ const mapFailure = (error: McpFailure) => error.kind === "rateLimited"
 
 export const BiltMemberLive = Layer.effect(BiltMember, Effect.gen(function*() {
   const config = (yield* AppConfig).biltMcp
-  const kv = yield* KeyValue
+  const kv = yield* makeMemberTokenStore
   const http = yield* HttpClient.HttpClient
   const mcp = yield* makeMcpConnections(config.url)
   const lock = yield* Semaphore.make(1)
@@ -78,7 +78,7 @@ export const BiltMemberLive = Layer.effect(BiltMember, Effect.gen(function*() {
     return next.accessToken
   })
   // All callers hold the account lock. Retry a read once if the server lost its session or rejected its token.
-  const read = <A>(f: (token: string) => Effect.Effect<A, McpFailure>) => Effect.gen(function*() {
+  const read = <A>(f: (token: Redacted.Redacted<string>) => Effect.Effect<A, McpFailure>) => Effect.gen(function*() {
     const token = yield* accessToken()
     return yield* f(token).pipe(Effect.catch(e => Effect.gen(function*() {
       if (e.kind !== "unauthorized" && e.kind !== "session") return yield* mapFailure(e)
@@ -90,7 +90,7 @@ export const BiltMemberLive = Layer.effect(BiltMember, Effect.gen(function*() {
   const listTools = read(token => Effect.gen(function*() {
     const cached = yield* mcp.tools
     if (Option.isSome(cached)) return cached.value
-    const tools = yield* mcp.use(token, async (client, signal) => {
+    const tools = yield* mcp.use(Redacted.value(token), async (client, signal) => {
       const found: ListedTool[] = []
       const cursors = new Set<string>()
       let cursor: string | undefined
@@ -108,7 +108,7 @@ export const BiltMemberLive = Layer.effect(BiltMember, Effect.gen(function*() {
       } while (cursor)
       return found
     })
-    yield* mcp.setTools(token, tools)
+    yield* mcp.setTools(Redacted.value(token), tools)
     return tools
   }))
   const invoke = Effect.fn("BiltMember.readTool")(function*(name: string, args: Record<string, unknown>) {
@@ -117,7 +117,7 @@ export const BiltMemberLive = Layer.effect(BiltMember, Effect.gen(function*() {
       recentCalls = recentCalls.filter(t => now - t < 60_000)
       if (recentCalls.length >= 54) return yield* new McpFailure({ kind: "rateLimited", message: "Bilt account read limit reached." })
       recentCalls.push(now)
-      return yield* mcp.use(token, (client, signal) => client.callTool({ name, arguments: args }, undefined, { signal }))
+      return yield* mcp.use(Redacted.value(token), (client, signal) => client.callTool({ name, arguments: args }, undefined, { signal }))
     }))
     const body = yield* Schema.decodeUnknownEffect(ToolResponse)(result).pipe(Effect.mapError(() => mcpError("Unreadable Bilt tool response.")))
     const text = body.content.flatMap(block => block.type === "text" && block.text ? [block.text] : []).join("\n")

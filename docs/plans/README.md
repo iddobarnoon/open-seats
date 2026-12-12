@@ -25,3 +25,4 @@ At each checkpoint record implemented files or features, exact checks and the ne
 ## Checkpoints
 
 - Recovery start, 2026-12-12. The first-build snapshot is on GitHub. The live marketplace, Bilt member, concierge, scout and booker layers, React entry and server entry are absent. The staged checkout password is deferred.
+- Bilt member and concierge. Wired PKCE sign-in, serialized refresh, read-only MCP tool discovery and cached profile reads. The concierge now searches, creates watches and issues hold receipts via the marketplace. Ran server Vitest on `test/http test/agent test/bilt test/db` with 111 passes and 2 skips. OAuth, account reads and Claude tool use were checked with local test doubles. A real member sign-in is still unverified.

@@ -1,0 +1,29 @@
+{
+  "name": "@open-seats/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.20.0",
+    "@effect/platform-node": "4.2.1",
+    "@effect/sql-sqlite-node": "4.2.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@open-seats/domain": "workspace:*",
+    "effect": "4.2.1",
+    "playwright-core": "1.66.0",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.1",
+    "@types/node": "^24",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

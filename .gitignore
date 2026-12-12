@@ -1,0 +1,12 @@
+node_modules/
+dist/
+data/*.db
+data/*.db-*
+data/screenshots/
+.env
+.env.local
+*.log
+.DS_Store
+.vite/
+coverage/
+.reference/

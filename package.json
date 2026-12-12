@@ -1,0 +1,16 @@
+{
+  "name": "open-seats",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.17.1",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @open-seats/server --filter @open-seats/web run dev",
+    "dev:server": "pnpm --filter @open-seats/server run dev",
+    "dev:web": "pnpm --filter @open-seats/web run dev",
+    "build": "pnpm --filter @open-seats/web run build",
+    "start": "pnpm run build && pnpm --filter @open-seats/server run start",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm -r run test"
+  }
+}

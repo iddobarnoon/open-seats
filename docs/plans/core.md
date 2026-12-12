@@ -11,3 +11,7 @@ Implement member, merchant, watch and listing operations using Store. Make holds
 ## Verification
 
 Exercise last-seat contention, expired holds, watch deduplication and repeated checkout callbacks with SQLite and fake vendors.
+
+## Checkpoint
+
+The SQLite marketplace handles partner releases, scan upserts, stock, watches, matching, holds, Bilt order transitions and booking. Tests cover last-seat contention, repeated callbacks, hold expiry and refund reconciliation. The integrated hold and cancel check restored stock to its original value.

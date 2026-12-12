@@ -11,3 +11,7 @@ Build the member feed, filters, hold and checkout flow, checkout return, watches
 ## Verification
 
 Run the web tests, typecheck and production build. Open the live site and check the main flows and mobile layout.
+
+## Checkpoint
+
+All member and merchant routes ship in the production build. The real-server browser check covered a hold, cancellation, inventory restoration and mobile layout. The fixture build also exercised checkout return screens. Hosted Bilt payment still needs a staging session the member can complete.

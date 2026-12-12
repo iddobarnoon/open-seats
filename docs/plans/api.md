@@ -11,3 +11,7 @@ Wire live Effect layers and the local Node server, start background jobs with th
 ## Verification
 
 Run the HTTP and MCP checks and smoke-test the built site, member, listings, watch or hold, and activity on localhost.
+
+## Checkpoint
+
+The live server starts from the workspace scripts and serves the built app, API, MCP, OAuth callback and activity stream. An MCP client initialized, listed tools, searched seats and held one for checkout. The smoke script verifies startup, web assets and hold/cancel against fresh SQLite storage.

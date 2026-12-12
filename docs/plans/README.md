@@ -33,6 +33,8 @@ At each checkpoint record implemented files or features, exact checks and the ne
 - Live merchant practice. The String browser opened a scouted Luma market in dry-run mode, found Register, stopped before clicking it, and returned a final screenshot and replay link. An earlier run against a mid-build server reached the control but recorded a failure. Restarting with the final booker produced the verified dry-run outcome. No RSVP or merchant payment was submitted.
 - Linux verification. With Node 24 and pnpm 10.17.1, frozen install, workspace typecheck, tests (129 passed, two opt-in Claude cases skipped), web build and `node apps/server/scripts/smoke.mjs` passed. The smoke script starts the built app with a temporary database, holds and cancels a seat, and verifies inventory restoration.
 
+- Windows and macOS verification. GitHub Actions tested commit `7f8b8a2` on both operating systems with Node 24. Frozen install, workspace typecheck, tests, production build and the real SQLite hold/cancel smoke test all passed. [CI run](https://github.com/iddobarnoon/open-seats/actions/runs/48960295701)
+
 ## Remaining vendor checks
 
 1. With the member present, connect Bilt on the Account page and validate the real account fields. OAuth and profile behavior have local transport coverage.

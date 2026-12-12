@@ -1,30 +1,13 @@
-/**
- * String Browser, as the booker uses it.
- *
- * - The session's life (create, end, replay link) goes over the Sessions REST
- *   API, which has typed errors for limits and credit and lets us set the
- *   viewport and the recording.
- * - Everything done in the page goes through String Browser's own MCP server
- *   (`/mcp`): accessibility snapshots with element refs, and clicks and typing
- *   with human input. It is plain HTTPS, so it works behind an HTTP proxy.
- * - The one PNG we keep at the end comes from a single CDP command over the
- *   session's WebSocket, because the MCP server's screenshots are JPEG only.
- *
- * Docs: https://docs.usestring.ai/string-browser/mcp and …/api.
- */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
 import { Duration, Effect, Redacted, Schedule, Schema, type Scope } from "effect"
 import { BookingError } from "@open-seats/domain"
 
-/** The browser did not answer, or answered something we cannot read. Internal to the booker. */
 export class BrowserError extends Schema.TaggedError<BrowserError>()("BrowserError", {
   message: Schema.String,
-  /** String's error code when it sent one, such as `session_ended`. */
   code: Schema.NullOr(Schema.String)
 }) {}
 
-/** The String Browser MCP tools the booker calls. */
 export type BrowserTool =
   | "browser_navigate"
   | "browser_snapshot"
@@ -36,50 +19,32 @@ export type BrowserTool =
   | "browser_wait_for"
   | "browser_take_screenshot"
 
-/** What a tool answered. `ok: false` is the tool's own refusal ("ref_stale: …"), which the model can act on. */
 export interface ToolReply {
   readonly ok: boolean
   readonly text: string
-  /** The leading error code of a refusal, such as `ref_stale`. */
   readonly code: string | null
   readonly images: ReadonlyArray<{ readonly mediaType: string; readonly data: string }>
 }
 
 export interface BrowserSession {
   readonly id: string
-  /** Live-view link for an iframe. Valid for an hour, or until the session ends. */
   readonly watchUrl: string | null
   readonly call: (tool: BrowserTool, args: Readonly<Record<string, unknown>>) => Effect.Effect<ToolReply, BrowserError>
-  /** A PNG of what is in view in the tab showing `pageUrl`, or in the first tab. */
   readonly capturePng: (pageUrl: string | null) => Effect.Effect<Uint8Array, BrowserError>
-  /** A link that replays the session's recording, or null when there is none. Valid for one hour. */
   readonly replayUrl: Effect.Effect<string | null>
 }
 
 export interface BrowserBackend {
-  /** Starts a session. Closing the scope ends it, whatever happened in between. */
   readonly open: (options: {
     readonly labels: Readonly<Record<string, string>>
   }) => Effect.Effect<BrowserSession, BookingError, Scope.Scope>
 }
 
-// ---- settings ------------------------------------------------------------------
-
-/**
- * A booking is bounded to ten minutes by the loop; the session gets a little
- * more for the last screenshot. The Free plan's longest session is 15 minutes.
- */
 const SESSION_TIMEOUT = "13m"
-/** Ends a session nobody is driving, for instance after our process was killed. */
 const SESSION_IDLE = "5m"
-/** How long a create waits for a free browser when all of the plan's are busy. */
 const SESSION_QUEUE = "15s"
-/** Small enough to read in an embedded live view, wide enough for desktop layouts. */
 const VIEWPORT = { width: 1280, height: 800 }
-/** The MCP server ends a call after 55 seconds; give it time to say so itself. */
 const TOOL_TIMEOUT_MS = 70_000
-
-// ---- wire formats --------------------------------------------------------------
 
 const SessionJson = Schema.fromJsonString(Schema.Struct({
   id: Schema.String,
@@ -140,8 +105,6 @@ const ActionReport = Schema.fromJsonString(Schema.Struct({
   partial: Schema.optional(Schema.Boolean)
 }))
 
-// String returns a one-line JSON action report followed by the tab snapshot.
-// An MCP success can still contain a failed action.
 const actionReply = (text: string): ToolReply => {
   const newline = text.indexOf("\n")
   const report = Schema.decodeUnknownOption(ActionReport)(newline < 0 ? text : text.slice(0, newline))
@@ -166,13 +129,6 @@ const CdpScreenshot = Schema.Struct({ data: Schema.String })
 
 const describe = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause))
 
-// ---- one PNG over CDP ----------------------------------------------------------
-
-/**
- * Opens the session's CDP WebSocket, captures one PNG and closes it again. The
- * session is a keep-alive one, so this extra client coming and going does not
- * end it.
- */
 const capturePngOverCdp = (cdpUrl: string, pageUrl: string | null, signal: AbortSignal): Promise<Uint8Array> =>
   new Promise<Uint8Array>((resolve, reject) => {
     const socket = new WebSocket(cdpUrl)
@@ -230,8 +186,6 @@ const capturePngOverCdp = (cdpUrl: string, pageUrl: string | null, signal: Abort
     })
   })
 
-// ---- the client ----------------------------------------------------------------
-
 const createRefusal = (status: number, code: string | null, detail: string | null, retryAfter: string | null): string => {
   const wait = retryAfter === null ? "in a moment" : `in ${retryAfter} seconds`
   switch (code) {
@@ -259,13 +213,8 @@ const createRefusal = (status: number, code: string | null, detail: string | nul
   }
 }
 
-/**
- * A client for one String organization. `open` is the only call that starts a
- * session, and it starts exactly one.
- */
 export const makeStringBrowser = (options: {
   readonly apiKey: Redacted.Redacted<string>
-  /** `https://browser.usestring.ai`, without a trailing slash. */
   readonly baseUrl: string
 }) => {
   const authorization = () => ({ Authorization: `Bearer ${Redacted.value(options.apiKey)}` })
@@ -292,7 +241,6 @@ export const makeStringBrowser = (options: {
       : { code: null, detail: null }
   }
 
-  /** `GET /v1/limits`: what a create is held to. Starts nothing and counts against nothing. */
   const limits: Effect.Effect<Limits, BrowserError> = rest("GET", "/v1/limits").pipe(
     Effect.flatMap((response) =>
       Schema.decodeUnknownEffect(LimitsJson)(response.text).pipe(
@@ -303,10 +251,6 @@ export const makeStringBrowser = (options: {
     )
   )
 
-  /**
-   * A fresh replay link for a recorded session, also after it has ended (the
-   * recording is kept 30 days). Each link works for one hour.
-   */
   const replayLink = (sessionId: string): Effect.Effect<string, BrowserError> =>
     rest("POST", `/v1/sessions/${encodeURIComponent(sessionId)}/links`, { type: "replay" }).pipe(
       Effect.flatMap((response) =>
@@ -323,7 +267,6 @@ export const makeStringBrowser = (options: {
   const endSession = (sessionId: string) =>
     rest("DELETE", `/v1/sessions/${encodeURIComponent(sessionId)}`).pipe(
       Effect.flatMap((response) =>
-        // 404, 409 and 410 mean it is already gone, which is what we want.
         (response.status >= 200 && response.status < 300) || [404, 409, 410].includes(response.status)
           ? Effect.void
           : Effect.fail(new BrowserError({ message: `HTTP ${response.status}`, code: refusal(response).code }))
@@ -339,13 +282,11 @@ export const makeStringBrowser = (options: {
 
   const createSession = (labels: Readonly<Record<string, string>>, record: boolean) =>
     rest("POST", "/v1/sessions", {
-      // Kept alive between tool calls: the MCP server connects for each one.
       keepAlive: true,
       timeout: SESSION_TIMEOUT,
       idle: SESSION_IDLE,
       queue: SESSION_QUEUE,
       viewport: VIEWPORT,
-      // A US exit that keeps one address for the whole session. Residential exits need a paid plan.
       proxy: { type: "datacenter", country: "US" },
       record,
       labels
@@ -355,7 +296,6 @@ export const makeStringBrowser = (options: {
     )
 
   const open: BrowserBackend["open"] = Effect.fnUntraced(function*({ labels }) {
-    // The MCP connection first, so a failure here costs no session.
     const mcp = yield* Effect.acquireRelease(
       Effect.tryPromise({
         try: async () => {
@@ -377,7 +317,6 @@ export const makeStringBrowser = (options: {
       Effect.gen(function*() {
         let response = yield* createSession(labels, true)
         if (response.status === 403 && refusal(response).code === "recording_disabled") {
-          // The organization never records: book without a replay.
           response = yield* createSession(labels, false)
         }
         if (response.status !== 201) {

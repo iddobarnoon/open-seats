@@ -1,8 +1,3 @@
-/**
- * Sample data for fixtures mode: plausible New York classes and events with
- * invented merchants, at times relative to now. Prices come from the real
- * pricing rule in `@open-seats/domain`.
- */
 import { ActivityId, ListingId, MemberId, OrderId, Pricing, WatchId } from "@open-seats/domain"
 import { DateTime } from "effect"
 import type {
@@ -110,13 +105,11 @@ const scoutedPaid = (sourceName: string) => ({ source: "scouted", sourceName, bo
 const listingSpecs = (now: number): ReadonlyArray<Spec> => {
   const zone = FIXTURE_TIME_ZONE
   const at = (days: number, hours: number, minutes = 0): DateTime.Utc => atLocalTime(now, zone, days, hours, minutes)
-  /** The next time this weekday and hour comes round (0 = Sunday), at least half an hour from now. */
   const next = (weekDay: number, hours: number, minutes = 0): DateTime.Utc => {
     const days = (weekDay - localWeekDay(now, zone) + 7) % 7
     const first = at(days, hours, minutes)
     return DateTime.toEpochMillis(first) > now + 30 * 60_000 ? first : at(days + 7, hours, minutes)
   }
-  /** Tonight, but never in the past: late in the day these slide to "in a little while". */
   const tonight = (hours: number, minutes = 0): DateTime.Utc => {
     const planned = at(0, hours, minutes)
     return DateTime.toEpochMillis(planned) > now + 40 * 60_000
@@ -293,7 +286,6 @@ const listingSpecs = (now: number): ReadonlyArray<Spec> => {
       neighborhood: "Flatiron", address: "27 W 24th St, New York", startsAt: next(0, 17, 0), minutes: 90,
       capacity: 12, seatsLeft: 8, listPriceCents: 6500
     },
-    // Sessions that have already happened, for the order history.
     {
       n: 30, ...scoutedFree("luma"), merchant: "Corkscrew Society", title: "Natural Wine 101",
       description: "Six pours and a plain-spoken guide to what makes a wine natural.",
@@ -367,12 +359,10 @@ interface ActivitySpec {
   readonly orderId?: OrderId
 }
 
-/** Pin the sample "now" to late afternoon when the real clock is outside 10:00-18:30. */
 const clockOffset = (realNow: number): number => {
   const hour = localHour(realNow, FIXTURE_TIME_ZONE)
   const minutesIntoHour = new Date(realNow).getMinutes()
   if (hour >= 10 && (hour < 18 || (hour === 18 && minutesIntoHour < 30))) return 0
-  // Before 4 AM still belongs to "yesterday evening"; pin to that day's afternoon.
   const days = hour < 4 ? -1 : 0
   return DateTime.toEpochMillis(atLocalTime(realNow, FIXTURE_TIME_ZONE, days, 16, 12)) - realNow
 }
@@ -594,7 +584,6 @@ export const seedState = (): FixtureState => {
     paidCheckouts: [],
     pendingMatches: [],
     pendingScans: [],
-    // Salsa Fundamentals: the organiser's page asks for a login the first time.
     failFirstAttempt: [listingIdOf(11)]
   }
 }

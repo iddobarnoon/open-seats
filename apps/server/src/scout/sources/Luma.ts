@@ -18,19 +18,6 @@ import {
   Tally
 } from "../SourceKit.ts"
 
-/**
- * Luma (lu.ma): the New York discover feed, the events Luma itself features
- * for the city. Mostly free RSVPs (talks, meetups, openings, run clubs) plus
- * some paid workshops. The feed is Luma's own public JSON API, so every field
- * is first-hand: real start instants, `spots_remaining` when the host set a
- * capacity, and whether registration is open, sold out or waitlist-only.
- *
- * String calls per scan: 1 (50 events, about a week of the feed), 2 when the
- * horizon reaches past the first page. Plain requests: $0.00025 each.
- *
- * Not in the feed: the event description (it needs one more call per event),
- * so the draft's description is assembled from the facts the feed does give.
- */
 export const LUMA = "luma"
 
 const NEW_YORK_PLACE = "discplace-Izx1rQVSh8njYpP"
@@ -40,8 +27,6 @@ const MAX_PAGES = 2
 export const lumaFeedUrl = (cursor: string | null): string =>
   `https://api.lu.ma/discover/get-paginated-events?discover_place_api_id=${NEW_YORK_PLACE}&pagination_limit=${PAGE_SIZE}` +
   (cursor === null ? "" : `&pagination_cursor=${encodeURIComponent(cursor)}`)
-
-// ---- wire format -----------------------------------------------------------
 
 const Money = Schema.Struct({
   cents: nullish(Schema.Number),
@@ -61,7 +46,6 @@ const LumaEntry = Schema.Struct({
     location_type: nullish(Schema.String),
     visibility: nullish(Schema.String),
     geo_address_info: nullish(Schema.Struct({
-      /** The venue's name, when the address is shown. */
       address: nullish(Schema.String),
       full_address: nullish(Schema.String),
       city: nullish(Schema.String),
@@ -69,7 +53,6 @@ const LumaEntry = Schema.Struct({
       region: nullish(Schema.String),
       country_code: nullish(Schema.String),
       sublocality: nullish(Schema.String),
-      /** "shown", or "obfuscated" when the address is revealed only to registered guests. */
       mode: nullish(Schema.String)
     }))
   }),
@@ -88,7 +71,6 @@ const LumaEntry = Schema.Struct({
     is_near_capacity: nullish(Schema.Boolean),
     require_approval: nullish(Schema.Boolean)
   })),
-  /** "open", "sold-out" or "waitlist". */
   registration_availability: nullish(Schema.String)
 })
 type LumaEntry = typeof LumaEntry.Type
@@ -107,14 +89,11 @@ export interface LumaFeedPage {
   readonly nextCursor: string | null
 }
 
-/** The feed envelope. Entries stay undecoded so one malformed event cannot spoil the page. */
 export const parseLumaFeed = (data: unknown): Option.Option<LumaFeedPage> =>
   Option.map(decodeFeed(data), (feed) => ({
     entries: feed.entries,
     nextCursor: feed.has_more === true ? feed.next_cursor ?? null : null
   }))
-
-// ---- one entry -> one draft ------------------------------------------------
 
 type Outcome =
   | { readonly _tag: "Draft"; readonly draft: ListingDraft }
@@ -129,8 +108,6 @@ const priceOf = (
   const price = ticket.price
   if (price === null || price === undefined) return Option.none()
   if (typeof price.currency === "string" && price.currency.toLowerCase() !== "usd") return Option.none()
-  // "Pay what you want" tickets state a floor; the floor is the lowest price unless it is zero, in
-  // which case the suggested amount is the honest list price (the page still asks for payment).
   const floor = price.is_flexible === true && typeof price.min_cents === "number" && price.min_cents > 0
     ? price.min_cents
     : price.cents
@@ -153,7 +130,6 @@ const merchantOf = (entry: LumaEntry): string => {
   return hostNames(entry)[0] ?? "Luma host"
 }
 
-/** The feed has no event description; say what it does state, then who the organizer is. */
 const describe = (entry: LumaEntry, venue: string | null, free: boolean): string => {
   const hosts = hostNames(entry).slice(0, 2)
   const ticket = entry.ticket_info
@@ -191,7 +167,6 @@ const lumaDraft = (raw: unknown, window: ScanWindow): Outcome => {
   const byZip = Option.flatMap(zip, placeFromZip)
   const cityName = geo.city ?? geo.city_state?.split(",")[0] ?? ""
   const byCity = placeFromCity(cityName)
-  // A ZIP outside the five boroughs settles it; without a ZIP the city has to be one of ours.
   if (Option.isSome(zip) ? Option.isNone(byZip) : Option.isNone(byCity)) return dropped("outside New York City")
   const sublocality = geo.sublocality?.trim() ?? ""
   const neighborhood = Option.isSome(byZip)
@@ -260,7 +235,6 @@ const lumaDraft = (raw: unknown, window: ScanWindow): Outcome => {
   }
 }
 
-/** Every feed entry that is a bookable New York session inside the window, as a draft. */
 export const lumaDrafts = (
   entries: ReadonlyArray<unknown>,
   window: ScanWindow,
@@ -275,14 +249,11 @@ export const lumaDrafts = (
     return [outcome.draft]
   })
 
-/** The start of the last entry on a page: paging stops once the feed is past the window. */
 const lastStart = (entries: ReadonlyArray<unknown>): Option.Option<DateTime.Utc> =>
   Option.flatMap(
     Option.flatMap(Option.fromNullishOr(entries[entries.length - 1]), decodeEntry),
     (entry) => parseInstant(entry.event.start_at)
   )
-
-// ---- the source ------------------------------------------------------------
 
 export const makeLumaSource = (string: StringWebAccess["Service"]): ScoutSource => {
   const fetchPage = Effect.fnUntraced(function*(cursor: string | null) {

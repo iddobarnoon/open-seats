@@ -1,13 +1,3 @@
-/**
- * The concierge's tools: their definitions for Claude and their
- * implementations over the Marketplace and BiltMember contracts.
- *
- * Every tool returns a `ToolOutcome`: compact JSON text for Claude, whether it
- * is an error, and the `ConciergeAction`s the web app turns into cards. Domain
- * errors become error results so Claude can explain them to the member; they
- * never fail the chat. Dates and times cross this boundary only in the
- * member's local form and are converted here.
- */
 import type Anthropic from "@anthropic-ai/sdk"
 import { DateTime, Effect, Option, Schema } from "effect"
 import {
@@ -34,24 +24,16 @@ import {
 } from "./LocalTime.ts"
 import { describeWindows } from "./WatchIntent.ts"
 
-// ---- outcome ---------------------------------------------------------------
-
 export interface ToolOutcome {
-  /** The `tool_result` content: JSON for a result, a sentence for an error. */
   readonly content: string
   readonly isError: boolean
   readonly actions: ReadonlyArray<ConciergeAction>
-  /**
-   * For tools that changed something: what the member must be told, in a
-   * sentence the concierge can fall back on if Claude's reply leaves it out.
-   */
   readonly receipt: Option.Option<Receipt>
 }
 
 export interface Receipt {
   readonly kind: "order_held" | "watch_created"
   readonly sentence: string
-  /** The held-until clock time ("7:42 PM") for a hold. */
   readonly heldUntil: string | null
 }
 
@@ -76,13 +58,8 @@ const info = (overrides: Partial<Omit<ConciergeAction, "kind">> = {}): Concierge
   ...overrides
 })
 
-// ---- definitions for Claude -------------------------------------------------
-// `strict: true` makes Claude's input follow the schema, which strict mode
-// requires to be closed with `additionalProperties: false`.
-
 const SEARCH_DEFAULT_LIMIT = 6
 const SEARCH_MAX_LIMIT = 12
-/** How many listings we read from the marketplace before the local-time filter. */
 const SEARCH_FETCH_LIMIT = 50
 const MAX_SEATS_PER_HOLD = 8
 const MAX_ROWS = 10
@@ -176,8 +153,6 @@ export const conciergeTools: Array<Anthropic.Tool> = [
   }
 ]
 
-// ---- inputs (what Claude sends) ---------------------------------------------
-
 const optionalString = Schema.optionalKey(Schema.NullOr(Schema.String))
 const optionalNumber = Schema.optionalKey(Schema.NullOr(Schema.Finite))
 
@@ -205,9 +180,6 @@ const decodeInput = <S extends Schema.Top>(schema: S, input: unknown) =>
     Effect.mapError((error) => failed(`The tool input was not valid: ${error.message}`))
   )
 
-// ---- rows (what Claude reads) ------------------------------------------------
-
-/** "$18", "$18.50", "free". */
 export const formatDollars = (cents: number): string => {
   if (cents <= 0) return "free"
   const dollars = Math.floor(cents / 100)
@@ -232,7 +204,6 @@ const listingRow = (listing: Listing, zone: DateTime.TimeZone) => ({
 
 const AWAITING_PAYMENT: ReadonlyArray<OrderStatus> = ["held", "checkout_open"]
 
-/** "7:42 PM" when it is today for the member, otherwise "Thu Dec 17, 7:42 PM". */
 const formatDeadline = (instant: DateTime.Utc, now: DateTime.Utc, zone: DateTime.TimeZone): string => {
   const local = toLocal(instant, zone)
   return compareLocalDates(local.date, toLocal(now, zone).date) === 0
@@ -303,15 +274,12 @@ const heldAction = (held: OrderWithListing): ConciergeAction => ({
 const NOT_PAID_NOTE =
   "Held, not paid and not booked. The member pays with one tap from the order page (the order card under your reply). The hold is released at heldUntil if they do not."
 
-// ---- the tools ---------------------------------------------------------------
-
 export interface ToolContext {
   readonly marketplace: Marketplace["Service"]
   readonly bilt: BiltMember["Service"]
   readonly zone: DateTime.TimeZone
 }
 
-/** Runs one tool call. Never fails: every problem is an error outcome for Claude to read. */
 export const runTool = (
   context: ToolContext,
   name: string,
@@ -338,7 +306,6 @@ export const runTool = (
 const present = (value: string | null | undefined): Option.Option<string> =>
   Option.fromNullishOr(value).pipe(Option.map((text) => text.trim()), Option.filter((text) => text.length > 0))
 
-/** A field Claude may leave out; when it is there it has to parse. */
 const parseOptional = <A>(
   field: string,
   shape: string,
@@ -365,7 +332,6 @@ const searchOpenSeats = Effect.fn("Concierge.searchOpenSeats")(
     const timeFrom = yield* parseOptional("time_from", "a 24-hour time like 17:00", input.time_from, parseMinuteOfDay)
     const timeTo = yield* parseOptional("time_to", "a 24-hour time like 21:00", input.time_to, parseMinuteOfDay)
 
-    // A date range is whole local days; the hours are applied to each day below.
     const firstDay: Option.Option<LocalDate> = Option.isSome(dateFrom)
       ? dateFrom
       : Option.map(dateTo, () => toLocal(now, zone).date)
@@ -373,7 +339,6 @@ const searchOpenSeats = Effect.fn("Concierge.searchOpenSeats")(
       return failed("date_to is before date_from.")
     }
     const startsAfter = Option.flatMap(firstDay, (date) => localToUtc(date, 0, zone))
-    // A time range past midnight ("21:00" to "01:00") reaches into the day after date_to.
     const pastMidnight = Option.isSome(timeFrom) && Option.isSome(timeTo) && timeTo.value < timeFrom.value
     const startsBefore = Option.flatMap(dateTo, (date) => localToUtc(addDays(date, pastMidnight ? 2 : 1), 0, zone))
 
@@ -389,7 +354,6 @@ const searchOpenSeats = Effect.fn("Concierge.searchOpenSeats")(
       ...(Option.isSome(query) ? { q: query.value } : {}),
       ...(input.category !== undefined && input.category !== null ? { category: input.category } : {}),
       ...(Option.isSome(neighborhood) ? { neighborhood: neighborhood.value } : {}),
-      // One second of slack on each side: the exact bounds are applied to local times below.
       ...(Option.isSome(startsAfter) ? { startsAfter: DateTime.subtract(startsAfter.value, { seconds: 1 }) } : {}),
       ...(Option.isSome(startsBefore) ? { startsBefore: DateTime.add(startsBefore.value, { seconds: 1 }) } : {}),
       ...(Option.isSome(maxPoints) ? { maxPoints: maxPoints.value } : {}),
@@ -403,7 +367,6 @@ const searchOpenSeats = Effect.fn("Concierge.searchOpenSeats")(
     }
     const matching = found.filter((listing) => {
       const local = toLocal(listing.startsAt, zone)
-      // After midnight in a range like 21:00–01:00 belongs to the evening before.
       const day = pastMidnight && Option.isSome(timeFrom) && local.minuteOfDay < timeFrom.value
         ? addDays(local.date, -1)
         : local.date
@@ -457,7 +420,6 @@ const createWatch = Effect.fn("Concierge.createWatch")(
     const input = yield* decodeInput(WatchInput, raw)
     const watch = yield* context.marketplace.createWatch(input.request).pipe(
       Effect.catchTags({
-        // The message says what the member should add; Claude passes it on.
         IntentError: (error) => Effect.fail(failed(`The watch could not be set up: ${error.message}`)),
         LlmError: (error) =>
           Effect.fail(failed(`The watch could not be set up right now (${error.message}). The member can try again.`)),
@@ -465,7 +427,6 @@ const createWatch = Effect.fn("Concierge.createWatch")(
           Effect.fail(failed(`Watches are not available: ${error.message}. Nothing was created.`))
       })
     )
-    // Creating a watch runs the matcher once, so it may already have held a seat.
     const held = watch.fulfilledOrderId === null
       ? Option.none<OrderWithListing>()
       : yield* Effect.option(context.marketplace.getOrder(watch.fulfilledOrderId))
@@ -541,7 +502,6 @@ const getBiltAccount = Effect.fn("Concierge.getBiltAccount")(
     )
   },
   Effect.catchTags({
-    // Not an error for the member: they have simply not linked Bilt yet.
     BiltNotConnected: () =>
       Effect.succeed(ok(
         {

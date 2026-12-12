@@ -1,4 +1,3 @@
-/** A drawn "final screenshot" for fixtures mode, standing in for the image the real booker saves. */
 const escapeXml = (value: string): string =>
   value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")
 

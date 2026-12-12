@@ -1,11 +1,5 @@
 import { Context, Effect, Layer, Option } from "effect"
 
-/**
- * Small durable string store for module state that does not deserve its own
- * table: OAuth tokens, PKCE state, cached profiles, last-scan timestamps.
- * Namespaced keys, e.g. "bilt:tokens", "scout:eventbrite:last".
- * The SQLite-backed layer lives in db/KeyValueSql.ts; tests use `layerMemory`.
- */
 export class KeyValue extends Context.Service<KeyValue, {
   get(key: string): Effect.Effect<Option.Option<string>>
   set(key: string, value: string): Effect.Effect<void>

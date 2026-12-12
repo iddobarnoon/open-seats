@@ -17,7 +17,6 @@ import { ServerLive } from "./http/HttpLive.ts"
 import { ScoutSourcesLive } from "./scout/ScoutSourcesLive.ts"
 import { StringWebAccessLive } from "./string/StringWebAccess.ts"
 
-// The production command serves both the app and OAuth callback from the same port.
 if (process.argv.includes("--serve-web")) process.env.WEB_ORIGIN ??= `http://localhost:${process.env.PORT || 45454}`
 
 const integrations = Layer.mergeAll(BiltMemberLive, BiltCheckoutLive, IntentParserLive, BookerLive, ScoutSourcesLive)

@@ -28,7 +28,6 @@ describe("KeyValueSql", () => {
       assert.isTrue(Option.isNone(yield* kv.get("bilt:tokens")))
       assert.deepStrictEqual(yield* kv.get("scout:eventbrite:last"), Option.some("other"))
 
-      // Removing a key that is not there is not an error.
       yield* kv.remove("bilt:tokens")
     }).pipe(Effect.provide(TestLayer)))
 

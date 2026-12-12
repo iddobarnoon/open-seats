@@ -1,13 +1,3 @@
-/**
- * Intent parser eval: runs a fixed set of member sentences through the real
- * `IntentParserLive` (and so through Claude) against fixed clocks, and prints a
- * pass/fail table.
- *
- *   pnpm --filter @open-seats/server exec tsx --env-file=../../.env scripts/intent-eval.ts
- *
- * Options: `--only=3,7` runs just those rows, `--concurrency=4` (default 4).
- * Exits with status 1 when any row fails.
- */
 import { NodeRuntime } from "@effect/platform-node"
 import { Clock, DateTime, Effect, Layer, Option, Ref, Schema } from "effect"
 import { type Category, type WatchRule } from "@open-seats/domain"
@@ -17,35 +7,24 @@ import { IntentParser } from "../src/agent/IntentParser.ts"
 import { IntentParserLive } from "../src/agent/IntentParserLive.ts"
 import { formatLocalForPrompt, type LocalWindow, toLocal, windowToUtc } from "../src/agent/LocalTime.ts"
 
-// ---- the fixed clocks --------------------------------------------------------
-
 interface FixedNow {
   readonly label: string
   readonly now: DateTime.Utc
   readonly timeZone: string
 }
 
-/** Saturday 2026-12-12 03:30 in New York. */
 const SAT: FixedNow = { label: "Sat", now: DateTime.makeUnsafe("2026-12-12T08:30:00Z"), timeZone: "America/New_York" }
-/** Thursday 2026-12-17 18:30 in New York: the same-day edge. */
 const THU: FixedNow = { label: "Thu", now: DateTime.makeUnsafe("2026-12-17T23:30:00Z"), timeZone: "America/New_York" }
-/** The Saturday instant seen from Los Angeles, where it is 00:30. */
 const LAX: FixedNow = { label: "LA", now: SAT.now, timeZone: "America/Los_Angeles" }
 
-// ---- the cases ---------------------------------------------------------------
-
 interface Expectation {
-  /** Local windows, in order. */
   readonly windows: ReadonlyArray<LocalWindow>
-  /** Categories that must be present. */
   readonly categories: ReadonlyArray<Category>
-  /** Extra categories that are acceptable. Anything else fails the row. */
   readonly alsoOk?: ReadonlyArray<Category>
   readonly autoHold: boolean
   readonly partySize?: number
   readonly maxPoints?: number | null
   readonly neighborhoods?: ReadonlyArray<string>
-  /** Each must appear in some keyword. */
   readonly keywords?: ReadonlyArray<string>
 }
 
@@ -64,7 +43,6 @@ const FLAGSHIP =
   "I am free Thursday night this week and want to do something artsy. If a pottery or tufting event on Open Seats is available, book it for me as long as it's between 5-9"
 
 const cases: ReadonlyArray<Case> = [
-  // ---- Saturday 2026-12-12 03:30 America/New_York
   {
     at: SAT,
     text: FLAGSHIP,
@@ -216,7 +194,6 @@ const cases: ReadonlyArray<Case> = [
     text: "pottery class yesterday evening, book it",
     expect: { error: "IntentError", messageIncludes: "already passed" }
   },
-  // ---- Thursday 2026-12-17 18:30 America/New_York (the same-day edge)
   {
     at: THU,
     text: FLAGSHIP,
@@ -272,7 +249,6 @@ const cases: ReadonlyArray<Case> = [
       autoHold: false
     }
   },
-  // ---- the Saturday instant in Los Angeles (Saturday 00:30 there)
   {
     at: LAX,
     text: "tonight 7 to 10, improv or stand-up, book it",
@@ -284,8 +260,6 @@ const cases: ReadonlyArray<Case> = [
   }
 ]
 
-// ---- running a case ----------------------------------------------------------
-
 interface Usage {
   readonly input: number
   readonly output: number
@@ -296,7 +270,6 @@ const UsageShape = Schema.Struct({
 })
 const usageOf = Schema.decodeUnknownOption(UsageShape)
 
-/** The real Claude service, also recording the token usage of each response. */
 const recordingClaude = (usage: Ref.Ref<ReadonlyArray<Usage>>) =>
   Layer.effect(
     Claude,
@@ -467,8 +440,6 @@ const runCase = Effect.fn("intentEval.runCase")(function*(testCase: Case, index:
   }
   return { index, usage: total, millis, ...check(testCase, expect, result.success) } satisfies Row
 })
-
-// ---- the table ---------------------------------------------------------------
 
 const mark = (ok: boolean | undefined): string => ok === undefined ? "-" : ok ? "ok" : "FAIL"
 const clip = (value: string, width: number): string =>

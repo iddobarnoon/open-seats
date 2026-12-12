@@ -4,12 +4,6 @@ import { HttpMiddleware, HttpRouter, HttpServerRequest, HttpServerResponse } fro
 import { AppConfig } from "../AppConfig.ts"
 import { BiltRedirectParams, makeBiltSignIn } from "./BiltSignIn.ts"
 
-/**
- * `GET /callback`: where Bilt sends the member's browser after sign-in, with
- * `?code=…&state=…` or `?error=…&error_description=…`. Finishes the sign-in
- * and sends the browser back to the web app's account page, which reads the
- * outcome from the query string.
- */
 export const OAuthCallbackRoute = HttpRouter.use(Effect.fn(function*(router) {
   const config = yield* AppConfig
   const signIn = yield* makeBiltSignIn
@@ -28,7 +22,6 @@ export const OAuthCallbackRoute = HttpRouter.use(Effect.fn(function*(router) {
         onSuccess: () => connected,
         onFailure: (error) => failed(error.message)
       }),
-      // The member is mid-redirect in their browser: always land them back in the app.
       Effect.catchCause(() =>
         Effect.logError("Bilt sign-in callback failed").pipe(
           Effect.as(failed("Something went wrong while finishing the Bilt sign-in. Please try again."))

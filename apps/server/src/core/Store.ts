@@ -12,21 +12,17 @@ import {
   type WatchId
 } from "@open-seats/domain"
 
-/** One Bilt Checkout session opened (or about to be opened) for an order. */
 export const CheckoutAttempt = Schema.Struct({
   orderId: Schema.String,
   attempt: Schema.Int,
-  /** The `orderId` Bilt sees: our order id for attempt 0, "<orderId>-r<n>" afterwards. */
   biltOrderId: Schema.String,
   idempotencyKey: Schema.String,
-  /** The web origin the redirects point at. Part of the request body, so a replay must reuse it. */
   origin: Schema.String,
   sessionId: Schema.NullOr(Schema.String),
   createdAt: Schema.DateTimeUtcFromString
 })
 export type CheckoutAttempt = typeof CheckoutAttempt.Type
 
-/** Orders in these states are keeping seats away from other members. */
 export const seatHoldingStatuses: ReadonlyArray<OrderStatus> = ["held", "checkout_open", "paid", "booking", "needs_attention", "confirmed"]
 
 const Count = Schema.Struct({ count: Schema.Int })
@@ -37,11 +33,6 @@ type OrderChange = Partial<Omit<typeof Order.update.Type, "id" | "updatedAt">>
 type WatchChange = Partial<Omit<typeof Watch.update.Type, "id" | "updatedAt">>
 type MemberChange = Partial<Omit<typeof Member.update.Type, "id" | "updatedAt">>
 
-/**
- * All SQL the marketplace runs. Every method dies on SQL or row-decoding
- * failures (they are bugs or a broken database, not domain errors), so the
- * callers only deal with domain errors.
- */
 export const makeStore = Effect.gen(function*() {
   const sql = yield* SqlClient.SqlClient
 
@@ -68,17 +59,10 @@ export const makeStore = Effect.gen(function*() {
 
   const iso = (instant: DateTime.Utc): string => DateTime.formatIso(instant)
 
-  /**
-   * Runs the effect in one SQLite transaction (rolled back if it fails). The
-   * transaction holds the only connection, so read-check-write sequences inside
-   * it cannot interleave with other fibers. Never call a vendor from inside.
-   */
   const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
     sql.withTransaction(effect).pipe(
       Effect.catch((error) => SqlError.isSqlError(error) ? Effect.die(error) : Effect.fail(error))
     )
-
-  // ---- members ----
 
   const selectFirstMember = SqlSchema.findOneOption({
     Request: Schema.Void,
@@ -94,8 +78,6 @@ export const makeStore = Effect.gen(function*() {
     const { createdAt: _createdAt, updatedAt: _updatedAt, ...current } = member
     return Member.update.makeEffect({ ...current, ...change }).pipe(Effect.flatMap(members.update), Effect.orDie)
   }
-
-  // ---- listings ----
 
   const findListing = (id: ListingId) => listings.findById(id).pipe(Effect.catchNoSuchElement, Effect.orDie)
 
@@ -121,7 +103,6 @@ export const makeStore = Effect.gen(function*() {
     Result: Listing,
     execute: (status) => sql`SELECT * FROM listings WHERE status = ${status} ORDER BY startsAt, rowid`
   })
-  /** Listings in one status, soonest first. */
   const listingsByStatus = (status: ListingStatus) => selectListingsByStatus(status).pipe(Effect.orDie)
 
   const selectOpenUpcoming = SqlSchema.findAll({
@@ -129,7 +110,6 @@ export const makeStore = Effect.gen(function*() {
     Result: Listing,
     execute: (now) => sql`SELECT * FROM listings WHERE status = 'open' AND startsAt > ${now} ORDER BY startsAt, rowid`
   })
-  /** Open listings that have not started, soonest first. */
   const openUpcomingListings = (now: DateTime.Utc) => selectOpenUpcoming(iso(now)).pipe(Effect.orDie)
 
   const selectPartnerListings = SqlSchema.findAll({
@@ -148,8 +128,6 @@ export const makeStore = Effect.gen(function*() {
   const countOpenUpcomingPartnerListings = (now: DateTime.Utc) =>
     selectUpcomingPartnerCount(iso(now)).pipe(Effect.map((row) => row.count), Effect.orDie)
 
-  // ---- watches ----
-
   const findWatch = (id: WatchId) => watches.findById(id).pipe(Effect.catchNoSuchElement, Effect.orDie)
 
   const insertWatch = (input: typeof Watch.insert["~type.make.in"]) =>
@@ -165,7 +143,6 @@ export const makeStore = Effect.gen(function*() {
     Result: Watch,
     execute: () => sql`SELECT * FROM watches ORDER BY createdAt DESC, rowid DESC`
   })
-  /** Every watch, newest first. */
   const allWatches = selectWatches().pipe(Effect.orDie)
 
   const selectWatchesByStatus = SqlSchema.findAll({
@@ -173,7 +150,6 @@ export const makeStore = Effect.gen(function*() {
     Result: Watch,
     execute: (status) => sql`SELECT * FROM watches WHERE status = ${status} ORDER BY createdAt, rowid`
   })
-  /** Watches in one status, oldest first (first come, first served). */
   const watchesByStatus = (status: Watch["status"]) => selectWatchesByStatus(status).pipe(Effect.orDie)
 
   const selectAnnounced = SqlSchema.findAll({
@@ -181,7 +157,6 @@ export const makeStore = Effect.gen(function*() {
     Result: ListingRef,
     execute: (watchId) => sql`SELECT listingId FROM watch_matches WHERE watchId = ${watchId}`
   })
-  /** Listings this watch has already told the member about. */
   const announcedListingIds = (watchId: WatchId) =>
     selectAnnounced(watchId).pipe(
       Effect.map((rows): ReadonlySet<string> => new Set(rows.map((row) => row.listingId))),
@@ -193,8 +168,6 @@ export const makeStore = Effect.gen(function*() {
       iso(now)
     })`.pipe(Effect.asVoid, Effect.orDie)
 
-  // ---- orders ----
-
   const findOrder = (id: OrderId) => orders.findById(id).pipe(Effect.catchNoSuchElement, Effect.orDie)
 
   const insertOrder = (input: typeof Order.insert["~type.make.in"]) =>
@@ -205,10 +178,6 @@ export const makeStore = Effect.gen(function*() {
     return Order.update.makeEffect({ ...current, ...change }).pipe(Effect.flatMap(orders.update), Effect.orDie)
   }
 
-  /**
-   * Moves an order to a new state only if it is still in one of `from`,
-   * atomically. `none` means it was not (or does not exist), and nothing changed.
-   */
   const transitionOrder = (
     id: OrderId,
     from: ReadonlyArray<OrderStatus>,
@@ -224,7 +193,6 @@ export const makeStore = Effect.gen(function*() {
       })
     )
 
-  /** Rewrites part of an order whatever its state, re-reading it first so concurrent writers do not clobber each other. */
   const patchOrder = (id: OrderId, change: (current: Order) => OrderChange) =>
     transaction(
       Effect.gen(function*() {
@@ -239,7 +207,6 @@ export const makeStore = Effect.gen(function*() {
     Result: Order,
     execute: () => sql`SELECT * FROM orders ORDER BY createdAt DESC, rowid DESC`
   })
-  /** Every order, newest first. */
   const allOrders = selectOrders().pipe(Effect.orDie)
 
   const selectOrdersByStatus = SqlSchema.findAll({
@@ -255,7 +222,6 @@ export const makeStore = Effect.gen(function*() {
     execute: (now) =>
       sql`SELECT * FROM orders WHERE status IN ('held', 'checkout_open') AND holdExpiresAt <= ${now} ORDER BY holdExpiresAt, rowid`
   })
-  /** `held` and `checkout_open` orders whose hold has run out. */
   const overdueHolds = (now: DateTime.Utc) => selectOverdueHolds(iso(now)).pipe(Effect.orDie)
 
   const selectSeatsHeld = SqlSchema.findOne({
@@ -266,7 +232,6 @@ export const makeStore = Effect.gen(function*() {
         sql.in("status", seatHoldingStatuses)
       }`
   })
-  /** Seats allocated to holds, unfinished orders and completed reservations. */
   const seatsHeld = (listingId: ListingId) =>
     selectSeatsHeld(listingId).pipe(Effect.map((row) => row.count), Effect.orDie)
 
@@ -275,21 +240,17 @@ export const makeStore = Effect.gen(function*() {
     Result: ListingRef,
     execute: (watchId) => sql`SELECT DISTINCT listingId FROM orders WHERE watchId = ${watchId}`
   })
-  /** Listings a watch already produced an order for (in any state). */
   const orderedListingIds = (watchId: WatchId) =>
     selectWatchOrderListings(watchId).pipe(
       Effect.map((rows): ReadonlySet<string> => new Set(rows.map((row) => row.listingId))),
       Effect.orDie
     )
 
-  // ---- checkout attempts ----
-
   const selectCheckoutAttempts = SqlSchema.findAll({
     Request: Schema.String,
     Result: CheckoutAttempt,
     execute: (orderId) => sql`SELECT * FROM checkout_attempts WHERE orderId = ${orderId} ORDER BY attempt`
   })
-  /** The Bilt sessions opened for an order, oldest first. */
   const checkoutAttempts = (orderId: OrderId) => selectCheckoutAttempts(orderId).pipe(Effect.orDie)
 
   const insertCheckoutAttempt = Effect.fnUntraced(function*(

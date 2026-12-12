@@ -4,10 +4,8 @@ import { DateTime, Effect, Schema } from "effect"
 import { biltProfile, comedyId, now, potteryId } from "./fakes.ts"
 import { jsonBody, TestApp } from "./harness.ts"
 
-/** Error bodies as they appear on the wire: the tag plus the error's own fields. */
 const WireError = Schema.Record(Schema.String, Schema.Unknown)
 
-/** A listing as it appears on the wire, for the fields whose encoding matters. */
 const WireListing = Schema.Struct({
   startsAt: Schema.String,
   createdAt: Schema.String,
@@ -26,7 +24,6 @@ const WireOrderView = Schema.Struct({
   listing: WireListing
 })
 
-/** Each test gets its own server and its own fakes. */
 const withApp = Effect.provide(TestApp.layer())
 
 const redirectUrl = "http://localhost:45454/callback?code=the-code&state=the-state&session_state=abc"
@@ -58,7 +55,6 @@ describe("system", () => {
       assert.strictEqual(config.holdMinutes, 3)
       assert.deepStrictEqual(config.services, { claude: false, string: true, biltCheckout: true })
     }).pipe(Effect.provide(TestApp.layer({
-      // An empty key counts as not set.
       env: { BOOKER_MODE: "live", HOLD_MINUTES: "3", STRING_API_KEY: "sk-string", ANTHROPIC_API_KEY: "" }
     }))))
 })
@@ -132,7 +128,6 @@ describe("me", () => {
       assert.strictEqual(me.member.displayName, "Sam")
       assert.strictEqual(me.bilt.connected, false)
       assert.isNull(me.profile)
-      // No reason to ask Bilt for a profile when nobody is signed in.
       assert.deepStrictEqual(world.bilt.profileCalls, [])
     }).pipe(withApp))
 
@@ -438,7 +433,6 @@ describe("orders", () => {
       const { order } = yield* client.orders.hold({ payload: { listingId: potteryId } })
       const params = { id: order.id }
 
-      // Not checked out yet, so there is no payment to confirm and no booking to retry.
       const confirm = yield* client.orders.confirm({ params }).pipe(Effect.flip)
       assert.strictEqual(confirm._tag, "InvalidOrderState")
       assert.strictEqual((yield* client.orders.retryBooking({ params }).pipe(Effect.flip))._tag, "InvalidOrderState")

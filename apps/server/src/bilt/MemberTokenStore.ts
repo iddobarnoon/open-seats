@@ -2,7 +2,6 @@ import { Config, Effect, Option, Redacted } from "effect"
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto"
 import { KeyValue } from "../KeyValue.ts"
 
-/** Credentials stay in memory unless the member supplies a local encryption key. */
 export const makeMemberTokenStore = Effect.gen(function*() {
   const backing = yield* KeyValue
   const configured = yield* Config.Redacted("BILT_MEMBER_STORAGE_KEY").pipe(Config.option, Effect.orDie)
@@ -17,7 +16,6 @@ export const makeMemberTokenStore = Effect.gen(function*() {
       if (!key) return Option.map(Option.fromUndefinedOr(volatile.get(name)), Redacted.value)
       const sealed = yield* backing.get(name)
       if (Option.isNone(sealed)) return Option.none()
-      // A rotated key or damaged record requires a fresh sign-in.
       return Option.liftThrowable(() => {
         const packed = Buffer.from(sealed.value, "base64")
         const cipher = createDecipheriv("aes-256-gcm", key, packed.subarray(0, 12))

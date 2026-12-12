@@ -12,9 +12,7 @@ import {
 } from "../../src/agent/WatchIntent.ts"
 
 const newYork = DateTime.zoneMakeNamedUnsafe("America/New_York")
-/** Saturday 2026-12-12 03:30 in New York. */
 const saturdayEarly = DateTime.makeUnsafe("2026-12-12T08:30:00Z")
-/** Thursday 2026-12-17 18:30 in New York. */
 const thursdayEvening = DateTime.makeUnsafe("2026-12-17T23:30:00Z")
 
 const intent = (overrides: Partial<ModelIntent>): ModelIntent => ({
@@ -61,7 +59,6 @@ describe("WatchIntent.toWatchRule", () => {
         partySize: 1,
         autoHold: true
       })
-      // The rule is what the domain schema stores.
       const encoded = yield* Schema.encodeEffect(WatchRule)(rule)
       assert.deepStrictEqual(encoded.windows, [{
         startsAt: "2026-12-17T22:00:00.000Z",
@@ -107,7 +104,6 @@ describe("WatchIntent.toWatchRule", () => {
       assert.strictEqual(error._tag, "IntentError")
       assert.include(error.message, "already passed")
       assert.include(error.message, "Thu Dec 17, 8 AM–12 PM")
-      // A window ending exactly now is over too.
       const atEnd = yield* Effect.flip(toWatchRule(
         intent({ windows: [{ date: "2026-12-17", start: "17:00", end: "18:30" }] }),
         context(thursdayEvening)
@@ -125,7 +121,6 @@ describe("WatchIntent.toWatchRule", () => {
     }))
 
   it("starts the default week tomorrow when today is already over", () => {
-    // 23:30 on Thursday in New York.
     const late = DateTime.makeUnsafe("2026-12-18T04:30:00Z")
     const windows = defaultWindows(late, newYork)
     assert.strictEqual(windows.length, 7)
@@ -257,7 +252,6 @@ describe("WatchIntent model contract", () => {
     })
     const parsed = Schema.decodeUnknownSync(schema)(modelIntentJsonSchema)
     assert.deepStrictEqual(parsed.properties.categories.items.enum, [...Category.literals])
-    // Structured outputs need every property listed as required.
     assert.deepStrictEqual(
       [...parsed.required].sort(),
       Object.keys(ModelIntentFields).sort()
@@ -281,7 +275,6 @@ describe("WatchIntent model contract", () => {
     assert.include(message, "2026-12-17 Thursday")
     assert.include(message, "2027-01-01 Friday")
     assert.include(message, "<member_request>\nfree Thursday night\n</member_request>")
-    // The instant itself never reaches the model.
     assert.notInclude(message, "08:30")
     assert.notInclude(message, "Z")
   })

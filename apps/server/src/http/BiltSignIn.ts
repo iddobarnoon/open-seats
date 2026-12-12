@@ -4,7 +4,6 @@ import { AppConfig } from "../AppConfig.ts"
 import { BiltMember } from "../bilt/BiltMember.ts"
 import { Marketplace } from "../core/Marketplace.ts"
 
-/** The query parameters Bilt puts on the OAuth redirect: a code and state, or an error. */
 export const BiltRedirectParams = Schema.Struct({
   code: Schema.optional(Schema.String),
   state: Schema.optional(Schema.String),
@@ -13,13 +12,8 @@ export const BiltRedirectParams = Schema.Struct({
 })
 export type BiltRedirectParams = typeof BiltRedirectParams.Type
 
-/** A new member starts with this home neighbourhood until Bilt (or the member) says otherwise. */
 const defaultHomeNeighborhood = "New York"
 
-/**
- * The query string of whatever the member pasted: a full redirect URL, one
- * without the scheme, or just `code=…&state=…`.
- */
 const queryOf = (pasted: string): string => {
   const text = pasted.trim()
   const question = text.indexOf("?")
@@ -28,16 +22,11 @@ const queryOf = (pasted: string): string => {
   return hash === -1 ? query : query.slice(0, hash)
 }
 
-/**
- * Finishing a Bilt sign-in, shared by `GET /callback` (the redirect target) and
- * `POST /api/bilt/complete` (the member pastes the redirected URL).
- */
 export const makeBiltSignIn = Effect.gen(function*() {
   const config = yield* AppConfig
   const bilt = yield* BiltMember
   const marketplace = yield* Marketplace
 
-  // Best effort: a member who has not chosen a neighbourhood gets the one on their Bilt account.
   const adoptHomeNeighborhood = Effect.gen(function*() {
     const member = yield* marketplace.currentMember
     if (member.homeNeighborhood !== defaultHomeNeighborhood) return

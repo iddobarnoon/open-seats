@@ -7,7 +7,6 @@ import { IntentParserLive } from "../../src/agent/IntentParserLive.ts"
 import { modelIntentJsonSchema } from "../../src/agent/WatchIntent.ts"
 import { endTurn, scriptedClaude, type ScriptedReply, text } from "./scriptedClaude.ts"
 
-/** Saturday 2026-12-12 03:30 in New York. */
 const now = DateTime.makeUnsafe("2026-12-12T08:30:00Z")
 const flagship =
   "I am free Thursday night this week and want to do something artsy. If a pottery or tufting event on Open Seats is available, book it for me as long as it's between 5-9"
@@ -62,13 +61,11 @@ describe("IntentParserLive (scripted Claude)", () => {
       assert.strictEqual(requests.length, 1)
       const request = requests[0]
       assert.strictEqual(request?.model, "claude-test")
-      // Structured output through output_config.format; nothing this model rejects.
       assert.strictEqual(request?.output_config?.format?.type, "json_schema")
       assert.deepStrictEqual(request?.output_config?.format?.schema, modelIntentJsonSchema)
       assert.isUndefined(request?.thinking)
       assert.isUndefined(request?.tool_choice)
       assert.isUndefined(request?.tools)
-      // One user message, no assistant prefill, with the local time and the member's words.
       assert.strictEqual(request?.messages.length, 1)
       const message = request?.messages[0]
       assert.strictEqual(message?.role, "user")
@@ -137,13 +134,11 @@ describe("IntentParserLive (scripted Claude)", () => {
 
   it.effect("checks the stop reason before reading content", () =>
     Effect.gen(function*() {
-      // A refusal carries text that is not our JSON: it is "not a request", not a parse failure.
       const refusal = yield* parse(
         [{ content: [text("I can't help with that.")], stop_reason: "refusal" }],
         { text: "something off-limits" }
       )
       assert.isTrue(refusal.result._tag === "Failure" && refusal.result.failure._tag === "IntentError")
-      // A cut-off answer is an LLM failure even when the partial text happens to parse.
       const cutOff = yield* parse(
         [{ content: [text("{\"isRequest\": true")], stop_reason: "max_tokens" }],
         { text: flagship }
@@ -166,8 +161,6 @@ describe("IntentParserLive (scripted Claude)", () => {
       assert.include(result.failure.message, "overloaded")
     }))
 })
-
-// ---- live: calls Claude; run with LIVE=1 and the repository .env loaded -----
 
 const LiveClaude = Claude.layer.pipe(Layer.provide(AppConfig.layer))
 

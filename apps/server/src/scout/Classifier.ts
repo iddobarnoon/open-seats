@@ -1,12 +1,5 @@
 import type { Category } from "@open-seats/domain"
 
-/**
- * Keyword classifier from listing text to the domain `Category`, plus a few
- * searchable tags. Rules are tried in order and the first match wins, so the
- * specific hands-on crafts (tufting, pottery) come before the broad ones
- * (art, craft) and all of them before venue-style categories (social, talk).
- */
-
 interface Rule {
   readonly category: Category
   readonly pattern: RegExp
@@ -325,7 +318,6 @@ const firstMatch = (text: string): Category | null => {
 
 export interface ClassifyInput {
   readonly title: string
-  /** Category names and tags the source itself attached, most specific first ("Yoga", "Sports & Fitness"). */
   readonly sourceTags?: ReadonlyArray<string>
   readonly description?: string
 }
@@ -338,22 +330,14 @@ const firstTagMatch = (tags: ReadonlyArray<string>): Category | null => {
   return null
 }
 
-/**
- * The title decides; the source's own tags are the second opinion, most
- * specific first; the description is the last resort (a pottery studio's
- * party is still `social`, but "Hands-on class" with a clay-filled
- * description is `pottery`).
- */
 export const classify = (input: ClassifyInput): Category =>
   firstMatch(input.title) ??
     firstTagMatch(input.sourceTags ?? []) ??
     firstMatch(input.description ?? "") ??
     "other"
 
-/** Categories the product leads with: hands-on things you make. */
 export const HANDS_ON: ReadonlySet<Category> = new Set<Category>(["pottery", "tufting", "art", "craft", "cooking"])
 
-/** Smaller is shown / expanded first when a scan has more sessions than budget. */
 export const categoryRank = (category: Category): number =>
   category === "pottery" || category === "tufting" ? 0 : HANDS_ON.has(category) ? 1 : 2
 
@@ -371,11 +355,6 @@ const TAG_RULES: ReadonlyArray<readonly [tag: string, pattern: RegExp]> = [
 const cleanTag = (tag: string) =>
   tag.toLowerCase().replace(/&amp;/g, "&").replace(/[^a-z0-9+&' -]/g, " ").replace(/\s+/g, " ").trim()
 
-/**
- * A few words to search and filter by: what the text reveals (beginner-friendly,
- * byob, kids ...) followed by the source's own tags, lower-cased, without
- * duplicates, at most `max`.
- */
 export const tagsFor = (
   input: ClassifyInput & { readonly extra?: ReadonlyArray<string> },
   max = 6

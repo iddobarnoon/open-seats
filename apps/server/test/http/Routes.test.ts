@@ -1,4 +1,3 @@
-/** The routes outside the `Api` definition: docs, the OAuth callback, screenshots and CORS. */
 import { NodeFileSystem, NodePath } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
 import { BiltRateLimited } from "@open-seats/domain"
@@ -59,7 +58,6 @@ describe("GET /callback", () => {
       assert.strictEqual(response.headers.get("location"), "http://localhost:5173/account?bilt=connected")
       assert.deepStrictEqual(world.bilt.signIns, [{ code: "the-code", state: "the-state" }])
       assert.strictEqual(world.bilt.connected, true)
-      // The member had not picked a neighbourhood, so Bilt's is adopted.
       assert.strictEqual(world.marketplace.member.homeNeighborhood, "Williamsburg")
     }).pipe(withApp))
 
@@ -88,7 +86,6 @@ describe("GET /callback", () => {
       assert.strictEqual(response.status, 302)
       const header = response.headers.get("location") ?? ""
       assert.isTrue(header.startsWith("http://localhost:5173/account?bilt=error&message="))
-      // The message is one encoded value: its own `&` must not start a new parameter.
       assert.notInclude(header.slice(header.indexOf("message=")), "&")
       const url = location(response)
       assert.strictEqual(url.searchParams.get("bilt"), "error")
@@ -128,7 +125,6 @@ describe("GET /callback", () => {
 describe("GET /api/files/screenshots/:name", () => {
   const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
 
-  /** A server whose data folder has one screenshot, plus files that must never be served. */
   const ScreenshotApp = Layer.unwrap(Effect.gen(function*() {
     const fileSystem = yield* FileSystem.FileSystem
     const path = yield* Path.Path
@@ -158,7 +154,6 @@ describe("GET /api/files/screenshots/:name", () => {
     Effect.gen(function*() {
       const { request } = yield* TestApp
       assert.strictEqual((yield* request("/api/files/screenshots/ord-2.png")).status, 404)
-      // A folder is not a screenshot, whatever it is called.
       assert.strictEqual((yield* request("/api/files/screenshots/nested.png")).status, 404)
     }).pipe(withScreenshots))
 
@@ -166,14 +161,12 @@ describe("GET /api/files/screenshots/:name", () => {
     Effect.gen(function*() {
       const { request } = yield* TestApp
       const refused = [
-        // Up and out of the screenshots folder, with the separator spelled every way a client can.
         "..%2Fsecret.png",
         "..%5Csecret.png",
         "%2E%2E%2Fsecret.png",
         "..%2F..%2Fsecret.png",
         "x%2F..%2F..%2Fsecret.png",
         "..%2Fopen-seats.db",
-        // In the folder, but not a PNG.
         "notes.txt",
         "ord-1.png%00.txt",
         ".png",
@@ -184,7 +177,6 @@ describe("GET /api/files/screenshots/:name", () => {
         assert.strictEqual(response.status, 400, name)
         assert.notMatch(yield* Effect.promise(() => response.text()), /database|PNG/, name)
       }
-      // With a real slash the path is not this route at all.
       for (const path of ["/api/files/screenshots/../secret.png", "/api/files/screenshots/nested.png/x.png"]) {
         assert.strictEqual((yield* request(path)).status, 404, path)
       }

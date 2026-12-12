@@ -1,4 +1,3 @@
-/** TanStack Query hooks over the typed client. Keys live here so invalidation stays in one place. */
 import type { ListingId, OrderId } from "@open-seats/domain"
 import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { nowMs } from "../lib/clock.ts"
@@ -24,7 +23,6 @@ export const useConfig = () => {
   return useQuery({ queryKey: keys.config, queryFn: () => api.system.config(), staleTime: 5 * 60_000 })
 }
 
-/** The member's time zone, as the server reports it. */
 export const useTimeZone = (): string => useConfig().data?.timeZone ?? DEFAULT_TIME_ZONE
 
 export const useMe = () => {
@@ -59,7 +57,6 @@ export const useOrders = () => {
   return useQuery({ queryKey: keys.orders, queryFn: () => api.orders.list() })
 }
 
-/** How often to re-read an order: fast while the agent is booking, slow while a hold is ticking down. */
 const orderPollMs = (view: OrderView | undefined): number | false => {
   if (view === undefined) return false
   switch (view.order.status) {
@@ -99,7 +96,6 @@ export const useSources = () => {
   return useQuery({ queryKey: keys.merchantSources, queryFn: () => api.merchant.sources() })
 }
 
-/** Put a fresh order into the cache (after hold / checkout / confirm / cancel) and refresh what depends on it. */
 export const useOrderCache = () => {
   const client = useQueryClient()
   return (view: OrderView): void => {
@@ -110,7 +106,6 @@ export const useOrderCache = () => {
   }
 }
 
-/** What a line in the activity feed means for cached data. */
 export const invalidateFor = (client: QueryClient, activity: Activity): void => {
   const invalidate = (queryKey: ReadonlyArray<unknown>): void => {
     void client.invalidateQueries({ queryKey })

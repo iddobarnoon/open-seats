@@ -6,11 +6,6 @@ import { ActivityFeed } from "../ActivityFeed.ts"
 const defaultRecentLimit = 50
 const maxRecentLimit = 500
 
-/**
- * `ActivityFeed` stored in the `activities` table and broadcast through a
- * PubSub. `publish` never fails: if the row cannot be written the entry is
- * still broadcast to live subscribers and the failure is logged.
- */
 export const ActivityFeedSql: Layer.Layer<ActivityFeed, never, SqlClient.SqlClient> = Layer.effect(
   ActivityFeed,
   Effect.gen(function*() {
@@ -24,8 +19,6 @@ export const ActivityFeedSql: Layer.Layer<ActivityFeed, never, SqlClient.SqlClie
       idColumn: "id"
     })
 
-    // rowid is the insertion order, which stays stable for entries published
-    // within the same millisecond.
     const selectRecent = SqlSchema.findAll({
       Request: Schema.Int,
       Result: Activity,

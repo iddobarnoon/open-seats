@@ -3,58 +3,37 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { ServiceNotConfigured, StringError } from "@open-seats/domain"
 import { AppConfig } from "../AppConfig.ts"
 
-// ---- requests --------------------------------------------------------------
-
-/**
- * Options for `POST /v1/fetch` beyond the URL. Send none unless a page needs
- * it: String picks rendering, proxy tier and captcha handling from the URL,
- * and every extra (rendering, XHR capture, premium geography) costs more.
- */
 export interface StringFetchOptions {
   readonly method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS"
-  /** Sent as given (string) or as JSON (object). Not allowed on GET / HEAD. */
   readonly body?: string | { readonly [key: string]: unknown }
-  /** Forwarded request headers (direct fetch only; cannot be combined with `executeJS`). */
   readonly headers?: { readonly [name: string]: string }
-  /** Always render in a browser. Billed at the browser rate (about 5x a plain request). */
   readonly executeJS?: boolean
   readonly waitUntil?: "domcontentloaded" | "load" | "networkidle0" | "networkidle2"
-  /** Return the page's XHR / fetch() calls as `xhr`. Requires `executeJS: true`. */
   readonly captureXHR?: boolean | { readonly include?: ReadonlyArray<unknown>; readonly iframes?: boolean }
-  /** ISO 3166-1 alpha-2 country to route the request through, e.g. "US". */
   readonly countryCode?: string
-  /** Keep one IP address and the site's cookies across fetches. Not with `executeJS` / `captureXHR` / `actions`. */
   readonly sessionId?: string
   readonly privateSession?: boolean
   readonly sessionScope?: "host" | "site"
   readonly solveCaptcha?: boolean
   readonly followRedirects?: boolean
   readonly maxRedirects?: number
-  /** Browser actions (click, type, wait, waitForResponse ...). Billed at the browser rate. */
   readonly actions?: ReadonlyArray<{ readonly [key: string]: unknown }>
 }
 
 export interface StringMarkdownOptions extends StringFetchOptions {
-  /** Drop navigation, footers and other page chrome. */
   readonly mainContentOnly?: boolean
   readonly markdownMode?: "readable" | "full"
 }
 
 export interface StringSearchOptions {
   readonly engine?: "google" | "duckduckgo" | "brave"
-  /** ISO 3166-1 alpha-2, default "US". */
   readonly country?: string
   readonly language?: string
-  /** Place name to search from, e.g. "New York". Google only. */
   readonly location?: string
-  /** Organic results wanted (1-300). Every results page fetched is billed as one search. */
   readonly searchCount?: number
   readonly dateRange?: "hour" | "day" | "week" | "month" | "year"
 }
 
-// ---- responses -------------------------------------------------------------
-
-/** One XHR / fetch() call a rendered page made (`captureXHR`). Bodies are strings: parse them yourself. */
 export const StringXhrEntry = Schema.Struct({
   resourceType: Schema.optional(Schema.String),
   request: Schema.Struct({
@@ -70,18 +49,12 @@ export const StringXhrEntry = Schema.Struct({
 })
 export type StringXhrEntry = typeof StringXhrEntry.Type
 
-/** A fetched page (`format: "json"`). */
 export interface StringPage {
-  /** The destination's own HTTP status. A destination 404 / 403 / 5xx still arrives here: check it before using `data`. */
   readonly statusCode: number
-  /** The URL the response was served from, after redirects. */
   readonly finalUrl: string
-  /** Parsed JSON when the destination answered JSON, otherwise the body (HTML) as a string. */
   readonly data: unknown
-  /** Captured XHR calls; empty unless `captureXHR` was set. */
   readonly xhr: ReadonlyArray<StringXhrEntry>
   readonly xhrTruncated: boolean
-  /** What the call was billed as: "request_standard", "request_premium", "browser_standard", "browser_premium". */
   readonly billedAs: string | null
   readonly requestId: string | null
 }
@@ -94,11 +67,6 @@ export interface StringMarkdown {
   readonly requestId: string | null
 }
 
-/**
- * Structured extraction (`jsonSchema`). `extracted: false` means String fell
- * back (e.g. "schema_mismatch", "body_too_large"); `data` is then the
- * unextracted page. Extraction adds a metered fee on top of the request.
- */
 export interface StringExtraction {
   readonly extracted: boolean
   readonly reason: string | null
@@ -111,7 +79,6 @@ export interface StringExtraction {
 export const StringSearchResult = Schema.Struct({
   position: Schema.optional(Schema.Number),
   title: Schema.optional(Schema.String),
-  /** Absent when Google linked the result only through a redirect. */
   url: Schema.optional(Schema.String),
   snippet: Schema.optional(Schema.String),
   source: Schema.optional(Schema.String)
@@ -123,16 +90,12 @@ export interface StringSearch {
   readonly zeroResults: boolean
 }
 
-/** The run envelope of a site integration call (`POST /v1/integrations/{site}/{action}`). */
 export interface StringIntegrationRun {
-  /** Rows in the action's published schema; decode them with your own Schema. */
   readonly data: ReadonlyArray<unknown>
   readonly failures: ReadonlyArray<{ readonly input: string; readonly error: string }>
-  /** Web Access requests the action was billed for. */
   readonly billedRequests: number
 }
 
-/** Organization-wide Web Access usage over a window (`GET /v1/usage`). Reads are free. */
 export interface StringUsage {
   readonly fetchRequests: number
   readonly searchRequests: number
@@ -140,48 +103,26 @@ export interface StringUsage {
   readonly spendUsd: number
 }
 
-// ---- service ---------------------------------------------------------------
-
-/**
- * String's Web Access REST API (https://docs.usestring.ai): fetch any URL
- * without getting blocked, Google search, and typed site integrations.
- *
- * Every call fails with `ServiceNotConfigured` when STRING_API_KEY is not
- * set, and with `StringError` (String's `code` and HTTP `status`) when String
- * refuses or cannot complete the request. A destination's own error page is
- * not a `StringError`: it comes back as a page with that `statusCode`.
- *
- *   const string = yield* StringWebAccess
- *   const page = yield* string.fetch("https://api.lu.ma/discover/...")
- */
 export class StringWebAccess extends Context.Service<StringWebAccess, {
   readonly configured: boolean
-  /** One request, one page. A plain call costs $0.00025 on the Free / Starter rate. */
   fetch(url: string, options?: StringFetchOptions): Effect.Effect<StringPage, StringError | ServiceNotConfigured>
-  /** The page as Markdown, for feeding a model. */
   fetchMarkdown(
     url: string,
     options?: StringMarkdownOptions
   ): Effect.Effect<StringMarkdown, StringError | ServiceNotConfigured>
-  /** Fields extracted from the page into `jsonSchema` (a JSON Schema object) by String's model. */
   extract(
     url: string,
     jsonSchema: { readonly [key: string]: unknown },
     options?: StringFetchOptions
   ): Effect.Effect<StringExtraction, StringError | ServiceNotConfigured>
-  /** Ranked web results for a query. $0.0012 per results page on the Free / Starter rate. */
   search(query: string, options?: StringSearchOptions): Effect.Effect<StringSearch, StringError | ServiceNotConfigured>
-  /** A site integration action, e.g. `integration("eventbrite", "events", { slug })`. */
   integration(
     site: string,
     action: string,
     input: { readonly [key: string]: unknown }
   ): Effect.Effect<StringIntegrationRun, StringError | ServiceNotConfigured>
-  /** Spend and request counts since `start` (default: 30 days ago; the window is at most 31 days). */
   usage(options?: { readonly start?: DateTime.Utc }): Effect.Effect<StringUsage, StringError | ServiceNotConfigured>
 }>()("open-seats/StringWebAccess") {}
-
-// ---- wire formats ----------------------------------------------------------
 
 const nullish = <S extends Schema.Top>(schema: S) => Schema.optional(Schema.NullOr(schema))
 
@@ -231,16 +172,12 @@ const decodeSearchBody = Schema.decodeUnknownOption(SearchBody)
 const decodeIntegrationBody = Schema.decodeUnknownOption(IntegrationBody)
 const decodeUsageBody = Schema.decodeUnknownOption(UsageBody)
 
-// ---- implementation --------------------------------------------------------
-
-/** What one HTTP exchange with String gave back, before it is interpreted. */
 interface RawResponse {
   readonly status: number
   readonly headers: { readonly [name: string]: string | undefined }
   readonly text: string
 }
 
-/** A failed attempt, with what the retry policy needs to know. */
 class Attempt {
   constructor(
     readonly error: StringError,
@@ -252,7 +189,6 @@ class Attempt {
 const RETRYABLE_STATUS: ReadonlySet<number> = new Set([429, 500, 502, 503, 504])
 const MAX_RETRIES = 2
 const MAX_RETRY_WAIT = Duration.seconds(8)
-/** String's own deadline for a destination is 60 s; give the round trip a little more. */
 const REQUEST_TIMEOUT = Duration.seconds(100)
 
 const parseJson = (text: string): Option.Option<unknown> => {
@@ -272,7 +208,6 @@ const numberHeader = (value: string | undefined): Option.Option<number> => {
 
 const describe = (path: string, target: string | null) => (target === null ? path : `${path} for ${target}`)
 
-/** Turns a non-2xx answer from String into a `StringError` with its code and status. */
 const failureOf = (path: string, target: string | null, response: RawResponse): Attempt => {
   const body = Option.flatMap(parseJson(response.text), decodeErrorBody)
   const field = <K extends keyof typeof ErrorBody.Type>(key: K) =>
@@ -318,7 +253,6 @@ const make = Effect.gen(function*() {
   const client = yield* HttpClient.HttpClient
   const base = config.string.webAccessBase
 
-  /** One authenticated request, retried on rate limits and upstream failures (failed requests are not billed). */
   const send = (
     key: Redacted.Redacted<string>,
     request: HttpClientRequest.HttpClientRequest,
@@ -449,7 +383,6 @@ const make = Effect.gen(function*() {
       const { json, response } = yield* fetchJson(key, url, { ...options, jsonSchema })
       const billedAs = response.headers["x-billed-request-type"] ?? null
       const finalUrl = response.headers["x-final-url"] ?? url
-      // A successful extraction is the bare object; a fallback is the fetch envelope with `extracted: false`.
       const applied = response.headers["x-json-schema-applied"]
       const envelope = decodeFetchEnvelope(json)
       const fellBack = applied === "false" ||
@@ -546,7 +479,6 @@ const make = Effect.gen(function*() {
   })
 })
 
-/** Reads a string page body, for sources that parse HTML. `None` when the destination answered JSON. */
 export const pageText = (page: StringPage): Option.Option<string> =>
   Predicate.isString(page.data) ? Option.some(page.data) : Option.none()
 

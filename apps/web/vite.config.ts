@@ -1,11 +1,6 @@
 import react from "@vitejs/plugin-react"
 import { defineConfig, loadEnv } from "vite"
 
-/**
- * `/api` (JSON, the SSE activity stream and booking screenshots) and `/mcp`
- * are served by the Open Seats server on :45454. `OPEN_SEATS_API` overrides
- * the target when the server runs somewhere else.
- */
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, import.meta.dirname, ["VITE_", "OPEN_SEATS_"])
   const apiTarget = env["OPEN_SEATS_API"] ?? "http://127.0.0.1:45454"
@@ -18,8 +13,6 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     define: {
-      // A build-time constant, so the fixtures folder is dropped from
-      // production bundles instead of being shipped behind a runtime flag.
       __FIXTURES__: JSON.stringify(fixtures)
     },
     server: {

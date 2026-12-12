@@ -51,7 +51,6 @@ const drive = Effect.fn("Booker.drive")(function*(
     for (const block of previousResults) block.content = "Earlier page observation."
     const results: Anthropic.ToolResultBlockParam[] = []
     for (const call of calls) {
-      // Parallel actions against changing refs could target the wrong control.
       if (calls.length > 1) {
         results.push({ type: "tool_result", tool_use_id: call.id, is_error: true, content: "Request one action against the current page." })
         continue
@@ -115,8 +114,6 @@ export const makeBooker = (backend: BrowserBackend, claude: typeof Claude.Servic
     const finalPage = executor.state().pageUrl
     const screenshotPath = finalPage && isBookingLocation(finalPage, bookingUrl)
       ? yield* saveScreenshot(session, finalPage, dataDir, request.order.id) : null
-    // A timeout after the final click leaves the merchant outcome unknown.
-    // Surface it for reconciliation instead of marking failure and triggering a refund.
     const uncertain = executor.state().commitPerformed && result.outcome !== "confirmed"
     const summary = uncertain ? "A free registration was attempted. Check with the merchant before retrying." :
       cleanNote(result.summary, policy.attendee, "Booking ended.")

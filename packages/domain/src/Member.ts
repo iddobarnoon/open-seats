@@ -2,7 +2,6 @@ import { Schema } from "effect"
 import { Model } from "effect/schema"
 import { MemberId } from "./Ids.ts"
 
-/** The person using Open Seats. The demo runs with a single local member. */
 export class Member extends Model.Class<Member>("Member")({
   id: Model.UuidV4Insert(MemberId),
   displayName: Schema.String,

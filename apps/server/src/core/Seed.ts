@@ -1,16 +1,6 @@
 import { DateTime, Option } from "effect"
 import type { Category, ListingDraft } from "@open-seats/domain"
 
-/**
- * Demo partner listings, generated relative to the clock so the feed is never
- * empty on a fresh database. Every merchant here is invented.
- *
- * The demo sentence is "free Thursday night, pottery or tufting, between 5 and
- * 9", said on any day of the week, so a pottery session and a tufting session
- * start between 5pm and 9pm local time on each of the next `seedEvenings`
- * evenings. The rest are a mix of categories over the next three days.
- */
-
 interface SessionTemplate {
   readonly slug: string
   readonly merchantName: string
@@ -20,7 +10,6 @@ interface SessionTemplate {
   readonly tags: ReadonlyArray<string>
   readonly neighborhood: string
   readonly address: string
-  /** Local start time in the app's time zone. */
   readonly hour: number
   readonly minute: number
   readonly durationMinutes: number
@@ -29,10 +18,8 @@ interface SessionTemplate {
   readonly listPriceCents: number
 }
 
-/** How many evenings ahead get a pottery and a tufting session. Seven covers every weekday. */
 export const seedEvenings = 7
 
-/** Sessions closer than this to "now" are not seeded: nobody could get there. */
 const minimumLeadMinutes = 120
 
 const potteryEvenings: ReadonlyArray<SessionTemplate> = [
@@ -143,7 +130,6 @@ const tuftingEvenings: ReadonlyArray<SessionTemplate> = [
   }
 ]
 
-/** Each one is placed on its next local start time, plus `extraDays`. */
 const mixed: ReadonlyArray<SessionTemplate & { readonly extraDays: number }> = [
   {
     slug: "brick-basement-late-show",
@@ -255,7 +241,6 @@ const mixed: ReadonlyArray<SessionTemplate & { readonly extraDays: number }> = [
 const toDraft = (template: SessionTemplate, startsAt: DateTime.Zoned): ListingDraft => ({
   source: "partner",
   sourceName: "partner",
-  // Stable for one session, so seeding twice updates the row instead of duplicating it.
   sourceKey: `seed:${template.slug}:${DateTime.formatIsoDate(startsAt)}`,
   sourceUrl: null,
   bookingUrl: null,
@@ -275,11 +260,6 @@ const toDraft = (template: SessionTemplate, startsAt: DateTime.Zoned): ListingDr
   listPriceCents: template.listPriceCents
 })
 
-/**
- * The demo listings for a database that has no upcoming partner listings.
- * `timeZone` is the IANA zone the local start times are in; an unknown zone
- * falls back to UTC.
- */
 export const seedDrafts = (now: DateTime.Utc, timeZone: string): Array<ListingDraft> => {
   const localNow = Option.getOrElse(
     DateTime.setZoneNamed(now, timeZone),
@@ -297,7 +277,6 @@ export const seedDrafts = (now: DateTime.Utc, timeZone: string): Array<ListingDr
 
   const drafts: Array<ListingDraft> = []
 
-  // Pottery and tufting on each of the next evenings, rotating through the studios.
   let evenings = 0
   for (let dayOffset = 0; evenings < seedEvenings && dayOffset <= seedEvenings + 1; dayOffset++) {
     const pottery = potteryEvenings[evenings % potteryEvenings.length]

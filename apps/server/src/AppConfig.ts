@@ -3,19 +3,11 @@ import * as Path from "node:path"
 import { fileURLToPath } from "node:url"
 import type { BookingMode } from "@open-seats/domain"
 
-/** The repository root, so relative paths mean the same thing whatever the working directory is. */
 export const repoRoot = Path.resolve(Path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..")
 
-/**
- * Everything the server reads from the environment, resolved once at startup.
- * Keys are optional: a missing key makes that feature fail with
- * `ServiceNotConfigured` instead of stopping the whole server.
- */
 export interface AppConfigShape {
   readonly port: number
-  /** Where the member's browser reaches the web app (used for links in notifications). */
   readonly webOrigin: string
-  /** Absolute folder for the SQLite file (`open-seats.db`) and saved screenshots (`screenshots/`). */
   readonly dataDir: string
   readonly timeZone: string
   readonly holdMinutes: number
@@ -28,9 +20,7 @@ export interface AppConfigShape {
   }
   readonly string: {
     readonly apiKey: Option.Option<Redacted.Redacted<string>>
-    /** Web Access REST API (fetch, search, site integrations). */
     readonly webAccessBase: string
-    /** String Browser REST + WebSocket host. */
     readonly browserBase: string
   }
   readonly biltMcp: {
@@ -38,7 +28,6 @@ export interface AppConfigShape {
     readonly clientId: string
     readonly authorizationEndpoint: string
     readonly tokenEndpoint: string
-    /** Must match exactly what Bilt registered: http://localhost:45454/callback */
     readonly redirectUri: string
     readonly scope: string
   }
@@ -47,7 +36,6 @@ export interface AppConfigShape {
     readonly clientSecret: Option.Option<Redacted.Redacted<string>>
     readonly tokenUrl: string
     readonly apiBase: string
-    /** `${pageBase}/{sessionId}#launchCode={launchCode}` is the hosted checkout page. */
     readonly pageBase: string
   }
 }
@@ -55,7 +43,6 @@ export interface AppConfigShape {
 const optionalRedacted = (name: string) =>
   Config.Redacted(name).pipe(
     Config.option,
-    // An empty value in .env means "not set".
     Config.map(Option.filter((value) => Redacted.value(value).trim().length > 0))
   )
 

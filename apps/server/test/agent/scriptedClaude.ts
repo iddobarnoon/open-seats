@@ -1,9 +1,3 @@
-/**
- * A `Claude` service for tests: the real Anthropic SDK client with its HTTP
- * transport replaced by a script. Each request to `/v1/messages` gets the next
- * scripted reply, and the request bodies are kept so tests can check what the
- * code under test sent (the tool results, the tool choice, the history).
- */
 import Anthropic from "@anthropic-ai/sdk"
 import { Effect, Layer, Schema } from "effect"
 import { LlmError } from "@open-seats/domain"
@@ -37,7 +31,6 @@ export const callTools = (...content: ReadonlyArray<ScriptedBlock>): ScriptedRep
   stop_reason: "tool_use"
 })
 
-/** The parts of a Messages API request the tests look at. */
 const RequestBody = Schema.Struct({
   model: Schema.String,
   max_tokens: Schema.Number,
@@ -71,7 +64,6 @@ const decodeRequestBody = Schema.decodeUnknownSync(Schema.fromJsonString(Request
 
 export interface ScriptedClaude {
   readonly layer: Layer.Layer<Claude>
-  /** The request bodies sent so far, in order. */
   readonly requests: ReadonlyArray<RequestBody>
 }
 
@@ -123,7 +115,6 @@ export const scriptedClaude = (script: ReadonlyArray<ScriptedReply>): ScriptedCl
   return { layer, requests }
 }
 
-/** The tool results in the last message of a request, as (id, text, isError). */
 export const toolResultsOf = (
   request: RequestBody
 ): ReadonlyArray<{ readonly id: string; readonly content: string; readonly isError: boolean }> => {

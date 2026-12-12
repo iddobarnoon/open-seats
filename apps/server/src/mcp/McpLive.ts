@@ -1,9 +1,3 @@
-/**
- * The Open Seats MCP server: Streamable HTTP at `/mcp`, so any AI assistant can
- * search seats, set up watches and hold seats next to Bilt's own MCP server.
- * No auth: this is a local, single-member demo. Every tool is one call into
- * `Marketplace`.
- */
 import type {
   IntentError,
   Listing,
@@ -33,7 +27,6 @@ export const mcpServerName = "open-seats"
 export const mcpServerVersion = "0.1.0"
 export const mcpPath = "/mcp"
 
-/** How many listings `search_open_seats` returns when the assistant does not say. */
 const defaultSearchLimit = 10
 
 const instructions = [
@@ -64,7 +57,6 @@ type ToolFailure =
   | LlmError
   | ServiceNotConfigured
 
-/** Says what went wrong in words an assistant can act on. */
 const toToolError = (error: ToolFailure): OpenSeatsToolError => {
   switch (error._tag) {
     case "ListingNotFound":
@@ -216,7 +208,6 @@ const ToolHandlersLive = OpenSeatsToolkit.toLayer(Effect.gen(function*() {
   })
 }))
 
-/** The toolkit registered with an `McpServer`, with its handlers: what a transport (or a test) serves. */
 export const OpenSeatsMcpTools = McpServer.toolkit(OpenSeatsToolkit).pipe(Layer.provide(ToolHandlersLive))
 
 const McpServerHttp = Layer.unwrap(Effect.gen(function*() {
@@ -233,8 +224,6 @@ const McpServerHttp = Layer.unwrap(Effect.gen(function*() {
       McpProtocol.v2025_03_26,
       McpProtocol.v2024_11_05
     ],
-    // Assistants are not browsers and send no Origin. Pages may call the
-    // endpoint only from the web app or from this server's own origin.
     allowedOrigins: [
       config.webOrigin,
       `http://localhost:${config.port}`,
@@ -244,7 +233,6 @@ const McpServerHttp = Layer.unwrap(Effect.gen(function*() {
   })
 }))
 
-/** Routes for the Open Seats MCP server, mounted at `/mcp`. */
 export const McpLive = Layer.effectDiscard(Effect.void).pipe(
   Layer.provide(Layer.orDie(McpServerHttp))
 )

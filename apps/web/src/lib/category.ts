@@ -36,7 +36,6 @@ export const categoryOrder: ReadonlyArray<Category> = [
 
 export const categoryLabel = (category: Category): string => categoryLabels[category]
 
-/** "eventbrite" -> "Eventbrite"; used for the source badge and explanation. */
 export const sourceLabel = (sourceName: string): string => {
   const known: Record<string, string> = {
     eventbrite: "Eventbrite",

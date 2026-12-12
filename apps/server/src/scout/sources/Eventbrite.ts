@@ -57,7 +57,6 @@ export const eventbriteDraft = (raw: unknown, window: ScanWindow): ListingDraft 
   }
 }
 
-// Three public discovery pages supply the event IDs. One batched lookup verifies sales status and price.
 export const makeEventbriteSource = (web: StringWebAccess["Service"]): ScoutSource => ({
   descriptor: { name: source, description: "Pottery, tufting and classes on sale in New York City" },
   scan: Effect.fn("Scout.eventbrite")(function*(options) {

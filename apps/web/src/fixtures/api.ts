@@ -1,10 +1,3 @@
-/**
- * Fixtures mode: an in-browser implementation of the same `OpenSeatsApi` the
- * live client provides. It answers from sample data and plays the flows out
- * against the clock (hold -> checkout -> paid -> booking steps -> confirmed; a
- * watch that matches a few seconds after it is created), so every screen and
- * state can be seen with no server running.
- */
 import {
   ActivityId,
   BiltAuthError,
@@ -57,7 +50,6 @@ const config: PublicConfig = {
 
 const at = (ms: number): DateTime.Utc => DateTime.makeUnsafe(ms)
 
-/** Answer after a short pause so loading states are visible, as they are against a real server. */
 const respond = <A>(produce: () => A, delayMs = 220): Promise<A> =>
   new Promise((resolve, reject) => {
     window.setTimeout(() => {
@@ -69,8 +61,6 @@ const respond = <A>(produce: () => A, delayMs = 220): Promise<A> =>
       }
     }, delayMs)
   })
-
-// ---- activity ---------------------------------------------------------------
 
 const subscribers = new Set<ActivitySubscription>()
 
@@ -98,8 +88,6 @@ const publish = (draft: ActivityDraft): void => {
   setState((state) => ({ ...state, activity: [...state.activity, activity].slice(-200) }))
   for (const subscriber of subscribers) subscriber.onActivity(activity)
 }
-
-// ---- lookups and small updates ----------------------------------------------
 
 const findListing = (state: FixtureState, id: ListingId): Listing => {
   const listing = state.listings.find((candidate) => candidate.id === id)
@@ -165,8 +153,6 @@ const payUrl = (id: OrderId): string => `${window.location.origin}/pay/${id}`
 const invalidState = (order: Order, action: string): ApiError =>
   new ApiError(new InvalidOrderState({ orderId: order.id, status: order.status, action }))
 
-// ---- holding a seat ---------------------------------------------------------
-
 const hold = (request: HoldRequest): OrderView => {
   const state = getState()
   const listing = findListing(state, request.listingId)
@@ -224,8 +210,6 @@ const hold = (request: HoldRequest): OrderView => {
   })
   return viewOf(getState(), order)
 }
-
-// ---- the booking script -----------------------------------------------------
 
 type ScriptEvent =
   | { readonly at: number; readonly kind: "start" }
@@ -422,8 +406,6 @@ const startBooking = (order: Order, attempt: number): void => {
   }))
 }
 
-// ---- the clock: everything that happens "in the background" ------------------
-
 const SCAN_SECONDS = 4
 const MATCH_SECONDS = 5
 
@@ -466,11 +448,9 @@ const scoutedExtra = (now: number, count: number): Listing => {
 
 const sourceTitle = (name: string): string => name.charAt(0).toUpperCase() + name.slice(1)
 
-/** Bring the sample world up to date. Called before every answer and once a second while someone listens. */
 const advance = (): void => {
   const now = nowMs()
 
-  // Holds that ran out.
   for (const order of getState().orders) {
     if ((order.status === "held" || order.status === "checkout_open") && toMillis(order.holdExpiresAt) <= now) {
       const paid = getState().paidCheckouts.some((entry) => entry.orderId === order.id)
@@ -488,14 +468,12 @@ const advance = (): void => {
     }
   }
 
-  // Sessions that have started.
   for (const listing of getState().listings) {
     if ((listing.status === "open" || listing.status === "sold_out") && toMillis(listing.startsAt) <= now) {
       patchListing(listing.id, { status: "expired" })
     }
   }
 
-  // Bookings in progress.
   for (const run of getState().bookingRuns) {
     const state = getState()
     const order = state.orders.find((candidate) => candidate.id === run.orderId)
@@ -515,7 +493,6 @@ const advance = (): void => {
     }))
   }
 
-  // Watches whose match is due.
   for (const pending of getState().pendingMatches.filter((entry) => entry.dueAt <= now)) {
     setState((state) => ({
       ...state,
@@ -540,11 +517,9 @@ const advance = (): void => {
       const held = hold({ listingId: match.id, watchId: watch.id, quantity: watch.rule.partySize })
       patchWatch(watch.id, { status: "fulfilled", fulfilledOrderId: held.order.id })
     } catch {
-      // The seat went while the watch was waiting; it keeps watching.
     }
   }
 
-  // Scans that are due to finish.
   for (const pending of getState().pendingScans.filter((entry) => entry.dueAt <= now)) {
     setState((state) => ({
       ...state,
@@ -592,8 +567,6 @@ const subscribe = (subscription: ActivitySubscription): () => void => {
   }
 }
 
-// ---- listings ---------------------------------------------------------------
-
 const feed = (query: ListingQuery): ReadonlyArray<Listing> => {
   const now = nowMs()
   const text = query.q?.trim().toLowerCase() ?? ""
@@ -615,8 +588,6 @@ const feed = (query: ListingQuery): ReadonlyArray<Listing> => {
     .sort((a, b) => toMillis(a.startsAt) - toMillis(b.startsAt))
     .slice(0, query.limit ?? 200)
 }
-
-// ---- watches ----------------------------------------------------------------
 
 const createWatch = (text: string): Watch => {
   const state = getState()
@@ -650,8 +621,6 @@ const createWatch = (text: string): Watch => {
   })
   return watch
 }
-
-// ---- concierge --------------------------------------------------------------
 
 const chat = (messages: ReadonlyArray<ChatMessage>): ConciergeReply => {
   const last = [...messages].reverse().find((message) => message.role === "user")
@@ -718,8 +687,6 @@ const chat = (messages: ReadonlyArray<ChatMessage>): ConciergeReply => {
   }
 }
 
-// ---- Bilt -------------------------------------------------------------------
-
 const connect = (): BiltConnection => {
   const now = nowMs()
   const next = setState((state) => ({
@@ -743,8 +710,6 @@ const connect = (): BiltConnection => {
   publish({ kind: "bilt", message: "Connected your Bilt account and read your profile: 48,210 points, Gold" })
   return next.bilt
 }
-
-// ---- the API ----------------------------------------------------------------
 
 const fixturesApi: OpenSeatsApi = {
   system: {
@@ -778,7 +743,6 @@ const fixturesApi: OpenSeatsApi = {
       }, 350)
   },
   bilt: {
-    // The real server answers with Bilt's sign-in page; here "Bilt" sends the member straight back.
     signIn: () =>
       respond(() => {
         connect()
@@ -895,7 +859,6 @@ const fixturesApi: OpenSeatsApi = {
           if (paid === undefined) {
             throw new ApiError(new PaymentNotCompleted({ orderId: id, sessionStatus: order.status === "held" ? "NOT_STARTED" : "OPEN" }))
           }
-          // Bilt takes a moment to report a session as paid: the first check after paying comes back "processing".
           if (nowMs() - paid.paidAt < 2500) {
             throw new ApiError(new PaymentNotCompleted({ orderId: id, sessionStatus: "PROCESSING" }))
           }
@@ -1035,14 +998,11 @@ const fixturesApi: OpenSeatsApi = {
 }
 
 export const makeFixturesApi = (): OpenSeatsApi => {
-  // Restore the fixture clock before the first screen computes a time filter or hold countdown.
   getState()
   return fixturesApi
 }
 
-/** Extra controls for the stand-in pages; not part of the API. */
 export const fixtureControls = {
-  /** What the stand-in Bilt Checkout page does when "Pay" is pressed. */
   payCheckout: (orderId: OrderId): void => {
     setState((state) => ({
       ...state,

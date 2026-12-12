@@ -4,7 +4,6 @@ import { KeyValue } from "../KeyValue.ts"
 
 const Row = Schema.Struct({ value: Schema.String })
 
-/** `KeyValue` stored in the `key_value` table. SQL failures are defects. */
 export const KeyValueSql: Layer.Layer<KeyValue, never, SqlClient.SqlClient> = Layer.effect(
   KeyValue,
   Effect.gen(function*() {

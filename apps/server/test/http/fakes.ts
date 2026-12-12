@@ -1,10 +1,3 @@
-/**
- * In-memory stand-ins for the services behind the HTTP surface and the MCP
- * server. `makeWorld()` returns one layer providing all of them, plus handles
- * the tests use to look at what was called and to change how the fakes behave.
- * State is plain mutable data, so a test can use it from outside the server's
- * own runtime.
- */
 import {
   Activity,
   type ActivityInput,
@@ -42,7 +35,6 @@ import { AppConfig } from "../../src/AppConfig.ts"
 import { BiltMember } from "../../src/bilt/BiltMember.ts"
 import { Marketplace, type OrderWithListing } from "../../src/core/Marketplace.ts"
 
-/** "Now" for everything the fakes create. */
 export const now = DateTime.makeUnsafe("2026-12-12T15:00:00.000Z")
 
 export const potteryId = ListingId.make("lst-pottery")
@@ -64,7 +56,6 @@ const pottery = new Listing({
   imageUrl: null,
   neighborhood: "Williamsburg",
   address: "12 Kiln St, Brooklyn",
-  // Thursday 6:00 PM in New York.
   startsAt: DateTime.makeUnsafe("2026-12-17T23:00:00.000Z"),
   endsAt: DateTime.makeUnsafe("2026-12-18T01:00:00.000Z"),
   capacity: 10,
@@ -123,8 +114,6 @@ const thursdayEvening: WatchRule = {
   autoHold: true
 }
 
-// ---- Marketplace -------------------------------------------------------------
-
 const makeMarketplace = () => {
   const memberId = MemberId.make("mem-1")
   const state: {
@@ -132,7 +121,6 @@ const makeMarketplace = () => {
     readonly listings: Map<ListingId, Listing>
     readonly watches: Map<WatchId, Watch>
     readonly orders: Map<OrderId, Order>
-    /** Arguments the server passed in, for the tests to check. */
     readonly filters: Array<ListingFilter>
     readonly scans: Array<string | undefined>
     readonly checkouts: Array<{ readonly id: OrderId; readonly returnOrigin: string | undefined }>
@@ -175,7 +163,6 @@ const makeMarketplace = () => {
       : Effect.succeed({ order, listing })
   }
 
-  /** Moves an order to `to` when it is in one of `from`, else fails like the real marketplace. */
   const transition = (id: OrderId, action: string, from: ReadonlyArray<OrderStatus>, change: Partial<Order>) =>
     Effect.gen(function*() {
       const { listing, order } = yield* findOrder(id)
@@ -280,7 +267,6 @@ const makeMarketplace = () => {
 
     listWatches: Effect.sync(() => [...state.watches.values()]),
     createWatch: Effect.fnUntraced(function*(text) {
-      // The real marketplace asks Claude; the fake needs a day of the week to be mentioned.
       if (text.includes("claude is down")) return yield* new LlmError({ message: "Claude did not answer" })
       if (!/mon|tue|wed|thu|fri|sat|sun|tonight|tomorrow/i.test(text)) {
         return yield* new IntentError({ message: "Tell me when you are free, e.g. Thursday 5-9pm." })
@@ -379,8 +365,6 @@ const makeMarketplace = () => {
   return { service, state }
 }
 
-// ---- BiltMember --------------------------------------------------------------
-
 export const biltProfile: BiltProfile = {
   displayName: "Sam Rivera",
   pointsBalance: 48250,
@@ -394,7 +378,6 @@ export const biltProfile: BiltProfile = {
 const makeBilt = () => {
   const state: {
     connected: boolean
-    /** What `profile()` answers with once connected. */
     profile: Effect.Effect<BiltProfile, BiltMcpError | BiltRateLimited>
     readonly signIns: Array<{ readonly code: string; readonly state: string }>
     readonly profileCalls: Array<{ readonly refresh: boolean }>
@@ -449,13 +432,10 @@ const makeBilt = () => {
   return { service, state }
 }
 
-// ---- ActivityFeed ------------------------------------------------------------
-
 const makeFeed = () => {
   const pubsub = Effect.runSync(PubSub.unbounded<Activity>())
   const state: {
     readonly entries: Array<Activity>
-    /** How many consumers of `stream` are subscribed right now. */
     subscribers: number
   } = { entries: [], subscribers: 0 }
 
@@ -495,8 +475,6 @@ const makeFeed = () => {
   return { service, state, publish }
 }
 
-// ---- Concierge ---------------------------------------------------------------
-
 const makeConcierge = () =>
   Concierge.of({
     chat: Effect.fnUntraced(function*({ messages }) {
@@ -510,9 +488,6 @@ const makeConcierge = () =>
     })
   })
 
-// ---- AppConfig ---------------------------------------------------------------
-
-/** The real `AppConfig.layer`, reading these variables instead of the process environment. */
 export const appConfigLayer = (env: Record<string, string>) =>
   AppConfig.layer.pipe(
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
@@ -524,10 +499,7 @@ export const testEnv = {
   WEB_ORIGIN: "http://localhost:5173",
   ANTHROPIC_API_KEY: "test-anthropic-key",
   BILT_CHECKOUT_CLIENT_SECRET: "test-checkout-secret"
-  // STRING_API_KEY is left out on purpose: `system.config` must report it as not configured.
 }
-
-// ---- the world ---------------------------------------------------------------
 
 export const makeWorld = (options?: { readonly env?: Record<string, string> }) => {
   const marketplace = makeMarketplace()

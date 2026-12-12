@@ -1,8 +1,3 @@
-/**
- * The live activity feed, shared by every screen: the recent lines from the
- * typed API, then new ones as they arrive on the SSE stream. Each new line
- * also refreshes the cached data it is about, so the rest of the site moves.
- */
 import { useQueryClient } from "@tanstack/react-query"
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react"
 import { useApi } from "./context.tsx"
@@ -11,7 +6,6 @@ import type { Activity, StreamStatus } from "./types.ts"
 import { toMillis } from "../lib/time.ts"
 
 interface ActivityFeedState {
-  /** Newest first. */
   readonly items: ReadonlyArray<Activity>
   readonly status: StreamStatus
   readonly loaded: boolean
@@ -59,7 +53,6 @@ export const ActivityProvider = ({ children }: { readonly children: ReactNode })
       onStatus: (next) => {
         if (!active) return
         setStatus((previous) => {
-          // Lines may have been missed while the stream was down.
           if (previous === "reconnecting" && next === "live") loadRecent()
           return next
         })

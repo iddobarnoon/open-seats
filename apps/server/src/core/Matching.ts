@@ -1,20 +1,10 @@
 import { DateTime } from "effect"
 import type { Listing, ListingFilter, WatchRule } from "@open-seats/domain"
 
-/**
- * The pure rules behind search and the watch matcher. No I/O, so they are easy
- * to test and to read next to the contract comments in `Watch.ts`.
- */
-
 const normalize = (text: string): string => text.trim().toLowerCase()
 
-/**
- * Every listing is in New York City, so a "neighbourhood" that only names the
- * city (the default home of a new member) must not filter anything out.
- */
 const cityWide: ReadonlySet<string> = new Set(["new york", "new york city", "new york, ny", "nyc", "ny"])
 
-/** Case-insensitive substring match on the listing's neighbourhood (or its address). */
 export const neighborhoodMatches = (wanted: string, listing: Pick<Listing, "neighborhood" | "address">): boolean => {
   const needle = normalize(wanted)
   if (needle.length === 0 || cityWide.has(needle)) return true
@@ -27,16 +17,13 @@ const within = (instant: DateTime.Utc, from: DateTime.Utc, to: DateTime.Utc): bo
   return at >= DateTime.toEpochMillis(from) && at <= DateTime.toEpochMillis(to)
 }
 
-/** A rule without windows means "any time". */
 export const startsInsideWindow = (rule: WatchRule, startsAt: DateTime.Utc): boolean =>
   rule.windows.length === 0 || rule.windows.some((window) => within(startsAt, window.startsAt, window.endsAt))
 
-/** True when the rule has windows and every one of them has ended. */
 export const windowsAllPast = (rule: WatchRule, now: DateTime.Utc): boolean =>
   rule.windows.length > 0 &&
   rule.windows.every((window) => DateTime.toEpochMillis(window.endsAt) <= DateTime.toEpochMillis(now))
 
-/** Category listed OR a keyword in the title / description / tags; no categories and no keywords means anything. */
 export const topicMatches = (
   rule: Pick<WatchRule, "categories" | "keywords">,
   listing: Pick<Listing, "category" | "title" | "description" | "tags">
@@ -48,10 +35,8 @@ export const topicMatches = (
   return keywords.some((keyword) => text.includes(keyword))
 }
 
-/** Seats a watch asks for; a rule with a nonsensical party size still means one seat. */
 export const partySize = (rule: Pick<WatchRule, "partySize">): number => Math.max(1, Math.trunc(rule.partySize))
 
-/** Whether an open listing satisfies a watch rule (see the `WatchRule` comment in the domain package). */
 export const matchesRule = (rule: WatchRule, listing: Listing): boolean =>
   listing.status === "open" &&
   startsInsideWindow(rule, listing.startsAt) &&
@@ -60,13 +45,11 @@ export const matchesRule = (rule: WatchRule, listing: Listing): boolean =>
   (rule.maxPoints === null || listing.pointsPrice <= rule.maxPoints) &&
   (listing.seatsLeft === null || listing.seatsLeft >= partySize(rule))
 
-/** Best first: the highest discount, then the soonest start. */
 export const rankCandidates = (listings: ReadonlyArray<Listing>): Array<Listing> =>
   [...listings].sort((a, b) =>
     b.discountPct - a.discountPct || DateTime.toEpochMillis(a.startsAt) - DateTime.toEpochMillis(b.startsAt)
   )
 
-/** The feed filters. `q` is split into words; every word must appear somewhere in the listing's text. */
 export const matchesFilter = (filter: ListingFilter, listing: Listing): boolean => {
   if (filter.category !== undefined && listing.category !== filter.category) return false
   if (filter.neighborhood !== undefined && !neighborhoodMatches(filter.neighborhood, listing)) return false

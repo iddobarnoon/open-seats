@@ -1,12 +1,3 @@
-/**
- * The Open Seats HTTP API, defined once and shared by the server (handlers)
- * and the web app (typed client via `HttpApiClient.make(Api)`).
- *
- * Two routes live outside this definition because they are not JSON request /
- * response: `GET /api/activity/stream` (server-sent events of Activity.json)
- * and `GET /callback` (the Bilt OAuth redirect target), plus `/mcp` for the
- * Open Seats MCP server.
- */
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 import { Activity } from "./Activity.ts"
@@ -32,8 +23,6 @@ import { Category, Listing, ListingStatus } from "./Listing.ts"
 import { Member, MemberUpdate } from "./Member.ts"
 import { BookingMode, CheckoutLaunch, OrderView } from "./Order.ts"
 import { Watch } from "./Watch.ts"
-
-// ---- view schemas ----------------------------------------------------------
 
 export const MeView = Schema.Struct({
   member: Member.json,
@@ -61,7 +50,6 @@ export const ChatMessage = Schema.Struct({
 })
 export type ChatMessage = typeof ChatMessage.Type
 
-/** Things the concierge did or found during a turn, so the UI can render cards. */
 export const ConciergeAction = Schema.Struct({
   kind: Schema.Literals(["listings", "watch_created", "order_held", "info"]),
   listingIds: Schema.Array(ListingId),
@@ -76,7 +64,6 @@ export const ConciergeReply = Schema.Struct({
 })
 export type ConciergeReply = typeof ConciergeReply.Type
 
-/** What a merchant submits to release unsold seats. */
 export const MerchantRelease = Schema.Struct({
   merchantName: Schema.String,
   title: Schema.String,
@@ -101,8 +88,6 @@ export const ScoutSourceInfo = Schema.Struct({
   lastError: Schema.NullOr(Schema.String)
 })
 export type ScoutSourceInfo = typeof ScoutSourceInfo.Type
-
-// ---- groups ----------------------------------------------------------------
 
 export class SystemGroup extends HttpApiGroup.make("system")
   .add(
@@ -154,12 +139,9 @@ export class MeGroup extends HttpApiGroup.make("me")
 
 export class BiltGroup extends HttpApiGroup.make("bilt")
   .add(
-    // Returns the Bilt sign-in URL to open in the member's browser.
     HttpApiEndpoint.post("signIn", "/sign-in", {
       success: Schema.Struct({ authorizationUrl: Schema.String })
     }),
-    // Fallback for when the browser could not reach http://localhost:45454/callback:
-    // the member pastes the full redirected URL and the server finishes sign-in.
     HttpApiEndpoint.post("complete", "/complete", {
       payload: Schema.Struct({ redirectUrl: Schema.String }),
       success: BiltConnection,
@@ -185,7 +167,6 @@ export class WatchesGroup extends HttpApiGroup.make("watches")
     HttpApiEndpoint.get("list", "/", {
       success: Schema.Array(Watch.json)
     }),
-    // Turns the member's sentence into a structured watch with Claude.
     HttpApiEndpoint.post("create", "/", {
       payload: Schema.Struct({ text: Schema.String }),
       success: Watch.json,
@@ -220,7 +201,6 @@ export class OrdersGroup extends HttpApiGroup.make("orders")
       success: OrderView,
       error: OrderNotFound
     }),
-    // Hold a seat for HOLD_MINUTES.
     HttpApiEndpoint.post("hold", "/", {
       payload: Schema.Struct({
         listingId: ListingId,
@@ -230,17 +210,12 @@ export class OrdersGroup extends HttpApiGroup.make("orders")
       success: OrderView,
       error: [ListingNotFound, ListingUnavailable]
     }),
-    // Open (or re-open) Bilt Checkout for a held order.
     HttpApiEndpoint.post("checkout", "/:id/checkout", {
       params: { id: OrderId },
-      // `returnOrigin` is the web app's own origin (window.location.origin), so
-      // Bilt sends the member back to wherever they are actually using the app.
       payload: Schema.Struct({ returnOrigin: Schema.optional(Schema.String) }),
       success: CheckoutLaunch,
       error: [OrderNotFound, InvalidOrderState, BiltCheckoutError, ServiceNotConfigured]
     }),
-    // Called when the member returns from Bilt Checkout: verifies the payment
-    // with Bilt and, if paid, starts the booking in the background.
     HttpApiEndpoint.post("confirm", "/:id/confirm", {
       params: { id: OrderId },
       success: OrderView,
@@ -302,7 +277,6 @@ export class MerchantGroup extends HttpApiGroup.make("merchant")
     HttpApiEndpoint.get("sources", "/sources", {
       success: Schema.Array(ScoutSourceInfo)
     }),
-    // Starts a scan in the background; progress arrives on the activity stream.
     HttpApiEndpoint.post("scan", "/scan", {
       payload: Schema.Struct({ source: Schema.optional(Schema.String) }),
       success: Schema.Struct({ started: Schema.Boolean })

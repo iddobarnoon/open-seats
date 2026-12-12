@@ -10,10 +10,8 @@ import {
 import * as NodePath from "node:path"
 import { AppConfig, repoRoot } from "../AppConfig.ts"
 
-/** Where `pnpm build` puts the website. */
 export const webDistDir = NodePath.join(repoRoot, "apps", "web", "dist")
 
-/** Paths that belong to the server itself and never fall back to the website. */
 const reservedPrefixes = ["/api", "/mcp", "/callback"]
 
 const isReserved = (pathname: string): boolean =>
@@ -26,15 +24,6 @@ const pathnameOf = (url: string): string => {
 
 const notFound = HttpServerResponse.text("Not found", { status: 404 })
 
-/**
- * Serves the built website from `/`.
- *
- * A `GET` that matches a file under `root` gets that file. Any other `GET`
- * outside `/api`, `/mcp` and `/callback` whose path has no file extension gets
- * `index.html`, so the single-page app can route it. The folder is looked at
- * on every request, so building the site while the server runs is enough.
- * Until it is built, `GET /` answers with a note saying how to get the site.
- */
 export const staticSiteRoute = (options: { readonly root: string }) =>
   HttpRouter.use(Effect.fn(function*(router) {
     const config = yield* AppConfig
@@ -79,5 +68,4 @@ export const staticSiteRoute = (options: { readonly root: string }) =>
     )
   }))
 
-/** The website built into `apps/web/dist`. */
 export const StaticSiteRoute = staticSiteRoute({ root: webDistDir })

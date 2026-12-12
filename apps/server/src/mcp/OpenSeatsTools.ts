@@ -1,7 +1,3 @@
-/**
- * The tools of the Open Seats MCP server: their names, descriptions and
- * schemas, written for an AI assistant to read. The handlers are in McpLive.ts.
- */
 import {
   BookingOutcome,
   Category,
@@ -17,12 +13,9 @@ import {
 import { Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 
-/** What a tool call fails with. The message is shown to the assistant as the tool error. */
 export class OpenSeatsToolError extends Schema.TaggedError<OpenSeatsToolError>()("OpenSeatsToolError", {
   message: Schema.String
 }) {}
-
-// ---- results ---------------------------------------------------------------
 
 export const ListingView = Schema.Struct({
   id: Schema.String.annotate({ description: "Listing id. Pass it to get_listing or hold_seat." }),
@@ -104,8 +97,6 @@ export const HoldResult = Schema.Struct({
   nextStep: Schema.String
 })
 export type HoldResult = typeof HoldResult.Type
-
-// ---- tools -----------------------------------------------------------------
 
 const instant = (what: string) =>
   Schema.DateTimeUtcFromString.annotate({

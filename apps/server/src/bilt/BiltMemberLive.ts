@@ -77,7 +77,6 @@ export const BiltMemberLive = Layer.effect(BiltMember, Effect.gen(function*() {
     yield* mcp.drop
     return next.accessToken
   })
-  // All callers hold the account lock. Retry a read once if the server lost its session or rejected its token.
   const read = <A>(f: (token: Redacted.Redacted<string>) => Effect.Effect<A, McpFailure>) => Effect.gen(function*() {
     const token = yield* accessToken()
     return yield* f(token).pipe(Effect.catch(e => Effect.gen(function*() {

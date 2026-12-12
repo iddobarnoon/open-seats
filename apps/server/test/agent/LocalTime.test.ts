@@ -83,10 +83,8 @@ describe("LocalTime calendar", () => {
 
 describe("LocalTime conversion to UTC", () => {
   it("uses the zone's offset on that date (winter and summer)", () => {
-    // EST is UTC-5, EDT is UTC-4.
     assert.strictEqual(iso(localToUtc({ year: 2026, month: 12, day: 17 }, 17 * 60, newYork)), "2026-12-17T22:00:00.000Z")
     assert.strictEqual(iso(localToUtc({ year: 2026, month: 7, day: 16 }, 17 * 60, newYork)), "2026-07-16T21:00:00.000Z")
-    // PST is UTC-8; BST is UTC+1.
     assert.strictEqual(iso(localToUtc({ year: 2026, month: 12, day: 17 }, 17 * 60, losAngeles)), "2026-12-18T01:00:00.000Z")
     assert.strictEqual(iso(localToUtc({ year: 2026, month: 7, day: 16 }, 17 * 60, london)), "2026-07-16T16:00:00.000Z")
   })
@@ -115,7 +113,6 @@ describe("LocalTime conversion to UTC", () => {
       "2026-12-13T01:00:00.000Z",
       "2026-12-13T05:00:00.000Z"
     ])
-    // The same time for start and end is a full day.
     assert.deepStrictEqual(windowIso({ date: "2026-12-12", start: "08:00", end: "08:00" }, newYork), [
       "2026-12-12T13:00:00.000Z",
       "2026-12-13T13:00:00.000Z"
@@ -123,7 +120,6 @@ describe("LocalTime conversion to UTC", () => {
   })
 
   it("is correct on the days the clocks change", () => {
-    // Clocks spring forward in New York on 2026-03-08 at 02:00.
     assert.deepStrictEqual(windowIso({ date: "2026-03-07", start: "17:00", end: "21:00" }, newYork), [
       "2026-03-07T22:00:00.000Z",
       "2026-03-08T02:00:00.000Z"
@@ -132,12 +128,10 @@ describe("LocalTime conversion to UTC", () => {
       "2026-03-08T21:00:00.000Z",
       "2026-03-09T01:00:00.000Z"
     ])
-    // A window across the change is one hour shorter in real time: 22:00 EST to 03:00 EDT.
     assert.deepStrictEqual(windowIso({ date: "2026-03-07", start: "22:00", end: "03:00" }, newYork), [
       "2026-03-08T03:00:00.000Z",
       "2026-03-08T07:00:00.000Z"
     ])
-    // Clocks fall back on 2026-11-01 at 02:00.
     assert.deepStrictEqual(windowIso({ date: "2026-10-31", start: "17:00", end: "21:00" }, newYork), [
       "2026-10-31T21:00:00.000Z",
       "2026-11-01T01:00:00.000Z"
@@ -146,7 +140,6 @@ describe("LocalTime conversion to UTC", () => {
       "2026-11-01T22:00:00.000Z",
       "2026-11-02T02:00:00.000Z"
     ])
-    // ...and a window across it is one hour longer: 22:00 EDT to 03:00 EST.
     assert.deepStrictEqual(windowIso({ date: "2026-10-31", start: "22:00", end: "03:00" }, newYork), [
       "2026-11-01T02:00:00.000Z",
       "2026-11-01T08:00:00.000Z"
@@ -154,7 +147,6 @@ describe("LocalTime conversion to UTC", () => {
   })
 
   it("moves a time inside the spring gap forward and drops a window that collapses", () => {
-    // 02:30 does not exist on 2026-03-08 in New York; it becomes 03:30 EDT.
     assert.strictEqual(iso(localToUtc({ year: 2026, month: 3, day: 8 }, 150, newYork)), "2026-03-08T07:30:00.000Z")
     assert.isNull(windowIso({ date: "2026-03-08", start: "02:00", end: "03:00" }, newYork))
   })

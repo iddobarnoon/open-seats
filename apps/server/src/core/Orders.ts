@@ -28,8 +28,6 @@ export const makeOrders = Effect.fn("Marketplace.orders")(function*(store: Store
   const kv = yield* KeyValue
   const config = yield* AppConfig
   const scope = yield* Effect.scope
-  // Vendor calls live outside SQLite transactions. A callback, a cancellation and
-  // the expiry job must still agree on the last known state for this local member.
   const checkoutLock = yield* Semaphore.make(1)
   const refundLock = yield* Semaphore.make(1)
   const getOrder = Effect.fn("Marketplace.getOrder")(function*(id: OrderId) {
@@ -40,7 +38,6 @@ export const makeOrders = Effect.fn("Marketplace.orders")(function*(store: Store
   const listOrders = store.allOrders.pipe(Effect.flatMap(Effect.forEach((order) =>
     catalog.getListing(order.listingId).pipe(Effect.orDie, Effect.map((listing) => ({ order, listing }))))))
 
-  // Call inside the same transaction that moved the order to a non-consuming state.
   const returnSeats = Effect.fn("Marketplace.returnSeats")(function*(order: Order) {
     const listing = yield* catalog.getListing(order.listingId).pipe(Effect.orDie)
     if (listing.seatsLeft !== null) {
@@ -181,8 +178,6 @@ export const makeOrders = Effect.fn("Marketplace.orders")(function*(store: Store
   })
   const currentSession = Effect.fn("Marketplace.currentSession")(function*(order: Order) {
     const attempt = (yield* store.checkoutAttempts(order.id)).at(-1)
-    // A request can be interrupted after Bilt creates the session and before
-    // SQLite records its id. Replay the identical body/key before releasing stock.
     if (attempt && !attempt.sessionId) return yield* createSession(order, attempt)
     const id = attempt?.sessionId ?? order.checkoutSessionId
     return id ? yield* bilt.getSession(id) : null

@@ -1,8 +1,3 @@
-/**
- * The shapes the site works with, all taken from the shared contract in
- * `@open-seats/domain` (the decoded side of each schema: dates are `DateTime.Utc`,
- * ids are branded strings).
- */
 import type {
   Activity as ActivityModel,
   ActivityKind,
@@ -66,7 +61,6 @@ export type {
   WatchStatus
 }
 
-/** State of the live activity connection, for the small "Live" indicator. */
 export type StreamStatus = "connecting" | "live" | "reconnecting"
 
 export interface ActivitySubscription {

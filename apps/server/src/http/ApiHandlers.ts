@@ -1,8 +1,3 @@
-/**
- * Handlers for every group of the Open Seats `Api`. Each one decodes the
- * request (done by HttpApi), makes one call into a service and returns the
- * result for HttpApi to encode; errors declared on the endpoint pass through.
- */
 import { Api, type OrderView, type PublicConfig } from "@open-seats/domain"
 import { Effect, Layer, Option } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -57,7 +52,6 @@ export const MeHandlers = HttpApiBuilder.group(
     const marketplace = yield* Marketplace
     const bilt = yield* BiltMember
 
-    // The account page must load even when Bilt is slow, rate-limited or down.
     const profileOrNull = bilt.profile().pipe(
       Effect.catchCause((cause) => Effect.logWarning("Bilt profile unavailable", cause).pipe(Effect.as(null)))
     )
@@ -159,7 +153,6 @@ export const MerchantHandlers = HttpApiBuilder.group(
   })
 )
 
-/** Every group of the `Api`, implemented. */
 export const ApiHandlersLive = Layer.mergeAll(
   SystemHandlers,
   ListingsHandlers,

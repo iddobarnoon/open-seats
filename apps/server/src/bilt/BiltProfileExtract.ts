@@ -1,14 +1,5 @@
 import { Predicate } from "effect"
 
-/**
- * Turns raw Bilt MCP tool results into profile fields without a model: a deep
- * search of the JSON for keys that mean points, tier, Bilt Cash, name and home,
- * with a few patterns for results that are prose. Used when Claude is not
- * configured or fails. The key lists are guesses until someone signs in:
- * `scripts/bilt-inspect.ts` prints what the real tools return.
- */
-
-/** The parts of a `BiltProfile` that come from Bilt. */
 export interface ProfileFields {
   readonly displayName: string | null
   readonly pointsBalance: number | null
@@ -27,22 +18,16 @@ export const emptyProfileFields: ProfileFields = {
   homeCity: null
 }
 
-/** One tool's answer, as `BiltMember.callTool` returns it. */
 export interface ProfileSource {
   readonly tool: string
   readonly text: string
   readonly data: unknown
 }
 
-// ---- flattening ---------------------------------------------------------------
-
 interface Leaf {
-  /** Normalised keys from the root of the result down to this value (array indexes left out). */
   readonly path: ReadonlyArray<string>
   readonly key: string
-  /** The keys above `key`, joined: where in the result this value lives. */
   readonly inside: string
-  /** The tool's name, normalised: context when the result itself is terse (`{ "balance": 5 }`). */
   readonly tool: string
   readonly value: string | number | boolean
   readonly depth: number
@@ -108,7 +93,6 @@ interface Candidate<A> {
   readonly order: number
 }
 
-/** Highest score wins; ties go to the value nearest the top of the result, then the first seen. */
 const best = <A>(candidates: ReadonlyArray<Candidate<A>>): A | null => {
   let winner: Candidate<A> | undefined
   for (const candidate of candidates) {
@@ -124,9 +108,6 @@ const best = <A>(candidates: ReadonlyArray<Candidate<A>>): A | null => {
   return winner === undefined ? null : winner.value
 }
 
-// ---- value parsing ------------------------------------------------------------
-
-/** `12345`, `"12,345"`, `"$12.50"` → a non-negative number. */
 const toAmount = (value: string | number | boolean): number | null => {
   if (Predicate.isNumber(value)) return Number.isFinite(value) && value >= 0 ? value : null
   if (!Predicate.isString(value)) return null
@@ -141,8 +122,6 @@ const toText = (value: string | number | boolean, maxLength: number): string | n
   const text = value.trim()
   return text.length > 0 && text.length <= maxLength && /\p{L}/u.test(text) ? text : null
 }
-
-// ---- points -------------------------------------------------------------------
 
 const pointsKeys = new Set([
   "pointsbalance",
@@ -169,7 +148,6 @@ const balanceKeys = new Set([
   "value",
   "current"
 ])
-/** Numbers near points that are not the balance. */
 const notTheBalance =
   /cash|dollar|cents|price|cost|fee|payment|spend|multiplier|rate|percent|expir|pending|lifetime|earn|history|transaction|bonus|transfer|tonext|needed|required|remaining|threshold|goal|progress|next|redeem|credit|limit|(?<!cur)rent/
 
@@ -189,8 +167,6 @@ const pointsCandidates = (leaves: ReadonlyArray<Leaf>): Array<Candidate<number>>
   }
   return out
 }
-
-// ---- status tier --------------------------------------------------------------
 
 const tierNames = /^(blue|silver|gold|platinum)$/i
 const tierKeys = new Set([
@@ -212,7 +188,6 @@ const tierKeys = new Set([
   "statusname"
 ])
 const labelKeys = new Set(["name", "label", "displayname", "title", "level", "value", "code"])
-/** Statuses and tiers of other things: the next tier, a card, a lease, another loyalty programme. */
 const notTheTier =
   /next|previous|upcoming|target|goal|card|payment|autopay|lease|order|reservation|booking|transfer|partner|program|match|airline|hotel|linked/
 
@@ -229,14 +204,11 @@ const tierCandidates = (leaves: ReadonlyArray<Leaf>): Array<Candidate<string>> =
     let score = 0
     if (tierKeys.has(leaf.key)) score = known ? 10 : 7
     else if (labelKeys.has(leaf.key) && /tier|status|elite/.test(parent)) score = known ? 9 : 6
-    // A bare "status" is usually ACTIVE or PENDING; only believe it when it names a tier.
     else if ((leaf.key === "status" || leaf.key === "level") && known) score = 8
     if (score > 0) out.push({ value: known ? titleCase(text) : text, score, depth: leaf.depth, order: leaf.order })
   }
   return out
 }
-
-// ---- Bilt Cash ----------------------------------------------------------------
 
 const cashKeys = new Set([
   "biltcash",
@@ -273,9 +245,6 @@ const cashCandidates = (leaves: ReadonlyArray<Leaf>): Array<Candidate<number>> =
   return out
 }
 
-// ---- name ---------------------------------------------------------------------
-
-/** Names of other things. */
 const notTheMember =
   /tier|status|restaurant|property|building|merchant|program|partner|card|unit|lease|studio|class|offer|hotel|airline|landlord|management|company|neighbo|city|community|loyalty|benefit|venue|bank|reservation|booking|trip|category|plan|product/
 const aboutTheMember = /member|profile|user|customer|person|owner|account|holder|resident/
@@ -321,9 +290,6 @@ const nameCandidates = (
   return out
 }
 
-// ---- home ---------------------------------------------------------------------
-
-/** Places that are not where the member lives. */
 const notHome =
   /restaurant|merchant|studio|hotel|airport|flight|trip|venue|class|offer|partner|dining|fitness|travel|billing|mailing|shipping|landlord|management|office|origin|destination|previous|former|past/
 const aboutHome = /home|address|residence|unit|lease|property|building|rent|housing|apartment/
@@ -332,7 +298,6 @@ const neighborhoodKeys = new Set(["neighborhood", "neighbourhood", "neighborhood
 const cityKeys = new Set(["city", "cityname", "locality", "town", "addresscity", "homecity"])
 const addressKeys = /address|formatted|street|location/
 
-/** `…, Brooklyn, NY 11201` → `Brooklyn`. */
 const cityFromAddress = (address: string): string | null => {
   const match = /,\s*([A-Za-z][A-Za-z .'-]{1,40}?)\s*,\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/.exec(address)
   return match?.[1]?.trim() ?? null
@@ -357,8 +322,6 @@ const placeCandidates = (
   }
   return out
 }
-
-// ---- prose --------------------------------------------------------------------
 
 const firstGroup = (text: string, patterns: ReadonlyArray<RegExp>): string | null => {
   for (const pattern of patterns) {
@@ -389,9 +352,6 @@ const fromProse = (text: string): ProfileFields => {
   }
 }
 
-// ---- entry point --------------------------------------------------------------
-
-/** The deterministic read: structured data first, then prose for whatever is still missing. */
 export const extractProfileFields = (sources: ReadonlyArray<ProfileSource>): ProfileFields => {
   const { leaves, objects } = flatten(sources)
   const structured: ProfileFields = {

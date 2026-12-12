@@ -1,11 +1,3 @@
-/**
- * The tools Claude gets, and the guarded executor behind them.
- *
- * Claude never talks to the browser directly. Each tool call is decoded,
- * judged by the rules in Safety.ts against the page as String Browser last
- * described it, and only then passed on to the session. The executor also
- * turns each successful action's `note` into a step the member sees.
- */
 import type Anthropic from "@anthropic-ai/sdk"
 import { Effect, Schema } from "effect"
 import type { BookingOutcome } from "@open-seats/domain"
@@ -23,8 +15,6 @@ import {
 } from "./Safety.ts"
 import type { BrowserError, BrowserSession, BrowserTool, ToolReply } from "./StringBrowser.ts"
 
-// ---- what the model can ask for ------------------------------------------------
-
 const note = {
   type: "string",
   description:
@@ -36,7 +26,6 @@ const ref = {
   description: "The element's ref exactly as the latest page shows it, e.g. e12."
 } as const
 
-/** The outcomes `finish` accepts in this run. A dry run can never report `confirmed`. */
 export const allowedOutcomes = (policy: Policy): ReadonlyArray<BookingOutcome> =>
   policy.mode === "dry_run"
     ? ["dry_run_complete", "failed"]
@@ -174,8 +163,6 @@ export const makeTools = (policy: Policy): Array<Anthropic.Tool> => [
   }
 ]
 
-// ---- decoding what the model sent ----------------------------------------------
-
 const Text = Schema.String
 const MaybeText = Schema.optional(Schema.NullOr(Schema.String))
 
@@ -201,18 +188,14 @@ const Inputs = {
   })
 } as const
 
-// ---- results -------------------------------------------------------------------
-
 export interface FinishResult {
   readonly outcome: BookingOutcome
   readonly confirmationCode: string | null
   readonly summary: string
 }
 
-/** What goes back to the model for one tool call. */
 export interface ToolResult {
   readonly content: string | Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam>
-  /** What replaces `content` once a newer page has been read, to keep the conversation small. */
   readonly stub: string
   readonly isError: boolean
 }
@@ -220,37 +203,28 @@ export interface ToolResult {
 export type ToolOutcome =
   | { readonly _tag: "Result"; readonly result: ToolResult }
   | { readonly _tag: "Finish"; readonly finish: FinishResult }
-  /** The browser session is gone; the run cannot go on. */
   | { readonly _tag: "Abort"; readonly summary: string }
 
 export interface ExecutorState {
-  /** The attendee's name, email or phone has been typed into the page. */
   readonly detailsEntered: boolean
-  /** A final commitment was made (only possible in a live run of a free registration). */
   readonly commitPerformed: boolean
-  /** The label of the commitment button the run was stopped at, if it was. */
   readonly stoppedBefore: string | null
-  /** The address of the page as last read. */
   readonly pageUrl: string | null
 }
 
 export interface Executor {
-  /** Runs one tool call. Never fails: every problem becomes a result the model can read, or an Abort. */
   readonly run: (
     call: { readonly name: string; readonly input: unknown },
     options: { readonly includePage: boolean }
   ) => Effect.Effect<ToolOutcome>
-  /** Tells the executor about a page read outside a tool call (the first one). Returns what to show the model. */
   readonly observe: (pageText: string) => ToolResult
   readonly state: () => ExecutorState
 }
 
-/** A page longer than this is cut before the model sees it; `read_page` with a ref reads the rest. */
 export const PAGE_LIMIT = 30_000
 
 const isTreeLine = (line: string): boolean => /^\s*- /.test(line)
 
-/** The lines before the accessibility tree: the action's own result and the tab's URL and title. */
 const headerOf = (pageText: string): string => {
   const lines = pageText.split("\n")
   const first = lines.findIndex(isTreeLine)
@@ -263,7 +237,6 @@ const clip = (pageText: string): string => {
   return `${pageText.slice(0, cut > 0 ? cut : PAGE_LIMIT)}\n[The page is longer than this. Call read_page with a ref to read one part of it.]`
 }
 
-/** Error codes after which no further call on the session can work. */
 const FATAL_CODES = new Set([
   "session_ended",
   "session_not_found",
@@ -284,7 +257,6 @@ const failure = (message: string): ToolOutcome => ({
 export const makeExecutor = (options: {
   readonly policy: Policy
   readonly session: BrowserSession
-  /** Records a step and shows it to the member. */
   readonly step: (text: string) => Effect.Effect<void>
 }): Executor => {
   const { policy, session, step } = options
@@ -329,7 +301,6 @@ export const makeExecutor = (options: {
     return failure(`${error.message}. The action may or may not have happened: call read_page to see where the page is.`)
   }
 
-  /** Calls the browser and turns every way it can go wrong into an outcome. */
   const act = (
     tool: BrowserTool,
     args: Readonly<Record<string, unknown>>,
@@ -352,7 +323,6 @@ export const makeExecutor = (options: {
       })
     )
 
-  /** The common ending of an action that returns the new page. */
   const pageAction = (
     tool: BrowserTool,
     args: Readonly<Record<string, unknown>>,
@@ -388,9 +358,6 @@ export const makeExecutor = (options: {
       )
 
     if (!isBookingLocation(pageUrl, policy.bookingUrl)) return { _tag: "Abort" as const, summary: "The merchant page address could not be verified." }
-    // A frame can be hosted by a different site (including a card processor).
-    // Only the top-level page may receive input, and one fresh snapshot must
-    // still identify the same element that Claude chose.
     if (["click", "type_text", "select_option", "press_key"].includes(call.name)) {
       if (commitPerformed) return refuse("A registration was already attempted. Read the result and finish.")
       const chosen = elements
@@ -452,7 +419,6 @@ export const makeExecutor = (options: {
             /(?:\$|USD\s*)[1-9]|\$0\.\d*[1-9]|\b(?:subscription|membership|credit card|trial)\b/i.test(snapshot)) {
             return refuse("This page does not verify a single free registration for the requested event.")
           }
-          // An ambiguous network failure must never cause a second submit.
           commitPerformed = true
         }
         return yield* pageAction(
@@ -473,7 +439,6 @@ export const makeExecutor = (options: {
         if (!["textbox", "searchbox", "spinbutton"].includes(element.role)) return refuse("Only a named text or quantity field may receive text.")
         const verdict = judgeText(policy, element.label, input.text)
         if (!verdict.allowed) return refuse(verdict.message)
-        // Set before the call: if it half-happened, the details may be in the page.
         if (verdict.attendeeDetail) detailsEntered = true
         return yield* pageAction(
           "browser_type",
@@ -555,7 +520,6 @@ export const makeExecutor = (options: {
           return refuse(`In this run the outcome must be one of: ${allowed.join(", ")}. Call finish again.`)
         }
         if (input.outcome === "dry_run_complete") {
-          // The agent can stop on sight. It does not need to attempt a prohibited click.
           const button = [...elements.values()].find(element =>
             (element.role === "button" || element.role === "link") &&
             /^(?:register|rsvp|reserve|confirm registration|get tickets|place order|pay now)$/i.test(element.label.trim()))

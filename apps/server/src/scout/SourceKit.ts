@@ -3,7 +3,6 @@ import { type ListingDraft, ScanError, type ServiceNotConfigured, type StringErr
 import type { StringPage } from "../string/StringWebAccess.ts"
 import type { ScoutSourceDescriptor } from "./ScoutSources.ts"
 
-/** What every source file under scout/sources/ builds: a descriptor and a scan. */
 export interface ScoutSource {
   readonly descriptor: ScoutSourceDescriptor
   scan(options: ScanOptions): Effect.Effect<ReadonlyArray<ListingDraft>, ScanError | ServiceNotConfigured>
@@ -14,7 +13,6 @@ export interface ScanOptions {
   readonly limit: number
 }
 
-/** The time span a scan looks for session starts in: after `now`, up to `until`. */
 export interface ScanWindow {
   readonly now: DateTime.Utc
   readonly until: DateTime.Utc
@@ -25,14 +23,10 @@ export const scanWindow = (now: DateTime.Utc, horizonHours: number): ScanWindow 
   until: DateTime.add(now, { minutes: Math.max(0, Math.round(horizonHours * 60)) })
 })
 
-/** A session is listed only while it has not started yet and starts within the horizon. */
 export const startsInWindow = (window: ScanWindow, startsAt: DateTime.Utc): boolean =>
   DateTime.isGreaterThan(startsAt, window.now) && DateTime.isLessThanOrEqualTo(startsAt, window.until)
 
-/** `optional` + `null`: vendor JSON leaves fields out and nulls them interchangeably. */
 export const nullish = <S extends Schema.Top>(schema: S) => Schema.optional(Schema.NullOr(schema))
-
-// ---- text ------------------------------------------------------------------
 
 const ENTITIES: { readonly [name: string]: string } = {
   amp: "&",
@@ -57,7 +51,6 @@ const ENTITIES: { readonly [name: string]: string } = {
 const codePoint = (value: number, fallback: string) =>
   Number.isInteger(value) && value > 0 && value <= 0x10ffff ? String.fromCodePoint(value) : fallback
 
-/** Decodes the HTML entities that show up in titles and descriptions. */
 export const decodeEntities = (text: string): string =>
   text.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (whole: string, name: string) => {
     if (name.startsWith("#x") || name.startsWith("#X")) return codePoint(Number.parseInt(name.slice(2), 16), whole)
@@ -65,7 +58,6 @@ export const decodeEntities = (text: string): string =>
     return ENTITIES[name.toLowerCase()] ?? whole
   })
 
-/** HTML or loosely formatted text as one line of plain text. */
 export const plainText = (html: string): string =>
   decodeEntities(
     html
@@ -74,7 +66,6 @@ export const plainText = (html: string): string =>
       .replace(/<[^>]+>/g, "")
   ).replace(/[​‌‍﻿]/g, "").replace(/\s+/g, " ").trim()
 
-/** Trims text to about `max` characters at a word boundary. */
 export const clip = (text: string, max = 400): string => {
   const clean = text.replace(/\s+/g, " ").trim()
   if (clean.length <= max) return clean
@@ -83,7 +74,6 @@ export const clip = (text: string, max = 400): string => {
   return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).replace(/[\s,;:.–—-]+$/, "")}…`
 }
 
-/** "$97.99", "$1,250", "97.99 USD" -> cents. `None` when there is no amount. */
 export const centsFromText = (text: string): Option.Option<number> => {
   const match = /(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?/.exec(text)
   if (match === null) return Option.none()
@@ -93,17 +83,9 @@ export const centsFromText = (text: string): Option.Option<number> => {
   return Number.isSafeInteger(cents) ? Option.some(cents) : Option.none()
 }
 
-/** A whole number of seats, or null when the source gave something else. */
 export const seatCount = (value: number | null | undefined): number | null =>
   Predicate.isNumber(value) && Number.isInteger(value) && value >= 0 ? value : null
 
-// ---- reading pages ---------------------------------------------------------
-
-/**
- * The JSON object literal that follows `marker` in a page, e.g. the value of
- * `window.__SERVER_DATA__ = {...}`. Braces are matched outside strings, so
- * the object can be followed by anything.
- */
 export const embeddedJson = (html: string, marker: string): Option.Option<unknown> => {
   const at = html.indexOf(marker)
   if (at < 0) return Option.none()
@@ -137,12 +119,6 @@ export const embeddedJson = (html: string, marker: string): Option.Option<unknow
   return Option.none()
 }
 
-// ---- errors ----------------------------------------------------------------
-
-/**
- * Turns a String failure into a scan failure a person can act on. A missing
- * key (`ServiceNotConfigured`) passes through unchanged.
- */
 export const asScanError = (source: string, doing: string) =>
 <A, R>(
   self: Effect.Effect<A, StringError | ServiceNotConfigured, R>
@@ -155,7 +131,6 @@ export const asScanError = (source: string, doing: string) =>
       })
     ))
 
-/** Fails the scan when the destination itself answered with an error page. */
 export const expectOk = (source: string, what: string) => (page: StringPage): Effect.Effect<StringPage, ScanError> =>
   page.statusCode >= 200 && page.statusCode < 300
     ? Effect.succeed(page)
@@ -169,20 +144,11 @@ export const expectOk = (source: string, what: string) => (page: StringPage): Ef
       })
     )
 
-// ---- choosing what to return -----------------------------------------------
-
 const byStart = (a: ListingDraft, b: ListingDraft) =>
   DateTime.toEpochMillis(a.startsAt) - DateTime.toEpochMillis(b.startsAt)
 
-/** Sessions of the same class at the same merchant belong together. */
 const seriesOf = (draft: ListingDraft) => `${draft.merchantName}\u0000${draft.title}`.toLowerCase()
 
-/**
- * At most `limit` drafts, soonest first, without letting one class with many
- * time slots crowd out everything else: each class contributes its soonest
- * session before any class contributes a second one, and no class contributes
- * more than `perSeries`. Duplicate `sourceKey`s are dropped.
- */
 export const selectDrafts = (
   drafts: ReadonlyArray<ListingDraft>,
   limit: number,
@@ -211,7 +177,6 @@ export const selectDrafts = (
   return chosen.sort(byStart)
 }
 
-/** Counts why items were left out, for the scan's debug log line. */
 export class Tally {
   private readonly counts = new Map<string, number>()
   add(reason: string): void {

@@ -10,21 +10,16 @@ import { BiltCheckoutError, ServiceNotConfigured } from "@open-seats/domain"
 import { AppConfig } from "../AppConfig.ts"
 import { BiltCheckout, type CheckoutSession, type CreateCheckoutInput, type RefundResult } from "./BiltCheckout.ts"
 
-// ---- vendor schemas ---------------------------------------------------------
-
-/** Keycloak client-credentials response. The token never leaves `Redacted`. */
 const TokenResponse = Schema.Struct({
   access_token: Schema.RedactedFromValue(Schema.String),
   expires_in: Schema.Finite
 })
 
-/** Keycloak's error body on the token endpoint. */
 const TokenErrorBody = Schema.Struct({
   error: Schema.String,
   error_description: Schema.optional(Schema.NullOr(Schema.String))
 })
 
-/** The `CheckoutSession` projection, as returned by create (with launch material) and by reads (without). */
 const SessionEnvelope = Schema.Struct({
   data: Schema.Struct({
     sessionId: Schema.String,
@@ -46,11 +41,6 @@ const RefundEnvelope = Schema.Struct({
   })
 })
 
-/**
- * Bilt's error envelope. Checked against staging on 2026-12-12: `source` and
- * `requestId` can be null, and `409 DUPLICATE_ORDER` adds a top-level
- * `existingSession`.
- */
 const CheckoutErrorBody = Schema.Struct({
   error: Schema.Struct({
     code: Schema.String,
@@ -62,17 +52,12 @@ const CheckoutErrorBody = Schema.Struct({
   })))
 })
 
-/** The API gateway in front of checkout-svc rejects bad tokens with its own shape: `{ code: 401, message }`. */
 const GatewayErrorBody = Schema.Struct({
   message: Schema.String
 })
 
-// ---- helpers ----------------------------------------------------------------
-
-/** Refresh the token this long before Bilt says it expires. */
 const tokenRefreshMarginMillis = 60_000
 
-/** Bilt rejects line-item titles longer than this with `400 LINE_ITEM_TITLE_REQUIRED`. */
 const maxTitleLength = 100
 
 const truncateTitle = (title: string): string => {
@@ -83,7 +68,6 @@ const truncateTitle = (title: string): string => {
 const isOk = (response: HttpClientResponse.HttpClientResponse): boolean =>
   response.status >= 200 && response.status < 300
 
-/** Network failures and unreadable bodies. The message carries the method and URL, never headers or bodies. */
 const transportError = (error: HttpClientError.HttpClientError): BiltCheckoutError =>
   new BiltCheckoutError({
     message: `Could not reach Bilt Checkout: ${error.message}`,
@@ -98,7 +82,6 @@ const unexpectedBody = (response: HttpClientResponse.HttpClientResponse): BiltCh
     status: response.status
   })
 
-/** Turns a non-2xx API response into a `BiltCheckoutError` carrying Bilt's code, message and the HTTP status. */
 const vendorError = Effect.fnUntraced(function*(response: HttpClientResponse.HttpClientResponse) {
   const body = yield* response.json.pipe(Effect.option)
   const checkout = Option.flatMap(body, Schema.decodeUnknownOption(CheckoutErrorBody))
@@ -125,21 +108,12 @@ interface CachedToken {
   readonly expiresAtMillis: number
 }
 
-// ---- service ----------------------------------------------------------------
-
-/**
- * The implementation without its HTTP client, so tests can provide a fake
- * `HttpClient`. Production code uses `BiltCheckoutLive`.
- */
 export const BiltCheckoutWithoutHttpClient: Layer.Layer<BiltCheckout, never, AppConfig | HttpClient.HttpClient> = Layer
   .effect(
     BiltCheckout,
     Effect.gen(function*() {
       const { biltCheckout: config } = yield* AppConfig
 
-      // Only transient failures are retried: network errors, timeouts, 408, 429
-      // and 5xx. `Retry-After` is honoured up to ten seconds. Every retry sends
-      // the same request, so the same Idempotency-Key.
       const http = (yield* HttpClient.HttpClient).pipe(
         HttpClient.timeout("20 seconds"),
         HttpClient.retryTransient({
@@ -198,7 +172,6 @@ export const BiltCheckoutWithoutHttpClient: Layer.Layer<BiltCheckout, never, App
         return cached.token
       })
 
-      /** The cached bearer token, minted or refreshed (one refresh at a time) when it is about to expire. */
       const accessToken = Effect.gen(function*() {
         const clientSecret = yield* Option.match(config.clientSecret, {
           onNone: () =>
@@ -214,7 +187,6 @@ export const BiltCheckoutWithoutHttpClient: Layer.Layer<BiltCheckout, never, App
         if (Option.isSome(cached)) return cached.value.token
         return yield* refreshLock.withPermit(
           Effect.gen(function*() {
-            // Another fiber may have refreshed while this one waited for the lock.
             const again = yield* freshCachedToken
             if (Option.isSome(again)) return again.value.token
             return yield* mintToken(clientSecret)
@@ -222,11 +194,9 @@ export const BiltCheckoutWithoutHttpClient: Layer.Layer<BiltCheckout, never, App
         )
       })
 
-      /** Forgets `token` if it is still the cached one (Bilt answered 401 for it). */
       const invalidateToken = (token: Redacted.Redacted<string>) =>
         Ref.update(tokenCache, Option.filter((cached) => cached.token !== token))
 
-      /** Sends an API request with the bearer token and decodes the 2xx body. A 401 gets one retry with a new token. */
       const call = Effect.fnUntraced(function*<S extends Schema.Top>(
         request: HttpClientRequest.HttpClientRequest,
         schema: S
@@ -251,7 +221,6 @@ export const BiltCheckoutWithoutHttpClient: Layer.Layer<BiltCheckout, never, App
 
       const toSession = (data: typeof SessionEnvelope.Type["data"]): CheckoutSession => ({
         sessionId: data.sessionId,
-        // Reads of legacy sessions can say CAPTURED, which Bilt reports to partners as COMPLETED.
         status: data.status === "CAPTURED" ? "COMPLETED" : data.status,
         subtotalCents: data.amounts?.subtotalCents ?? null,
         launchUrl: data.launchCode
@@ -309,7 +278,6 @@ export const BiltCheckoutWithoutHttpClient: Layer.Layer<BiltCheckout, never, App
         const base = HttpClientRequest.post(
           `${config.apiBase}/partner/checkout/v1/payments/${encodeURIComponent(input.checkoutPaymentId)}/refunds`
         ).pipe(HttpClientRequest.setHeader("Idempotency-Key", input.idempotencyKey))
-        // No amount means a full refund; Bilt accepts an absent body for that.
         const request = input.amountCents === undefined && input.reason === undefined
           ? base
           : HttpClientRequest.bodyJsonUnsafe(base, {
@@ -325,11 +293,6 @@ export const BiltCheckoutWithoutHttpClient: Layer.Layer<BiltCheckout, never, App
     })
   )
 
-/**
- * Bilt Checkout against the URLs in `AppConfig.biltCheckout` (staging by default).
- * Facts checked against staging on 2026-12-12 are in the comments above and in
- * `test/bilt/BiltCheckout.test.ts`.
- */
 export const BiltCheckoutLive: Layer.Layer<BiltCheckout, never, AppConfig> = BiltCheckoutWithoutHttpClient.pipe(
   Layer.provide(FetchHttpClient.layer)
 )

@@ -1,8 +1,3 @@
-/**
- * A small stand-in for the server's Claude intent parser: turns a sentence
- * into a `WatchRule` with keyword rules, so the agent screen can be shown
- * without a server. It only needs to handle the kind of sentence in the demo.
- */
 import type { DateTime } from "effect"
 import type { Category, Listing, TimeWindow, WatchRule } from "../api/types.ts"
 import { categoryLabel } from "../lib/category.ts"
@@ -38,7 +33,6 @@ const categoryWords: ReadonlyArray<readonly [RegExp, ReadonlyArray<Category>]> =
 const to24 = (hour: number, meridiem: string | undefined, assumeEvening: boolean): number => {
   if (meridiem === "pm") return hour === 12 ? 12 : hour + 12
   if (meridiem === "am") return hour === 12 ? 0 : hour
-  // "between 5 and 9" with no am/pm: people mean the evening.
   return assumeEvening && hour < 12 && hour <= 10 ? hour + 12 : hour
 }
 
@@ -72,7 +66,6 @@ const hourLabel = (hour: number): string => {
   return `${twelve} ${meridiem}`
 }
 
-/** "5–9 PM", or "10 AM–2 PM" when the range crosses noon. */
 const hoursLabel = (from: number, to: number): string => {
   const sameHalf = from < 12 === to < 12
   const start = sameHalf ? hourLabel(from).replace(/ (AM|PM)$/, "") : hourLabel(from)
@@ -127,7 +120,6 @@ export const parseIntent = (
     let startsAt: DateTime.Utc = atLocalTime(now, timeZone, offset, hours.from)
     let endsAt: DateTime.Utc = atLocalTime(now, timeZone, offset, hours.to)
     if (toMillis(endsAt) <= now) {
-      // That window has already passed today: the member means next week.
       startsAt = atLocalTime(now, timeZone, offset + 7, hours.from)
       endsAt = atLocalTime(now, timeZone, offset + 7, hours.to)
     }
@@ -176,7 +168,6 @@ export const parseIntent = (
   }
 }
 
-/** The matching rule described in `Watch.ts`. */
 export const matches = (rule: WatchRule, listing: Listing, now: number): boolean => {
   const start = toMillis(listing.startsAt)
   if (listing.status !== "open" || start <= now) return false

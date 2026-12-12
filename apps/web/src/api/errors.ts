@@ -17,7 +17,6 @@ import type {
 import type { Schema } from "effect"
 import type { HttpClientError } from "effect/http"
 
-/** Every tagged error an endpoint in `Api.ts` can answer with. */
 export type DomainError =
   | ListingNotFound
   | ListingUnavailable
@@ -34,17 +33,12 @@ export type DomainError =
   | LlmError
   | IntentError
 
-/** What the typed client itself can fail with: no connection, an undeclared status, a body off-contract. */
 export type TransportFailure = HttpClientError.HttpClientError | Schema.SchemaError
 
 export type ClientFailure = DomainError | TransportFailure
 
 export type ApiErrorTag = ClientFailure["_tag"] | "Unexpected"
 
-/**
- * The one error type the React side sees. `failure` keeps the typed error from
- * the contract (with its fields); `message` is a sentence a member can read.
- */
 export class ApiError extends Error {
   override readonly name = "ApiError"
   readonly tag: ApiErrorTag
@@ -75,7 +69,6 @@ const describeTransport = (error: HttpClientError.HttpClientError): string => {
   }
 }
 
-/** One readable sentence per error in the contract. Exhaustive: a new error class stops the build here. */
 export const describeFailure = (failure: ClientFailure): string => {
   switch (failure._tag) {
     case "ListingNotFound":
@@ -115,7 +108,6 @@ export const describeFailure = (failure: ClientFailure): string => {
 
 export const isApiError = (error: unknown): error is ApiError => error instanceof ApiError
 
-/** Narrow a caught error to one domain error class by its tag, with its typed fields. */
 export const failureOf = <Tag extends DomainError["_tag"]>(
   error: unknown,
   tag: Tag
@@ -130,7 +122,6 @@ const isTagged = <Tag extends DomainError["_tag"]>(
   tag: Tag
 ): failure is Extract<DomainError, { readonly _tag: Tag }> => failure._tag === tag
 
-/** A sentence for anything a query or mutation rejected with. */
 export const errorMessage = (error: unknown): string => {
   if (isApiError(error)) return error.message
   if (error instanceof Error && error.message.length > 0) return error.message

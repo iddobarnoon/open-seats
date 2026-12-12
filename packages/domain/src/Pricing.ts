@@ -1,7 +1,3 @@
-/**
- * The Open Seats pricing rule: the closer to start and the emptier the room,
- * the steeper the discount. Pure functions, no Effect, shared by server and web.
- */
 export interface PricingInput {
   readonly listPriceCents: number
   readonly hoursUntilStart: number
@@ -16,7 +12,6 @@ export interface Quote {
 }
 
 export interface PricingOptions {
-  /** Bilt points per US dollar of Open Seats price. */
   readonly pointsPerDollar: number
   readonly baseDiscountPct: number
   readonly maxDiscountPct: number
@@ -55,7 +50,6 @@ export const discountPct = (input: PricingInput, options: PricingOptions = defau
 export const pointsForCents = (cents: number, options: PricingOptions = defaultPricingOptions): number =>
   Math.round((cents / 100) * options.pointsPerDollar)
 
-/** Price a seat. Free events stay free; paid prices round to the nearest 50 cents. */
 export const quote = (input: PricingInput, options: PricingOptions = defaultPricingOptions): Quote => {
   if (input.listPriceCents <= 0) {
     return { openSeatPriceCents: 0, discountPct: 0, pointsPrice: 0 }

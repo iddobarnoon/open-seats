@@ -1,15 +1,5 @@
 import { Option } from "effect"
 
-/**
- * Venue address -> human neighbourhood name for the five boroughs.
- *
- * The main path is a ZIP -> neighbourhood table. A ZIP code can straddle two
- * or three neighbourhoods (10013 is Tribeca, Chinatown and part of SoHo); the
- * table names the one most people would use for it. For addresses without a
- * ZIP there are two weaker fallbacks: a Manhattan street-grid rule for numbered
- * streets, and the borough itself.
- */
-
 export type Borough = "Manhattan" | "Brooklyn" | "Queens" | "Bronx" | "Staten Island"
 
 export interface Place {
@@ -214,7 +204,6 @@ const QUEENS: { readonly [zip: string]: string } = {
   "11697": "Breezy Point"
 }
 
-/** The borough a ZIP code is in, or `None` when it is outside New York City. */
 export const boroughOfZip = (zip: string): Option.Option<Borough> => {
   const code = zip.trim().slice(0, 5)
   if (!/^\d{5}$/.test(code)) return Option.none()
@@ -228,7 +217,6 @@ export const boroughOfZip = (zip: string): Option.Option<Borough> => {
   return Option.none()
 }
 
-/** The neighbourhood of a New York City ZIP code; the borough name for a ZIP the table does not list. */
 export const placeFromZip = (zip: string): Option.Option<Place> => {
   const code = zip.trim().slice(0, 5)
   return Option.map(boroughOfZip(code), (borough) => {
@@ -245,16 +233,11 @@ export const placeFromZip = (zip: string): Option.Option<Place> => {
   })
 }
 
-/** The first five-digit ZIP in an address line that follows a state ("..., NY 10013, USA"), if any. */
 export const zipInAddress = (address: string): Option.Option<string> => {
   const match = /\b(?:NY|New York)\s+(\d{5})(?:-\d{4})?\b/i.exec(address) ?? /\b(\d{5})(?:-\d{4})?\s*(?:,\s*(?:USA|US|United States))?\s*$/i.exec(address)
   return match?.[1] === undefined ? Option.none() : Option.some(match[1])
 }
 
-/**
- * Postal "cities" inside New York City. Queens addresses use the neighbourhood
- * as the city ("Long Island City, NY"), which doubles as the neighbourhood name.
- */
 const CITIES: { readonly [city: string]: Place } = {
   "new york": { neighborhood: "Manhattan", borough: "Manhattan" },
   "new york city": { neighborhood: "Manhattan", borough: "Manhattan" },
@@ -299,17 +282,11 @@ const CITIES: { readonly [city: string]: Place } = {
   "glendale": { neighborhood: "Glendale", borough: "Queens" }
 }
 
-/** The place a postal city inside New York City stands for ("Brooklyn", "Long Island City"), else `None`. */
 export const placeFromCity = (city: string): Option.Option<Place> => {
   const place = CITIES[city.trim().toLowerCase()]
   return place === undefined ? Option.none() : Option.some(place)
 }
 
-/**
- * Manhattan's street grid: the neighbourhood of an address on a numbered
- * street ("336 W 37th St", "214 East 9th Street"). Avenue and named-street
- * addresses are not resolved.
- */
 export const manhattanGridNeighborhood = (street: string): Option.Option<string> => {
   const match = /\b(e|east|w|west)\.?\s+(\d{1,3})(?:st|nd|rd|th)?\s+(?:st|street)\b/i.exec(street)
   if (match === null) return Option.none()
@@ -328,7 +305,6 @@ export const manhattanGridNeighborhood = (street: string): Option.Option<string>
   return Option.some("Inwood")
 }
 
-/** Neighbourhood names a listing title may carry: "One Day Wheel Throwing (Williamsburg)". */
 const NAMED: ReadonlyArray<string> = [
   "Upper West Side",
   "Upper East Side",
@@ -384,10 +360,6 @@ const NAMED: ReadonlyArray<string> = [
   "Forest Hills"
 ]
 
-/**
- * A neighbourhood named in a listing title, in parentheses or after a dash:
- * "Sip & Spin Pottery Workshop (Greenpoint)", "Wheel Throwing - Financial District".
- */
 export const neighborhoodInTitle = (title: string): Option.Option<string> => {
   const tails = [
     ...[...title.matchAll(/\(([^)]+)\)/g)].map((match) => match[1] ?? ""),
@@ -401,7 +373,6 @@ export const neighborhoodInTitle = (title: string): Option.Option<string> => {
   return Option.none()
 }
 
-/** Names that say "somewhere in this borough" rather than a neighbourhood. */
 const GENERIC: ReadonlySet<string> = new Set([
   "manhattan",
   "brooklyn",

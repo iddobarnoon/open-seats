@@ -13,21 +13,10 @@ import {
   toWatchRule
 } from "./WatchIntent.ts"
 
-/** A watch is a sentence or two; anything much longer is not one. */
 const MAX_TEXT_LENGTH = 2000
 
-/**
- * Room for the answer (a few hundred tokens of JSON) plus the model's
- * thinking, which counts against the same limit.
- */
 const MAX_TOKENS = 8000
 
-/**
- * The intent parser on Claude. One request with a JSON schema
- * (`output_config.format`), so the answer always has the same fields; the
- * dates and times in it are the member's local ones and become UTC instants in
- * `WatchIntent.toWatchRule`.
- */
 export const IntentParserLive: Layer.Layer<IntentParser, never, Claude> = Layer.effect(
   IntentParser,
   Effect.gen(function*() {
@@ -46,7 +35,6 @@ export const IntentParserLive: Layer.Layer<IntentParser, never, Claude> = Layer.
       if (text.length > MAX_TEXT_LENGTH) {
         return yield* new IntentError({ message: TOO_LONG_MESSAGE })
       }
-      // The zone comes from our own configuration, so a bad one is a bug, not a member error.
       const zone = yield* Option.match(DateTime.zoneMakeNamed(input.timeZone), {
         onNone: () => Effect.die(new Error(`IntentParser: unknown time zone "${input.timeZone}"`)),
         onSome: Effect.succeed
@@ -74,8 +62,6 @@ export const IntentParserLive: Layer.Layer<IntentParser, never, Claude> = Layer.
         outputTokens: message.usage.output_tokens
       })
 
-      // A refusal or a cut-off answer does not follow the schema, so look at
-      // the stop reason before reading any content.
       if (message.stop_reason === "refusal") {
         return yield* new IntentError({ message: NOT_A_REQUEST_MESSAGE })
       }

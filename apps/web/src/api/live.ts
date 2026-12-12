@@ -1,12 +1,3 @@
-/**
- * The typed client for the Open Seats server.
- *
- * `HttpApiClient.make(Api)` derives every call (path, params, query, payload,
- * success and error types) from the one `HttpApi` definition in
- * `@open-seats/domain`, so this file stops compiling when the API changes.
- * Each call is an Effect; `run` turns it into a Promise for TanStack Query and
- * turns a typed failure into an `ApiError` with a readable message.
- */
 import { Activity, Api } from "@open-seats/domain"
 import type { ListingId, OrderId, WatchId } from "@open-seats/domain"
 import { Cause, Context, Effect, Exit, Layer, ManagedRuntime, Option, Schema } from "effect"
@@ -35,10 +26,6 @@ class ApiClient extends Context.Service<ApiClient, Client>()("open-seats/web/Api
 
 const runtime = ManagedRuntime.make(ApiClient.layer)
 
-/**
- * Run one client call. `E` is bounded by `ClientFailure`, so an endpoint that
- * gains an error this site has no message for fails to compile.
- */
 const run = <A, E extends ClientFailure>(call: (client: Client) => Effect.Effect<A, E>): Promise<A> =>
   runtime.runPromiseExit(ApiClient.use(call)).then((exit) => {
     if (Exit.isSuccess(exit)) return exit.value
@@ -70,11 +57,6 @@ export interface ListingPatch {
 
 const decodeActivity = Schema.decodeUnknownOption(Schema.fromJsonString(Activity.json))
 
-/**
- * `GET /api/activity/stream` is server-sent events, outside the typed API:
- * `event: activity`, `data` is one JSON-encoded `Activity.json`. EventSource
- * reconnects by itself; lines that do not decode are skipped.
- */
 const subscribeToActivity = (subscription: ActivitySubscription): () => void => {
   subscription.onStatus?.("connecting")
   const source = new EventSource(`${apiOrigin()}/api/activity/stream`)
@@ -145,10 +127,8 @@ export const makeLiveApi = () => ({
       run((client) => client.merchant.scan({ payload: source === undefined ? {} : { source } }))
   },
   files: {
-    /** Booking screenshots are plain images at `/api/files/<BookingInfo.screenshotPath>`. */
     url: (path: string): string => `${apiOrigin()}/api/files/${path.replace(/^\/+/, "")}`
   }
 })
 
-/** The interface every screen talks to. The fixtures folder implements the same one. */
 export type OpenSeatsApi = ReturnType<typeof makeLiveApi>

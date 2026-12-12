@@ -111,6 +111,48 @@ const McpReply = Schema.Struct({
   })))
 })
 
+const actionTypes = {
+  browser_navigate: "navigate",
+  browser_click: "click",
+  browser_type: "write",
+  browser_select_option: "selectOption",
+  browser_press_key: "press",
+  browser_handle_dialog: "handleDialog",
+  browser_wait_for: "wait"
+} as const
+
+const actionRequest = (tool: BrowserTool, args: Readonly<Record<string, unknown>>, sessionId: string) => {
+  if (tool === "browser_snapshot" || tool === "browser_take_screenshot") {
+    return { name: tool, arguments: { sessionId, ...args } }
+  }
+  let fields = args
+  if (tool === "browser_select_option") fields = { ref: args.ref, value: args.values }
+  if (tool === "browser_wait_for" && typeof args.time === "number") fields = { milliseconds: args.time * 1000 }
+  return { name: "browser_interact", arguments: { sessionId, actions: [{ type: actionTypes[tool], ...fields }] } }
+}
+
+const ActionReport = Schema.fromJsonString(Schema.Struct({
+  steps: Schema.Array(Schema.Struct({
+    ok: Schema.Boolean,
+    code: Schema.optional(Schema.String),
+    message: Schema.optional(Schema.String)
+  })),
+  partial: Schema.optional(Schema.Boolean)
+}))
+
+// String returns a one-line JSON action report followed by the tab snapshot.
+// An MCP success can still contain a failed action.
+const actionReply = (text: string): ToolReply => {
+  const newline = text.indexOf("\n")
+  const report = Schema.decodeUnknownOption(ActionReport)(newline < 0 ? text : text.slice(0, newline))
+  if (report._tag === "None" || report.value.partial || report.value.steps.length !== 1) {
+    return { ok: false, code: null, text: "String did not verify the requested action.", images: [] }
+  }
+  const step = report.value.steps[0]!
+  if (!step.ok) return { ok: false, code: step.code ?? null, text: step.message ?? "String could not complete the action.", images: [] }
+  return { ok: true, code: null, text: newline < 0 ? "" : text.slice(newline + 1).trimStart(), images: [] }
+}
+
 const CdpMessage = Schema.fromJsonString(Schema.Struct({
   id: Schema.optional(Schema.Number),
   result: Schema.optional(Schema.Unknown),
@@ -357,7 +399,7 @@ export const makeStringBrowser = (options: {
     const call: BrowserSession["call"] = (tool, args) =>
       Effect.tryPromise({
         try: (signal) =>
-          mcp.callTool({ name: tool, arguments: { sessionId: created.id, ...args } }, undefined, {
+          mcp.callTool(actionRequest(tool, args, created.id), undefined, {
             signal,
             timeout: TOOL_TIMEOUT_MS
           }),
@@ -372,6 +414,7 @@ export const makeStringBrowser = (options: {
           const parts = reply.content ?? []
           const text = parts.flatMap((part) => (part.type === "text" && part.text !== undefined ? [part.text] : [])).join("\n")
           const ok = reply.isError !== true
+          if (ok && tool !== "browser_snapshot" && tool !== "browser_take_screenshot") return actionReply(text)
           return {
             ok,
             text,

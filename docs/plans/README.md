@@ -1,0 +1,27 @@
+# Open Seats recovery plan
+
+Resume on `wip/first-build`. The scaffold is on main at `3298f2d`. The seven interrupted modules were saved together at `804a856`. Start with `git status -sb` and `git log -5 --oneline` to locate later checkpoints.
+
+## Work order
+
+Use at most two Codex helpers at once. The lead handles integration, fixes dependencies and reviews each batch.
+
+| Owner | Plan | First checkpoint |
+| --- | --- | --- |
+| Marketplace | [Core](core.md) | SQLite holds, orders and watches |
+| Website | [Web](web.md) | Live member and merchant screens |
+| Discovery | [Scout](scout.md) | A registered NYC source |
+| Booking | [Booker](booker.md) | Bounded, dry-run-safe merchant flow |
+| Bilt | [Member and checkout](bilt.md) | Auth and read-only profile layer |
+| Agent | [Concierge](brain.md) | Tested tool loop |
+| Integration | [HTTP, MCP and runtime](api.md) | Start and exercise the integrated app |
+
+First pair marketplace and website. Then pair discovery and booking. The lead can implement Bilt, concierge and runtime while the pairs work.
+
+## Handoff
+
+At each checkpoint record implemented files or features, exact checks and the next open dependency below. Commit and push the reviewed checkpoint to the working branch. Keep credentials, member data, and vendor responses containing tokens out of this file. Distinguish mocked, local and live checks. Keep hosted staging payment deferred.
+
+## Checkpoints
+
+- Recovery start, 2026-12-12. The first-build snapshot is on GitHub. The live marketplace, Bilt member, concierge, scout and booker layers, React entry and server entry are absent. The staged checkout password is deferred.

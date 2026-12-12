@@ -1,5 +1,10 @@
 import { Config, Context, Effect, Layer, Option, Redacted } from "effect"
+import * as Path from "node:path"
+import { fileURLToPath } from "node:url"
 import type { BookingMode } from "@open-seats/domain"
+
+/** The repository root, so relative paths mean the same thing whatever the working directory is. */
+export const repoRoot = Path.resolve(Path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..")
 
 /**
  * Everything the server reads from the environment, resolved once at startup.
@@ -10,7 +15,7 @@ export interface AppConfigShape {
   readonly port: number
   /** Where the member's browser reaches the web app (used for links in notifications). */
   readonly webOrigin: string
-  /** Folder for the SQLite file and saved screenshots. */
+  /** Absolute folder for the SQLite file (`open-seats.db`) and saved screenshots (`screenshots/`). */
   readonly dataDir: string
   readonly timeZone: string
   readonly holdMinutes: number
@@ -57,7 +62,7 @@ const optionalRedacted = (name: string) =>
 const config = Config.all({
   port: Config.Port("PORT").pipe(Config.withDefault(45454)),
   webOrigin: Config.String("WEB_ORIGIN").pipe(Config.withDefault("http://localhost:5173")),
-  dataDir: Config.String("DATA_DIR").pipe(Config.withDefault("./data")),
+  dataDir: Config.String("DATA_DIR").pipe(Config.withDefault("data")),
   timeZone: Config.String("TIME_ZONE").pipe(Config.withDefault("America/New_York")),
   holdMinutes: Config.Int("HOLD_MINUTES").pipe(Config.withDefault(10)),
   pointsPerDollar: Config.Int("POINTS_PER_DOLLAR").pipe(Config.withDefault(100)),
@@ -101,7 +106,7 @@ export class AppConfig extends Context.Service<AppConfig, AppConfigShape>()("ope
       return AppConfig.of({
         port: c.port,
         webOrigin: c.webOrigin.replace(/\/+$/, ""),
-        dataDir: c.dataDir,
+        dataDir: Path.resolve(repoRoot, c.dataDir),
         timeZone: c.timeZone,
         holdMinutes: c.holdMinutes,
         pointsPerDollar: c.pointsPerDollar,

@@ -2,7 +2,7 @@ import { expect, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 import { Concierge } from "../../src/agent/Concierge.ts"
 import { ConciergeLive } from "../../src/agent/ConciergeLive.ts"
-import { makeWorld, potteryId } from "../http/fakes.ts"
+import { biltProfile, makeWorld, potteryId } from "../http/fakes.ts"
 import { Member } from "@open-seats/domain"
 import { callTools, endTurn, scriptedClaude, text, toolUse, toolResultsOf } from "./scriptedClaude.ts"
 
@@ -39,5 +39,25 @@ it.effect("uses saved choices for suggestions without forwarding contact details
     expect(model.requests[0]?.system).toMatch(/Current local time is \w+ \d{4}-\d{2}-\d{2}/)
     expect(sent).toContain("Any suggestions?")
     expect(sent).not.toContain("private@example.com")
+  }).pipe(Effect.provide(ConciergeLive.pipe(Layer.provide(Layer.merge(world.layer, model.layer)))))
+})
+
+it.effect("answers the dashboard Bilt Cash shortcut without a model, a hold or an invented expiry", () => {
+  const world = makeWorld()
+  const model = scriptedClaude([])
+  return Effect.gen(function*() {
+    const concierge = yield* Concierge
+    const ask = concierge.chat({ messages: [{ role: "user", content: "Use my Bilt Cash before it expires" }] })
+    expect((yield* ask).reply).toContain("Connect Bilt")
+    world.bilt.connected = true
+    expect((yield* ask).reply).toContain("no upcoming paid experiences")
+    world.bilt.profile = Effect.succeed({ ...biltProfile, biltCashCents: 4000 })
+    const answer = yield* ask
+    expect(answer.reply).toContain("$40")
+    expect(answer.reply).toContain("Check Bilt for the expiration date")
+    expect(answer.reply).toContain("test cards only")
+    expect(answer.actions).toEqual([{ kind: "listings", listingIds: [potteryId], watchId: null, orderId: null }])
+    expect(world.marketplace.holds).toHaveLength(0)
+    expect(model.requests).toHaveLength(0)
   }).pipe(Effect.provide(ConciergeLive.pipe(Layer.provide(Layer.merge(world.layer, model.layer)))))
 })

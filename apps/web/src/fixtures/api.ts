@@ -1,3 +1,4 @@
+import { BILT_CASH_PROMPT, cashSuggestions, connectForCash } from "@open-seats/domain/BiltCash"
 import {
   ActivityId,
   BiltAuthError,
@@ -32,6 +33,7 @@ import type {
   PublicConfig,
   Watch
 } from "../api/types.ts"
+import { expiringCashFor } from "../lib/demo.ts"
 import { nowMs } from "../lib/clock.ts"
 import { points, seatsLeft } from "../lib/format.ts"
 import { formatWhen, toMillis, whenWindow } from "../lib/time.ts"
@@ -627,6 +629,16 @@ const chat = (messages: ReadonlyArray<ChatMessage>): ConciergeReply => {
   const text = last?.content.toLowerCase() ?? ""
   const now = nowMs()
   const state = getState()
+  if (last?.content.trim() === BILT_CASH_PROMPT) {
+    if (!state.bilt.connected) return connectForCash
+    const balance = state.profile?.biltCashCents ?? null
+    return cashSuggestions(
+      balance,
+      feed({}),
+      state.member.preferences?.partySize ?? 1,
+      expiringCashFor(balance, now, FIXTURE_TIME_ZONE)
+    )
+  }
   const categories = categoriesIn(text)
   const wantsTonight = /tonight|today|this evening|right now/.test(text)
   const window = whenWindow(wantsTonight ? "tonight" : "any", now, FIXTURE_TIME_ZONE)

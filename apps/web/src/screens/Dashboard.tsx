@@ -1,3 +1,4 @@
+import { BILT_CASH_PROMPT } from "@open-seats/domain/BiltCash"
 import { Link, useLocation, useNavigate } from "react-router"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useListings, useMe, useTimeZone } from "../api/queries.ts"
@@ -14,7 +15,7 @@ import { dollars, points } from "../lib/format.ts"
 const CHIPS = [
   { icon: "pharmacy", text: "Where's the closest Walgreens?" },
   { icon: "dumbbell", text: "Book a SoulCycle class" },
-  { icon: "wallet", text: "Use my Bilt Cash before it expires" },
+  { icon: "wallet", text: BILT_CASH_PROMPT },
   { icon: "spark", text: "Last-minute seats tonight", fresh: true },
 ];
 

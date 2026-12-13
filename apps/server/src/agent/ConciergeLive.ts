@@ -1,5 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk"
 import { LlmError, type ChatMessage, type ConciergeAction } from "@open-seats/domain"
+import { BILT_CASH_PROMPT, cashNotice, cashSuggestions, connectForCash } from "@open-seats/domain/BiltCash"
 import { DateTime, Effect, Layer, Option } from "effect"
 import { AppConfig } from "../AppConfig.ts"
 import { BiltMember } from "../bilt/BiltMember.ts"
@@ -14,10 +15,23 @@ export const ConciergeLive = Layer.effect(Concierge, Effect.gen(function*() {
   const { timeZone: timezone, pointsPerDollar } = yield* AppConfig
   const context = { marketplace: yield* Marketplace, bilt: yield* BiltMember, zone: DateTime.zoneMakeNamedUnsafe(timezone) }
 
+  const suggestBiltCash = Effect.fn("Concierge.suggestBiltCash")(function*(quantity: number) {
+    const { biltCashCents } = yield* context.bilt.profile()
+    const listings = biltCashCents !== null && biltCashCents > 0
+      ? yield* context.marketplace.searchListings({ limit: 200 })
+      : []
+    return cashSuggestions(biltCashCents, listings, quantity)
+  }, Effect.catchTags({
+    BiltNotConnected: () => Effect.succeed(connectForCash),
+    BiltMcpError: () => Effect.succeed(cashNotice("Bilt couldn’t load your balance. Please try again shortly.")),
+    BiltRateLimited: error => Effect.succeed(cashNotice(`Bilt is busy. Try again in ${Math.ceil(error.retryAfterSeconds)} seconds.`))
+  }))
+
   const chat = Effect.fn("Concierge.chat")(function*(input: { readonly messages: readonly ChatMessage[] }) {
     const last = input.messages.at(-1)
     if (last?.role !== "user" || !last.content.trim()) return yield* new LlmError({ message: "Send a question about open seats." })
     const { interests, preferences, homeNeighborhood } = yield* context.marketplace.currentMember
+    if (last.content.trim() === BILT_CASH_PROMPT) return yield* suggestBiltCash(preferences?.partySize ?? 1)
     const messages: Anthropic.MessageParam[] = input.messages.slice(-24, -1).map(m => ({ role: m.role, content: m.content }))
     messages.push({
       role: "user",

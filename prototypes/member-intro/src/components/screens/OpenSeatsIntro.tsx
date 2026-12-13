@@ -2,12 +2,12 @@
 
 import Image from "next/image";
 import { useRef } from "react";
-import { Platform, Sparkle } from "@/components/Art";
+import { GroundShadow, Sparkle } from "@/components/Art";
 import { gsap, useGSAP } from "@/lib/gsap";
 
 type Place = { photo: string; alt: string; what: string; when: string; left: string; x: number; y: number; r: number };
 
-/** Four places near the member, fanned out like cards rising from the platform. */
+/** Four places near the member, fanned out like cards rising from the ground. */
 const PLACES: Place[] = [
   { photo: "/places/flower-table.webp", alt: "Hands arranging pink flowers along a long table", what: "Flower arranging", when: "7:00 PM", left: "2 seats left", x: -282, y: 30, r: -13 },
   { photo: "/places/jazz-piano.webp", alt: "A pianist and bassist playing under a chandelier", what: "Late jazz set", when: "9:30 PM", left: "4 seats left", x: -94, y: 0, r: -4 },
@@ -66,16 +66,16 @@ export default function OpenSeatsIntro({ onExplore, onLater }: { onExplore: () =
       <div className="stage-fit relative mt-2 h-[clamp(330px,50vh,440px)] w-[min(920px,100%)]">
         <div
           data-glow
-          className="absolute bottom-[60px] left-1/2 h-[85%] w-[640px] -translate-x-1/2 origin-bottom rounded-[50%]"
+          className="absolute bottom-[40px] left-1/2 h-[85%] w-[640px] -translate-x-1/2 origin-bottom rounded-[50%]"
           style={{ background: "radial-gradient(ellipse at 50% 100%, rgba(255,255,255,0.95), rgba(153,213,255,0.4) 45%, rgba(201,184,255,0) 72%)" }}
         />
-        <div data-platform className="absolute bottom-0 left-1/2 w-[320px] -translate-x-1/2">
-          <Platform className="w-full drop-shadow-[0_18px_30px_rgba(95,182,245,0.35)]" />
+        <div data-platform className="absolute bottom-[8px] left-1/2 h-[80px] w-[760px] -translate-x-1/2">
+          <GroundShadow className="size-full" />
         </div>
         {PLACES.map((p) => (
           <div
             key={p.what}
-            className="absolute bottom-[80px] left-1/2"
+            className="absolute bottom-[44px] left-1/2"
             style={{ transform: `translate(calc(-50% + ${p.x}px), ${p.y}px)` }}
           >
             <figure

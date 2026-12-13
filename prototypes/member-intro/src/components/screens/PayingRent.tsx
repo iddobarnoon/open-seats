@@ -5,7 +5,7 @@ import { RentPaidScene } from "@/components/LineArt";
 import { gsap, useGSAP } from "@/lib/gsap";
 
 /**
- * Screen 1: the house draws itself in on the platform while rent is paying, sparkles float around it,
+ * Screen 1: the house draws itself in while rent is paying, sparkles float around it,
  * then a blue check lands on it, "Rent paid", and the flow moves on.
  */
 export default function PayingRent({ onDone }: { onDone: () => void }) {

@@ -1,13 +1,13 @@
 "use client";
 
 import { useRef } from "react";
-import { Platform, Sparkle } from "@/components/Art";
+import { GroundShadow, Sparkle } from "@/components/Art";
 import { LineHouse, LineKey } from "@/components/LineArt";
 import { gsap, useGSAP } from "@/lib/gsap";
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 
-/** Screen 2: "Happy Rent Day", with the house rising onto the platform and rewards popping out around it. */
+/** Screen 2: "Happy Rent Day", with the house rising up and rewards popping out around it. */
 export default function RentDay({ name, rent, onContinue }: { name: string; rent: number; onContinue: () => void }) {
   const root = useRef<HTMLDivElement>(null);
   const amount = useRef<HTMLSpanElement>(null);
@@ -32,7 +32,7 @@ export default function RentDay({ name, rent, onContinue }: { name: string; rent
         }, 0.25)
         .from("[data-platform]", { scale: 0.85, opacity: 0, duration: 0.6, ease: "back.out(1.6)" }, 0.2)
         .from("[data-glow]", { scaleY: 0, opacity: 0, duration: 0.7, ease: "power2.out" }, 0.4)
-        .from("[data-house]", { y: 80, scale: 0.6, opacity: 0, duration: 0.8, ease: "back.out(1.5)" }, 0.45)
+        .from("[data-house]", { y: 60, scale: 0.6, opacity: 0, duration: 0.8, ease: "back.out(1.5)" }, 0.45)
         .from("[data-token]", {
           x: (_i: number, el: HTMLElement) => cx - (el.offsetLeft + el.offsetWidth / 2),
           y: (_i: number, el: HTMLElement) => cy - (el.offsetTop + el.offsetHeight / 2),
@@ -71,10 +71,10 @@ export default function RentDay({ name, rent, onContinue }: { name: string; rent
           className="absolute bottom-[50px] left-1/2 h-[80%] w-[600px] -translate-x-1/2 origin-bottom rounded-[50%]"
           style={{ background: "radial-gradient(ellipse at 50% 100%, rgba(255,255,255,0.95), rgba(153,213,255,0.4) 45%, rgba(153,213,255,0) 72%)" }}
         />
-        <div data-platform className="absolute bottom-0 left-1/2 w-[320px] -translate-x-1/2">
-          <Platform className="w-full drop-shadow-[0_18px_30px_rgba(95,182,245,0.3)]" />
+        <div data-platform className="absolute bottom-[22px] left-1/2 h-[64px] w-[360px] -translate-x-1/2">
+          <GroundShadow className="size-full" />
         </div>
-        <div data-house className="absolute bottom-[66px] left-1/2 w-[190px] -translate-x-1/2">
+        <div data-house className="absolute bottom-[52px] left-1/2 w-[190px] -translate-x-1/2">
           <LineHouse className="w-full" />
         </div>
 

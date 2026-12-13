@@ -3,8 +3,8 @@
 The opener for the demo, on desktop. It's Rent Day, and lots of members are in the Bilt app:
 
 1. **Paying rent**: a short animation that resolves to "Rent paid", then moves on by itself.
-2. **Happy Rent Day**: "$2,189 rent paid. Today, everything else earns 2x points." Rewards burst
-   out of a glowing platform.
+2. **Happy Rent Day**: "$2,189 rent paid. Today, everything else earns 2x points." The house rises
+   up and the "2x points today" and "Rent paid" chips pop out around it.
 3. **Introducing Open Seats™**: a "New" badge, "Your neighborhood, unlocked.", and four places
    nearby fanned out as cards. "Explore near me" will lead into the member's Open Seats onboarding.
 
@@ -31,7 +31,8 @@ or 3001) and the partner app.
 
 - `src/components/IntroFlow.tsx`: the screens in order, the member's name and rent amount.
 - `src/components/screens/`: one file per screen, each with its own GSAP timeline.
-- `src/components/Art.tsx`: the SVG platform, house, key, coin, sparkle and check.
+- `src/components/LineArt.tsx`: the line-style house, check and key.
+- `src/components/Art.tsx`: the soft ground shadow and sparkles shared by all three screens.
 - `public/places/`: the four place photos, copied from the merchant site.
 - `src/app/globals.css`: Bilt colors, type and button styles, shared with
   `prototypes/merchant-onboarding`.

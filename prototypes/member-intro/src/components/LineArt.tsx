@@ -1,10 +1,10 @@
 /*
  * Line-style pieces for the Rent Day screens: thin ink outlines, white fills,
  * soft rounded corners, and Bilt blue (#99D5FF) as the one accent.
- * Decoration (the platform and the soft sparkles) comes from Art.tsx, shared with the Open Seats screen.
+ * The soft sparkles come from Art.tsx, shared with the Open Seats screen.
  */
 
-import { Platform, Sparkle } from "@/components/Art";
+import { Sparkle } from "@/components/Art";
 
 const INK = "#0a0a0b";
 const BLUE = "#99d5ff";
@@ -119,12 +119,15 @@ export function LineKey({ className = "" }: { className?: string }) {
 export function RentPaidScene({ className = "" }: { className?: string }) {
   return (
     <svg viewBox="40 70 330 245" className={className} aria-hidden="true" overflow="visible">
-      {/* The same platform as the Open Seats screen, under the house */}
-      <g data-platform>
-        <svg x={48} y={194} width={260} height={120} viewBox="0 0 260 120" overflow="visible">
-          <Platform />
-        </svg>
-      </g>
+      {/* Soft shadow on the ground under the house */}
+      <defs>
+        <radialGradient id="ground">
+          <stop offset="0" stopColor="#5fb6f5" stopOpacity="0.34" />
+          <stop offset="0.6" stopColor="#99d5ff" stopOpacity="0.16" />
+          <stop offset="1" stopColor="#99d5ff" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <ellipse data-platform cx={178} cy={252} rx={140} ry={26} fill="url(#ground)" />
 
       {/* Soft sparkles, as on the Open Seats screen */}
       <g data-accent>

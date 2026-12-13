@@ -1,29 +1,13 @@
-/* Shared decoration for all three screens: the glowing platform and the soft sparkles. */
+/* Shared decoration for all three screens: the soft ground shadow and the soft sparkles. */
 
-export function Platform({ className = "" }: { className?: string }) {
+/** A soft blue shadow on the ground, so the house and cards sit on something without a hard shape. */
+export function GroundShadow({ className = "" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 260 120" className={className} aria-hidden="true">
-      <defs>
-        <linearGradient id="pf-side" x1="0" x2="1">
-          <stop offset="0" stopColor="#5fb6f5" />
-          <stop offset="0.55" stopColor="#99d5ff" />
-          <stop offset="1" stopColor="#b9a8ff" />
-        </linearGradient>
-        <linearGradient id="pf-top" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#ffffff" />
-          <stop offset="1" stopColor="#dcefff" />
-        </linearGradient>
-        <radialGradient id="pf-core">
-          <stop offset="0" stopColor="#ffffff" />
-          <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <ellipse cx="130" cy="70" rx="122" ry="44" fill="url(#pf-side)" />
-      <ellipse cx="130" cy="58" rx="122" ry="44" fill="url(#pf-top)" />
-      <ellipse cx="130" cy="58" rx="94" ry="32" fill="none" stroke="#99d5ff" strokeWidth="7" strokeDasharray="120 10" />
-      <ellipse cx="130" cy="58" rx="62" ry="20" fill="none" stroke="#c9b8ff" strokeOpacity="0.7" strokeWidth="4" />
-      <ellipse cx="130" cy="58" rx="54" ry="18" fill="url(#pf-core)" />
-    </svg>
+    <div
+      aria-hidden="true"
+      className={`rounded-[50%] ${className}`}
+      style={{ background: "radial-gradient(closest-side, rgba(95,182,245,0.34), rgba(153,213,255,0.16) 60%, rgba(153,213,255,0) 100%)" }}
+    />
   );
 }
 

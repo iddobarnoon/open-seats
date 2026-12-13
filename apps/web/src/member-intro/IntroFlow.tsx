@@ -6,7 +6,7 @@ import OpenSeatsIntro from "./OpenSeatsIntro.tsx";
 import PayingRent from "./PayingRent.tsx";
 import RentDay from "./RentDay.tsx";
 
-const MEMBER = { firstName: "Alex", rent: 2189 };
+const MEMBER = { firstName: "Maia", rent: 2189 };
 
 const SCREENS = ["paying", "rent-day", "open-seats"] as const;
 

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node --env-file-if-exists=../../.env --watch --import=tsx src/main.ts",
+    "bundle:netlify": "esbuild src/netlify/server.ts --bundle --platform=node --target=node24 --format=esm --outfile=dist/netlify.mjs",
     "start": "node --env-file-if-exists=../../.env --import=tsx src/main.ts --serve-web",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests"
@@ -14,6 +15,8 @@
     "@effect/platform-node": "4.2.1",
     "@effect/sql-sqlite-node": "4.2.1",
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@netlify/blobs": "11.1.13",
+    "@netlify/server": "0.2.1",
     "@open-seats/domain": "workspace:*",
     "@open-seats/partner": "workspace:*",
     "effect": "4.2.1",
@@ -23,6 +26,7 @@
   "devDependencies": {
     "@effect/vitest": "4.2.1",
     "@types/node": "^24",
+    "esbuild": "0.28.2",
     "tsx": "4.23.15",
     "typescript": "7.0.2",
     "vitest": "5.1.2"

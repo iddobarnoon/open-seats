@@ -52,16 +52,17 @@ export const CorsLive = HttpRouter.middleware(
   { global: true }
 )
 
-export const HttpLive = Layer.mergeAll(
+export const AppRoutes = Layer.mergeAll(
   ApiRoutes,
   DocsRoute,
   ActivityStreamRoute,
   OAuthCallbackRoute,
   ScreenshotsRoute,
   McpLive,
-  StaticSiteRoute,
-  CorsLive
+  StaticSiteRoute
 ).pipe(Layer.provide(NodeHttpServer.layerHttpServices))
+
+export const HttpLive = Layer.merge(AppRoutes, CorsLive)
 
 export const NodeServerLive = Layer.unwrap(Effect.gen(function*() {
   const config = yield* AppConfig

@@ -1,0 +1,108 @@
+[build]
+  command = "pnpm build:netlify"
+  publish = "apps/web/dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+  VITE_FIXTURES = "0"
+
+# One SQLite writer. Netlify Blobs stores a consistent backup across cold starts.
+[server.scale]
+  max = 1
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Referrer-Policy = "same-origin"
+    X-Content-Type-Options = "nosniff"
+
+[[redirects]]
+  from = "/partner/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/desktop/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/merchant-onboarding/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/partner"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/desktop"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/merchant"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/merchant-onboarding"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/chat"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/concierge"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/onboarding"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/member-intro"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/experiences"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/agent"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/account"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/orders"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/orders/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/pay/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/listing/*"
+  to = "/index.html"
+  status = 200

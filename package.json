@@ -9,6 +9,7 @@
     "dev:server": "pnpm --filter @open-seats/server run dev",
     "dev:web": "pnpm --filter @open-seats/web run dev",
     "build": "pnpm --filter @open-seats/web run build",
+    "build:netlify": "pnpm build && pnpm --filter @open-seats/server bundle:netlify",
     "start": "pnpm run build && pnpm --filter @open-seats/server run start",
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm -r run test"

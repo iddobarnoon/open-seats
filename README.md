@@ -51,3 +51,19 @@ Open <http://localhost:5173>. The API and Bilt callback use port 45454. The loca
 The API reference is at <http://localhost:45454/api/docs> and the local Streamable HTTP MCP endpoint is <http://localhost:45454/mcp>.
 
 See [the recovery plan](docs/plans/README.md) for verified flows, pending vendor checks and the per-module plans.
+
+## Private Netlify demo
+
+Use a private Netlify project with team login on every deploy. The app shares one demo member and a studio picker. Do not make it public or enter personal account data. Bilt Member sign-in stays local. Hosted checkout uses staging, and the browser booker is restricted to dry runs.
+
+The web build runs on the CDN. Netlify Server runs the Effect API, partner routes and live activity stream in one Node 24 instance. Keep the scale limit at one. The server restores SQLite from Netlify Blobs at startup, checkpoints writes with revision checks, and saves background changes every 15 seconds and at shutdown. Preview deploys have separate snapshots. Background matching and expiration resume when the instance wakes. Automatic external scans are disabled to limit demo usage.
+
+Netlify AI Gateway supplies Claude by default. Configure BILT_CHECKOUT_CLIENT_SECRET and STRING_API_KEY as secret production environment variables in the Netlify project to enable their integrations. No credentials belong in the frontend or git.
+
+Run `pnpm install --frozen-lockfile` and `pnpm build:netlify` at the repository root. For a manual deploy with Netlify CLI 27.17 or newer, run this from the parent of the checkout using the intended private project name. The explicit working directory selects the monorepo root. Omit `--prod` for an isolated preview.
+
+```
+netlify deploy --cwd ./open-seats --site open-seats-nyu --no-build --prod
+```
+
+Verify the private site with Netlify login. Check `/api/config`, `/chat` and `/partner?studio=studio_kiln` on the main site URL. Check that a signed-out browser sees the Netlify login screen.

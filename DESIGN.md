@@ -1,165 +1,152 @@
-# Bilt design system
+# Bilt member app design system
 
-> Extracted from https://www.bilt.com (homepage, desktop 1440px and mobile 390px) on 2026-12-12. Agents: read this before building or restyling any UI in this project, and match it instead of inventing new styles. Token names in `code` are Bilt's own CSS custom properties. Values marked *(inferred)* weren't defined anywhere and were read from the screenshots.
+> Rebuilt on 2026-12-13 from five screenshots of Bilt's signed-in member interface: home with benefits and concierge panel, "Local favorites" list with map (all categories, then fitness), and the full-page AI concierge chat (empty and mid-conversation). Colors, fonts and weights are the ones measured on bilt.com (2026-12-12), which the screenshots match. Sizes marked *(s)* were read from the screenshots: they're at about 1.25× scale (calibrated on headings known to be 24px and 36px), so treat them as ±2px. Motion comes from the designlang extraction of bilt.com.
 >
-> Bilt's fonts (GT America) are licensed and the brand is Bilt's. For a product that isn't Bilt's, keep the system (scale, spacing, shapes) and swap in your own fonts, logo and colors.
+> Agents: read this before building or restyling any UI in this project. GT America is licensed and the brand is Bilt's; this file is for a Bilt prototype.
 
 ## Brand in one line
 
-Quiet, photo-led and premium: near-white paper, near-black ink, one regular-weight grotesk with tight tracking, huge rounded photo cards, and pill buttons. Color comes from photography, not from the UI.
+A calm, white workspace run by a concierge: an icon rail on the left, a curated feed in the middle, an always-there AI concierge on the right, and photography plus a muted map supplying all the color.
+
+## Layout
+
+| Region | Size *(s)* | Notes |
+|--------|-----------|-------|
+| Icon rail | ~72px wide, fixed | Bilt glyph at top; 5 solid icons (location, home, travel, rewards, wallet) ~22px, spaced ~55px; bottom: 3 grey circular buttons 50px (calendar, map, initials avatar) |
+| Main feed | ~680px content column, left-aligned with generous left margin | Sections stack with ~40px between them |
+| Concierge panel | ~350px wide, fixed right, full height | Map card on top (~160px tall, 32px radius), chat card below (32px radius, 1px border) |
+| Search / map view | List ~736px left, map fills the rest | Close (×) button top left, search pill center, "Clear all" right |
+| Full-page chat | Sidebar card ~345px (24px radius, 1px border) + centered conversation column ~810px | Input docked to the bottom of the column |
+
+Page background is white; panels are white cards separated by 1px `divider` borders, not by shadows or background bands.
 
 ## Color
 
 | Token | Value | Use |
 |-------|-------|-----|
-| `surface` (background) | #FDFEFF | Page background (largest painted area; `body` itself is #FFFFFF) |
-| `white` | #FFFFFF | Cards, nav pill, alternate bands |
-| `ink` (`--color-neutral-950`) | #030303 | Headings |
-| `ink-body` | #161616 | Nav links, card titles, strong UI text |
-| `ink-muted` | #717171 | Body and subhead copy (most-used text color) |
-| `ink-subtle` (`--color-neutral-500`) | ~#777 / lab 47.8% | Legal and footnote text (mono) |
-| `divider` | #E2E4E6 | Dividers, hairline borders (#E4E4E4 also seen) |
-| `action-primary` | #202223 | Primary button fill and border |
-| `action-primary-hover` / `-active` | #323435 / #3F4142 | Primary button states |
+| `surface` | #FFFFFF (page #FDFEFF) | Page, cards, panels |
+| `ink` | #161616 | Titles, list item names, chat text |
+| `ink-muted` | #717171 | Subheads, descriptions, meta rows |
+| `ink-subtle` | #999999 | "Powered by…", timestamps |
+| `divider` | #E4E4E4 | Card borders, list row separators |
+| `action-primary` | #202223 | Time-slot buttons, "View" on lists, active filter chip, user chat bubble |
 | `on-primary` | #FDFEFF | Text on primary |
-| `action-secondary` | #F0F2F4 | Secondary button fill |
-| `action-secondary-hover` / `-active` | #DDDFE0 / #CED0D2 | Secondary button states |
-| `on-secondary` | #0B0C0D | Text on secondary |
-| `announcement` | #0C2235 bg, #A6D3FF text, #FFFFFF link | Top announcement bar only |
-| `scrim` | rgba(0,0,0,.40) | Over photos behind white text |
+| `action-secondary` | #F0F2F4 | Filter chips, suggestion chips, "Try Text", "Clear all", carousel arrows, rail buttons |
+| `selected` | #F3F4F5 *(s)* | Selected chat-history row |
+| `pin-dining` | #A65B2A *(s)* | Map pins and icons for restaurants |
+| `pin-fitness` | #6E7024 *(s)* | Map pins for fitness studios |
+| `pin-health` | #C4475A *(s)* | Map pins for pharmacy / health |
+| `map` | Light grey streets, pale green parks, pale blue water | Google Maps muted style; no colored roads |
 
-The CSS also defines `--color-brand` #D8FF3E (lime), `--color-brand-primary` (blue) and `--color-gold`, but none of them appear on the homepage. Treat them as campaign colors, not UI colors.
-
-**Where it's defined:** `:root` custom properties on bilt.com (Tailwind v4 build, ~300 variables).
+Category color appears **only** on map pins. Everything else is greyscale.
 
 ## Typography
 
-One family, GT America VF, at weight 400 for everything including headings. Medium weight is `--font-weight-emphasis: 460`, used on buttons. Tracking is always negative.
+GT America VF for UI; weights 400 and 460 only. One new role compared with the marketing site: **an italic serif for editorial blurbs** on list items.
 
-| Role | Font | Size / line-height | Weight | Letter-spacing |
-|------|------|-------------------|--------|----------------|
-| Display (H1) | GT America VF | 48px / 52.8px (1.1) | 400 | -0.96px (-0.02em) |
-| H2 | GT America VF | 36px / 43.2px (1.2) | 400 | -0.72px |
-| H3 / card title | GT America VF | 24px / 28.8px (1.2) | 400 | -0.48px |
-| Body large (hero subhead) | GT America VF | 18px / 28px (1.56) | 400 | -0.32px |
-| Body / nav | GT America VF | 16px / 24px (1.5) | 400 | -0.32px |
-| Button | GT America VF | 13px / 16px (14px on large buttons) | 460 | -0.32px |
-| Small / card meta | GT America VF | 14px / 20px *(inferred)* | 400 | — |
-| Mono (stats, legal) | GT America Mono VF | 12px / 16px legal; ~48px for big stat numbers *(inferred)* | 400 | -0.32px |
+| Role | Font | Size / line-height *(s)* | Weight | Example |
+|------|------|-------------------------|--------|---------|
+| Page heading | GT America | 36px / 1.2 | 400 | "Members unlock exclusive benefits…" |
+| Section heading | GT America | 24px / 1.2 | 400 | "Your benefits in Civic Center", "Concierge services" |
+| Section subhead | GT America | 18px / 28px, `ink-muted` | 400 | "Curated by your concierge" |
+| Card / list title | GT America | 20px / 1.3 | 460 | "Complete your profile", studio names |
+| Body / description | GT America | 16px / 24px, `ink-muted` | 400 | Card copy, bullets |
+| Editorial blurb | Serif italic (Georgia-like) | 19px / 1.4, `ink` | 400 | "Dance-inspired cardio and strength in TriBeCa…" |
+| Meta row | GT America | 16px, `ink-muted` | 400 | 📍 "TriBeCa (0.42 mi)" · cuisine · $$$ |
+| Button / chip | GT America | 14–16px | 460 | "Sun 9:30 PM", "Earn rewards" |
+| Tile label | GT America | 14px / 1.3, centered, 2 lines | 460 | "Book your next class" |
+| Chat message | GT America | 18px / 1.45 | 400 | Concierge replies, user bubble |
+| Small / caption | GT America | 13px, `ink-subtle` | 400 | "Powered by Bilt's AI Concierge", "Now", "10h" |
+| Points multiplier | GT America (tabular) | 16px "1X" over 12px "pts" | 400 | Badge on list photos |
 
-Fallback stack: `system-ui, -apple-system, sans-serif`; mono `ui-monospace, monospace`.
-Mobile: H1 drops to 30px / 33px, H2 to 24px / 28.8px.
+Headings are sentence case, never all caps. Two-line titles truncate with an ellipsis ("Get more out of my membership with Rent…").
 
 ## Spacing
 
-Base unit 4px. Scale in use: 4, 8, 12, 16, 20, 24, 32, 48, 64, 80, 128.
-
-- Inside components: 8px × 16px button padding; 16px and 24px card/group padding
-- Between elements in a group: 16px gap (by far the most common), 4px for tight label stacks
-- Between sections: 128px top and bottom on desktop; footer 64px / 48px
-- Content max-width: 1152px for content, 1280px for nav/footer, 960px for narrow text blocks
+4px base. Card padding 24px; list rows 32px apart with a 1px divider between; chip gaps 8–12px; section gaps 40–56px *(s)*.
 
 ## Radius
 
-| Token | Value | Use |
-|-------|-------|-----|
-| `media` | 16px | Small media, logos |
-| `inset` | 24px | Panels inside cards (price box, edit form) |
-| `banner` | 28px | Inline promo banner, stat cards *(inferred)* |
-| `tile` | 32px | Class photo tiles |
-| `card-hero` | 56px | Hero carousel photo cards |
-| `squircle` | 66px | Feature photos ("Earn on housing" etc.) |
-| `max` | 9999px | Every button, nav pill, tags |
+| Token | Value *(s)* | Use |
+|-------|------------|-----|
+| `sm` | 12px | Points badge, selected history row |
+| `md` | 16px | List photos, user chat bubble |
+| `tile` | 22px | Square service tiles (squircle look) |
+| `panel` | 24px | Chat sidebar, list map container |
+| `card` | 32px | Benefit cards, concierge panel, map card |
+| `full` | 9999px | Every button, chip, search field, input, avatar |
 
 ## Elevation
 
-| Token | Value | Use |
-|-------|-------|-----|
-| `shadow-nav` | 0 2px 10px -3px rgba(0,0,0,.07) | Floating nav pill, small chips |
-| `shadow-card` | 0 16px 56px rgba(0,0,0,.16) | Hero photo cards |
-| `shadow-photo-lg` | 0 0 0 1px rgba(0,0,0,.1), 0 1px 2px rgba(0,0,0,.04), 0 12px 32px rgba(0,0,0,.1) | Large photos |
-
-Borders vs shadows: photo cards get shadows, not borders. Flat UI (stat cards, banner) uses a 1px `divider` border and at most a very soft shadow.
+Flat. Cards use a 1px `divider` border and at most `0 2px 10px -3px rgba(0,0,0,.07)`. Real shadows only on things floating over content:
+- Chat input and the white "View ↗" pill on photos: `0 4px 12px rgba(0,0,0,.18)` *(s, close to measured shadow-md)*
+- Points badge and the close (×) button: `0 2px 8px rgba(0,0,0,.12)` *(s)*
 
 ## Components
 
-### Buttons
-| Variant | Background | Text | Border | Radius | Height / padding | Weight | Used for |
-|---------|-----------|------|--------|--------|------------------|--------|----------|
-| Primary | #202223 | #FDFEFF | 1px #202223 | 9999px | 34px / 8px 16px (42px in hero) | 460 | "Join now", "Get started", "Sign up / Log in" |
-| Secondary | #F0F2F4 | #0B0C0D | none | 9999px | 42px | 460 | "Explore all rewards" |
-| Chip | rgba(255,255,255,.25) on white | #161616 | none | 9999px | 24px | 460 | "For Business ↗" next to the logo |
+### Buttons and chips (all pills)
+| Variant | Look *(s)* | Used for |
+|---------|-----------|----------|
+| Primary | #202223 fill, white 16px/460 text, 42px tall, equal-width pairs | Time slots ("Sun 9:30 PM", "Sun 10:00 PM"), "View" on list rows |
+| Photo pill | White fill, ink text, "View ↗", 34px, soft shadow, sits bottom-right on a photo | Benefit cards |
+| Secondary | #F0F2F4 fill, ink text, optional leading icon, 34–42px | "Try Text", "Clear all", filter chips ("Earn rewards", "Today", "Class type") |
+| Active chip | Primary fill, white text | Current filter ("Viewing studios") |
+| Suggestion chip | #F0F2F4, icon + 16px text, 36px | "Explore local wine bars", "Plan my next vacation" |
+| Icon circle | #F0F2F4 or white with shadow, 34–36px | Carousel arrows (disabled = lighter), close ×, panel controls |
 
-States: hover and active darken one step (`-hover`, `-active` tokens above). No color buttons.
+### Benefit card
+~296 × 344px, white, 1px border, 32px radius. Top: 24px solid icon, title 20px/460 (2 lines max), 16px muted body (3 lines max). Bottom ~40% is a full-bleed photo with a "View ↗" photo pill. Horizontal carousel; the last card is cut off by a white fade on the right edge; arrows top-right of the section.
 
-### Cards
-- **Hero photo card:** full-bleed photo, 56px radius, `shadow-card`, a 40% black scrim at the bottom with white 14px caption left and a muted category right.
-- **Feature card:** 66px-radius squircle photo with a small round arrow button at the bottom right; H3 title and `ink-muted` description below, no box around the text.
-- **Stat card:** white, 1px `divider` border, large radius, big mono number (e.g. "700K+") over a two-line muted label.
+### Service tile row
+84px square photo tiles, 22px radius, label centered underneath in two lines. One row, scrolls horizontally, right edge fades out. Section header has a secondary pill action on the right ("Try Text").
 
-### Inputs
-None on the homepage. If needed *(inferred)*: 42px tall, 9999px radius, `action-secondary` fill, `ink-muted` placeholder.
+### List row (search results)
+Left photo ~346 × 230px, 16px radius, 1px border; a white points badge ("1X / pts", 12px radius, soft shadow) overlaps its top-left corner, and stacks when there are two ("2X" behind "1X"). Right column: title 20px/460, meta row with pin icon, italic serif blurb, optional muted bullets, then either one "View" button bottom-right or two equal time-slot buttons. Rows separated by a 1px divider.
 
-### Badges / pills
-Pills only (9999px). The top nav is a white pill with `shadow-nav` holding four 16px text links.
+### Search pill
+Full-width pill, 1px border, two centered lines: 🔍 "Local favorites near {area}" (18px ink) over the active category (13px muted). Filter chips sit in one row underneath, the first one active.
 
-### Section patterns
-- Every section is centered: H2 (36px, weight 400) with an optional one-line `ink-muted` subhead, then content, then at most one centered pill button.
-- 128px vertical padding, no background bands; the page stays #FDFEFF from top to bottom.
-- Hero: H1 + 18px muted subhead (max ~700px wide) + one primary pill, over a faint pale-blue map illustration, followed by a horizontal carousel of tall photo cards.
-- Lists (partners) are simple icon + 14px label rows in 4 columns with small grey category labels.
-- Proof row: grey press logos in one line under an "As seen in" caption.
-- Footer: three columns of small links, wordmark at the bottom left, social icons at the right, mono legal text.
+### Map
+Muted grey basemap, fills its panel edge to edge with 24px radius on the outer corners. Pins are colored teardrops with a white category glyph (fork-and-knife, dumbbell, medical cross); one color per category.
+
+### Concierge panel and chat
+- Empty state: grey service-bell illustration, "Welcome, {first name}" 22px/460, one muted line ("Your concierge handles payments, reservations, and trips around your home."), 13px subtle "Powered by Bilt's AI Concierge". Two suggestion chips stack above the input.
+- Input: white pill ~58px tall, soft shadow, grey circular "+" on the left, "Ask anything…" placeholder, mic icon on the right.
+- User message: right-aligned dark (#202223) bubble, 16px radius, white text, "Now" timestamp under it.
+- Concierge message: no bubble, plain 18px text on white, thumbs up/down and timestamp underneath.
+- Sidebar: Bilt wordmark, collapse icon, "New Chat" with pencil icon, muted "History" label, rows with truncated titles and right-aligned relative times ("10h"); selected row gets a light grey rounded background.
+
+### Icons
+Solid, filled glyphs at ~20–24px in #202223 (location pin, house, plane, card, calendar, bag, map). No outline icon sets mixed in.
 
 ## Motion
 
-From a second extraction (designlang, 2026-12-13). bilt.com moves a lot, but briefly and softly.
-
-| Token | Value | Use |
-|-------|-------|-----|
-| `duration-instant` / `sm` / `md` / `lg` / `xl` | 70 / 200 / 300 / 500 / 800ms | Press feedback / button color / hover lift / entrances / long fades |
-| `ease-out-expo` | cubic-bezier(0.22, 1, 0.36, 1) | Button press, slide-up entrances |
-| `ease-out` | cubic-bezier(0, 0, 0.2, 1) | Card hover lift and shadow |
-| `ease-standard` | cubic-bezier(0.4, 0, 0.2, 1) | Color and opacity changes |
-| `ease-spring` | cubic-bezier(0.175, 0.885, 0.32, 1.275) | Round arrow buttons scaling on hover |
-
-- Entrances slide up 16px and fade in over 500ms; siblings stagger by about 70ms.
-- Hero cards land from 128px below, then drift ±0.6° forever.
-- Interactive cards lift 4px on hover with a larger soft shadow.
-- Everything turns off under `prefers-reduced-motion`.
-
-## Gradients
-
-Only on photos, never on UI chrome:
-- `grad-scrim`: transparent until 54%, then to 62% black at the bottom, behind white captions on photos.
-- `grad-sheen`: 21% white fading out by 64%, a soft highlight at the top of dark photo cards.
-- `grad-fade-up`: white rising from the bottom, fading the hero map illustration into the page.
+From the designlang extraction of bilt.com: 200ms for press and color (`cubic-bezier(0.22, 1, 0.36, 1)`), 300ms hover lift (`cubic-bezier(0, 0, 0.2, 1)`), 300ms spring for round icon buttons (`cubic-bezier(0.175, 0.885, 0.32, 1.275)`), 500ms slide-up entrances. Carousels scroll horizontally; nothing auto-plays in the member app. Respect `prefers-reduced-motion`.
 
 ## Voice
 
-Friendly, addresses the reader as "you", headings in sentence case and short. CTA verbs on bilt.com: join, explore, get, sign up.
+Concierge-first and personal: "Curated by your concierge", "Your concierge will book for you, and you'll be rewarded along the way." Greets by first name. Card titles are verbs ("Complete your profile", "Book your next class", "Find the perfect home"). Every listing says what you earn ("where Bilt Members earn 1X Points").
 
 ## Do
 
-- Use weight 400 for all headings and 460 only for buttons; never bold.
-- Use negative tracking everywhere: -0.02em on headings, -0.32px on body.
-- Body copy is `ink-muted` #717171 at 18/28 or 16/24; headings are `ink` #030303.
-- Every button is a 9999px pill; primary is #202223 with #FDFEFF text.
-- One primary button per section, centered under the content.
-- Photos carry the color: large radius (56–66px) with a soft, large shadow.
-- Sections are 128px apart on desktop, content within 1152px.
+- Put an earn badge ("1X pts", "3X") on every bookable item's photo.
+- Show bookable times as two equal dark pills under the item, not a dropdown.
+- Pair every list with a map, and color map pins by category, never anything else.
+- Keep the concierge input reachable on every screen (right panel, or full page).
+- Use the italic serif only for the one-line editorial blurb on list items.
+- Cards: white, 1px #E4E4E4 border, 32px radius, photo on the bottom part.
 
 ## Don't
 
-- No colored UI accents: no brand-colored buttons, links or headings (the lime and blue tokens aren't used on the homepage).
-- No gradients on UI, and no background bands between sections.
-- No bold or semibold headings, and no all-caps headings.
-- No square or small-radius cards. Radii come only from 16 / 24 / 28 / 32 / 56 / 66 / 9999px.
-- No pure #000000 text; use #030303 for headings and #161616 for UI text.
+- No colored buttons, badges or headings; color lives in photos and map pins.
+- No shadows on resting cards; only floating things (input, photo pills, badges) get one.
+- No square corners anywhere; every control is a pill.
+- No bold: 460 is the heaviest weight.
+- Don't put the concierge reply in a bubble; only the member's own messages get one.
 
 ## Source of truth
 
-- Tokens: bilt.com `:root` custom properties (`--color-action-*`, `--color-surface`, `--color-divider`, `--font-weight-emphasis`, `--shadow-photo-*`); measured with headless Chrome, raw output in `.design-extract/tokens.json`.
-- Components: no code access; described from screenshots in `.design-extract/`.
-- A second extraction (designlang, in `design-extract-output/`) labels `#a6d3ff` as primary and `#0c2235` as secondary. Those are only the announcement bar's link and background; its own button cluster measures `lab(13 …)` = #202223, so this file keeps #202223. Its "body 48px" and "foreground #ffffff" are the H1 and the footer.
-- When this file and the live site disagree, the site wins; re-run the extraction.
+- Screenshots of the member app (5), 2026-12-13: layout, components, sizes *(s)*.
+- bilt.com measurements, 2026-12-12: colors, fonts, weights, button colors (`--color-action-*`).
+- designlang extraction (`design-extract-output/`): motion. Its "primary #a6d3ff" is the marketing site's announcement-bar link color and doesn't appear in the member app.
+- Not seen in the screenshots, so not specified: forms, error states, checkout, dark mode.

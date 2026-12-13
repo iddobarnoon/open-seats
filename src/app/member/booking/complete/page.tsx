@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { buttonClass, Card, Live, Simulated } from "@/components/ui";
 import { pts, usd } from "@/lib/time";
-import { MemberNav } from "../../shared";
+import { MemberFrame } from "../../shared";
 
 type Done = {
   draft: { mode: string; pointsUsed: number; biltCashUsed: number; cardUsd: number; priceUsd: number };
@@ -41,17 +41,16 @@ export default function Complete() {
 
   const earned = d ? Math.round(d.draft.cardUsd) : 0;
   return (
-    <>
-      <MemberNav active="booking" />
-      <main className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-5 pb-24 pt-10">
+    <MemberFrame>
+      <main className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-6 pb-24 pt-14">
         {state === "checking" || state === "pending" ? (
           <Card className="p-8 t-body text-muted">Confirming your payment with Bilt Checkout…</Card>
         ) : state === "error" ? (
           <Card className="p-8"><p className="t-h3">We couldn&apos;t confirm that booking.</p><p className="mt-2 t-small text-muted">{msg}</p></Card>
         ) : d && (
-          <Card className="mo-slide-up p-10">
+          <Card className="mo-slide-up rounded-[32px] p-10">
             <p className="t-label text-muted">You&apos;re booked</p>
-            <h1 className="t-h1 mt-2">{d.session.title}</h1>
+            <h1 className="t-h2 mt-2">{d.session.title}</h1>
             <p className="t-body text-muted">{d.studio.name} · {d.when}</p>
             <div className="mt-6 grid grid-cols-3 gap-4 rounded-[var(--radius-inset)] bg-secondary p-5 t-small">
               <div><p className="text-muted">Points</p><p className="t-mono">{pts(d.draft.pointsUsed)}</p></div>
@@ -74,6 +73,6 @@ export default function Complete() {
           </Card>
         )}
       </main>
-    </>
+    </MemberFrame>
   );
 }

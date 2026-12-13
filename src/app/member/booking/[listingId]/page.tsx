@@ -3,7 +3,7 @@
 import { use, useEffect, useMemo, useState } from "react";
 import { Button, Card, ClassTile, Live, Simulated } from "@/components/ui";
 import { pts, usd, POINT_VALUE_USD } from "@/lib/time";
-import { CreditsTracker, MemberNav, type Ctx, type ListingView } from "../../shared";
+import { CreditsTracker, MemberFrame, type Ctx, type ListingView } from "../../shared";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -50,24 +50,23 @@ export default function Booking({ params }: { params: Promise<{ listingId: strin
     window.location.href = j.checkoutUrl;
   }
 
-  if (err && !d) return (<><MemberNav active="booking" /><main className="mx-auto max-w-3xl px-5 py-8"><Card className="p-6 t-body">{err}</Card></main></>);
-  if (!d) return (<><MemberNav active="booking" /><main className="mx-auto max-w-3xl px-5 py-8 t-body text-muted">Loading…</main></>);
+  if (err && !d) return (<MemberFrame><main className="mx-auto max-w-3xl px-6 py-14"><Card className="p-6 t-body">{err}</Card></main></MemberFrame>);
+  if (!d) return (<MemberFrame><main className="mx-auto max-w-3xl px-6 py-14 t-body text-muted">Loading…</main></MemberFrame>);
   const l = d.listing;
   const b = d.context.balances;
   const maxPts = Math.min(l.pointsPrice, Math.floor(b.points / 100) * 100);
 
   return (
-    <>
-      <MemberNav active="booking" />
-      <main className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-5 pb-24 pt-10">
+    <MemberFrame>
+      <main className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-6 pb-24 pt-14">
         <CreditsTracker ctx={d.context} />
         {cancelled && <Card className="px-5 py-3 t-small">Checkout was cancelled. Your price is still locked.</Card>}
 
         <ClassTile category={l.category} caption={l.when} meta={`${l.distanceMi} mi away`}
-          className="mo-slide-up aspect-[21/9] rounded-[var(--radius-tile)] shadow-float" />
-        <Card className="mo-slide-up p-10" >
+          className="mo-slide-up aspect-[21/9] rounded-[32px]" />
+        <Card className="mo-slide-up rounded-[32px] p-10">
           <p className="t-label text-muted">Confirm your seat</p>
-          <h1 className="t-h1 mt-2">{l.title}</h1>
+          <h1 className="t-h2 mt-2">{l.title}</h1>
           <p className="t-body text-muted">{l.studio} · {l.when} · {l.distanceMi} mi away</p>
           <div className="mt-6 flex items-center justify-between rounded-[var(--radius-inset)] bg-secondary p-5">
             <div>
@@ -106,6 +105,6 @@ export default function Booking({ params }: { params: Promise<{ listingId: strin
           </p>
         </Card>
       </main>
-    </>
+    </MemberFrame>
   );
 }

@@ -22,7 +22,7 @@ export async function POST(req: Request) {
     if (query.timeOfDay === "evening" && p.hour < 17) return false;
     return true;
   });
-  const a = await answerChat(q, ctx.balances, pool.map(({ neighborhood: _n, cashPrice: _c, studioId: _s, ...x }) => x));
+  const a = await answerChat(q, ctx.balances, pool.map(({ neighborhood: _n, cashPrice: _c, studioId: _s, lat: _la, lng: _ln, ...x }) => x));
   const byId = new Map(pool.map((l) => [l.listingId, l]));
   return Response.json({ reply: a.reply, listings: a.listingIds.map((id) => byId.get(id)).filter(Boolean), filters: query, by: a.by === "claude" || by === "claude" ? "claude" : "rules" });
 }

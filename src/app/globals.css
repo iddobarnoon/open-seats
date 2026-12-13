@@ -52,6 +52,16 @@
   --tile-printmaking: #365a7b;
   --tile-tufting: #5c86af;
   --tile-other: #586f85;
+  --tile-cooking: #4a4036;
+  /* Member app map pins: the only category color in the UI (DESIGN.md). */
+  --pin-fitness: #6e7024;
+  --pin-pottery: #a65b2a;
+  --pin-printmaking: #3f6b8a;
+  --pin-tufting: #c4475a;
+  --pin-cooking: #8a6d1f;
+  --map-land: #eef0f1;
+  --map-park: #dcebd8;
+  --map-water: #cfe0ec;
 }
 
 @theme inline {
@@ -74,8 +84,8 @@
   --color-announce-ink: var(--announce-ink);
   --color-positive: var(--positive);
   --color-warning: var(--warning);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-ui-sans);
+  --font-serif: var(--font-ui-serif);
   --radius-media: 16px;
   --radius-inset: 24px;  /* panels inside cards */
   --radius-tile: 32px;   /* class photo tiles */
@@ -97,7 +107,9 @@
 body {
   background: var(--surface);
   color: var(--ink-body);
-  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-ui-sans), system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
   font-weight: 400;
   letter-spacing: -0.32px;
 }
@@ -111,9 +123,9 @@ body {
 .t-body { font-size: 16px; line-height: 1.5; letter-spacing: -0.32px; }
 .t-small { font-size: 14px; line-height: 1.43; letter-spacing: -0.32px; }
 .t-label { font-size: 13px; line-height: 1.23; letter-spacing: -0.32px; font-weight: 400; }
-.t-legal { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 12px; line-height: 16px; letter-spacing: -0.32px; color: var(--ink-subtle); }
-.t-mono { font-family: var(--font-geist-mono), ui-monospace, monospace; letter-spacing: -0.32px; font-variant-numeric: tabular-nums; }
-.t-num-xl { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 48px; line-height: 1; letter-spacing: -1.92px; font-variant-numeric: tabular-nums; }
+.t-legal { font-family: var(--font-ui-sans), system-ui, sans-serif; font-size: 12px; line-height: 16px; letter-spacing: -0.32px; color: var(--ink-subtle); }
+.t-mono { font-family: var(--font-ui-sans), system-ui, sans-serif; letter-spacing: -0.32px; font-variant-numeric: tabular-nums; }
+.t-num-xl { font-family: var(--font-ui-sans), system-ui, sans-serif; font-size: 48px; line-height: 1; letter-spacing: -1.92px; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 640px) {
   .t-display { font-size: 30px; letter-spacing: -0.6px; }
@@ -170,3 +182,6 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Editorial blurb on list items (member app): italic serif. */
+.t-blurb { font-family: var(--font-ui-serif), Georgia, serif; font-style: italic; font-size: 19px; line-height: 1.4; letter-spacing: -0.1px; color: var(--ink); }

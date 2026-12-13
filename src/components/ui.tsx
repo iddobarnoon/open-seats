@@ -46,19 +46,19 @@ export function ArrowMark({ tone = "light", className = "" }: { tone?: "light" |
 }
 
 const TILE: Record<string, string> = {
-  pottery: "var(--tile-pottery)", fitness: "var(--tile-fitness)", printmaking: "var(--tile-printmaking)", tufting: "var(--tile-tufting)",
+  pottery: "var(--tile-pottery)", fitness: "var(--tile-fitness)", printmaking: "var(--tile-printmaking)", tufting: "var(--tile-tufting)", cooking: "var(--tile-cooking)",
 };
 
 /** Photo-style tile for a class. There are no class photos, so a color from the
  *  extracted ramps stands in, with bilt.com's sheen and bottom scrim on top. */
-export function ClassTile({ category, caption, meta, className = "", children }:
-  { category: string; caption?: ReactNode; meta?: ReactNode; className?: string; children?: ReactNode }) {
+export function ClassTile({ category, caption, meta, className = "", children, label = true }:
+  { category: string; caption?: ReactNode; meta?: ReactNode; className?: string; children?: ReactNode; label?: boolean }) {
   return (
     <div className={`relative overflow-hidden text-white ${className}`} style={{ background: TILE[category] ?? "var(--tile-other)" }}>
       <div aria-hidden className="absolute inset-0 opacity-60 [background-image:linear-gradient(rgba(255,255,255,.07)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.07)_1px,transparent_1px)] [background-size:32px_32px]" />
       <div aria-hidden className="sheen absolute inset-0" />
       <div aria-hidden className="scrim absolute inset-0" />
-      <span className="absolute left-5 top-5 rounded-full bg-white/25 px-2.5 py-1 t-label capitalize backdrop-blur-sm">{category}</span>
+      {label && <span className="absolute left-5 top-5 rounded-full bg-white/25 px-2.5 py-1 t-label capitalize backdrop-blur-sm">{category}</span>}
       {children}
       {(caption || meta) && (
         <div className="absolute inset-x-5 bottom-4 flex items-end justify-between gap-3 t-small font-[460]">

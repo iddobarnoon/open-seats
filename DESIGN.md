@@ -36,6 +36,8 @@ Page background is white; panels are white cards separated by 1px `divider` bord
 | `pin-dining` | #A65B2A *(s)* | Map pins and icons for restaurants |
 | `pin-fitness` | #6E7024 *(s)* | Map pins for fitness studios |
 | `pin-health` | #C4475A *(s)* | Map pins for pharmacy / health |
+
+Open Seats pin colors (same muted family, one per class type): fitness #6E7024, pottery #A65B2A, printmaking #3F6B8A, tufting #C4475A, cooking #8A6D1F.
 | `map` | Light grey streets, pale green parks, pale blue water | Google Maps muted style; no colored roads |
 
 Category color appears **only** on map pins. Everything else is greyscale.
@@ -43,6 +45,8 @@ Category color appears **only** on map pins. Everything else is greyscale.
 ## Typography
 
 GT America VF for UI; weights 400 and 460 only. One new role compared with the marketing site: **an italic serif for editorial blurbs** on list items.
+
+**In this project** GT America is licensed, so **Public Sans** stands in (variable weight, so 460 works; plain zero with no slash or dot; American-gothic shapes close to GT America). Numbers use the same font with tabular figures, never a monospace. **Source Serif 4 italic** stands in for the blurb serif. Don't use Geist or Geist Mono: Geist Mono's slashed zero is wrong for Bilt.
 
 | Role | Font | Size / line-height *(s)* | Weight | Example |
 |------|------|-------------------------|--------|---------|
@@ -150,3 +154,9 @@ Concierge-first and personal: "Curated by your concierge", "Your concierge will 
 - bilt.com measurements, 2026-12-12: colors, fonts, weights, button colors (`--color-action-*`).
 - designlang extraction (`design-extract-output/`): motion. Its "primary #a6d3ff" is the marketing site's announcement-bar link color and doesn't appear in the member app.
 - Not seen in the screenshots, so not specified: forms, error states, checkout, dark mode.
+
+## Stand-ins in Open Seats
+
+- **Photos:** there are no class photos, so photo slots are colored tiles (`ClassTile`) with Bilt's sheen and scrim gradients. Swap in real photos when there are some.
+- **Map:** a stylized sketch (grey land, white grid, pale parks and water) drawn in CSS/SVG, not Google Maps. Pins and home are placed from real studio coordinates.
+- **Earn badge:** shows "1X pts" and is labelled simulated.

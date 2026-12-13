@@ -59,7 +59,7 @@ export async function memberContext(force = false): Promise<{ ctx: MemberContext
 }
 
 /** Live listings a member can book now, nearest first. */
-export function listingPool(): (ListingForAgent & { neighborhood: string; cashPrice: number; studioId: string })[] {
+export function listingPool(): (ListingForAgent & { neighborhood: string; cashPrice: number; studioId: string; lat: number; lng: number })[] {
   const now = new Date().toISOString();
   const rows = db.select({ l: listings, s: classSessions, st: studios })
     .from(listings)
@@ -72,7 +72,7 @@ export function listingPool(): (ListingForAgent & { neighborhood: string; cashPr
     when: whenLabel(s.startsAt), startsAt: s.startsAt,
     distanceMi: Math.round(miles(SIMULATED_HOME, st) * 10) / 10,
     pointsPrice: l.pointsPrice, priceUsd: pointsToUsd(l.pointsPrice), seatsLeft: l.seats,
-    neighborhood: st.neighborhood, cashPrice: s.cashPrice,
+    neighborhood: st.neighborhood, cashPrice: s.cashPrice, lat: st.lat, lng: st.lng,
   })).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 }
 

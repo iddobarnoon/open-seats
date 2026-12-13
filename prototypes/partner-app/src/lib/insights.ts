@@ -23,20 +23,27 @@ function studioOr404(studioId: string) {
 
 // ---------------- Home ----------------
 
-export function overview(studioId: string) {
+export const OVERVIEW_DAYS = [7, 30, 90] as const;
+
+/**
+ * Home numbers over the last `days` days (the fields named *30 hold the selected window; 30 by default).
+ * The next-30-days projection always uses the last 30 days' pace.
+ */
+export function overview(studioId: string, days = 30) {
   const studio = studioOr404(studioId);
   if (!studio) return null;
   const now = Date.now();
   const all = db.select().from(bookings).where(eq(bookings.studioId, studioId)).all();
-  const in30 = all.filter((b) => new Date(b.createdAt).getTime() >= now - 30 * DAY);
-  const prev30 = all.filter((b) => { const t = new Date(b.createdAt).getTime(); return t < now - 30 * DAY && t >= now - 60 * DAY; });
+  const in30 = all.filter((b) => new Date(b.createdAt).getTime() >= now - days * DAY);
+  const prev30 = all.filter((b) => { const t = new Date(b.createdAt).getTime(); return t < now - days * DAY && t >= now - 2 * days * DAY; });
   const revenue30 = r2(in30.reduce((a, b) => a + b.pricePaid, 0));
+  const last30Revenue = r2(all.filter((b) => new Date(b.createdAt).getTime() >= now - 30 * DAY).reduce((a, b) => a + b.pricePaid, 0));
 
-  // Cumulative revenue by day for the sparkline.
-  const daily: number[] = Array.from({ length: 30 }, () => 0);
+  // Revenue by day over the window, oldest first.
+  const daily: number[] = Array.from({ length: days }, () => 0);
   for (const b of in30) {
-    const i = 29 - Math.floor((now - new Date(b.createdAt).getTime()) / DAY);
-    if (i >= 0 && i < 30) daily[i] += b.pricePaid;
+    const i = days - 1 - Math.floor((now - new Date(b.createdAt).getTime()) / DAY);
+    if (i >= 0 && i < days) daily[i] += b.pricePaid;
   }
   let run = 0;
   const cumulative = daily.map((d) => r2((run += d)));
@@ -47,7 +54,7 @@ export function overview(studioId: string) {
   const pending = db.select().from(recommendations)
     .where(and(eq(recommendations.studioId, studioId), eq(recommendations.status, "pending"))).all();
   const pendingUsd = r2(pending.reduce((a, r) => a + r.estimatedImpactUsd, 0));
-  const pace = revenue30; // same pace as the last 30 days
+  const pace = last30Revenue; // same pace as the last 30 days
 
   // The next three classes and what (if anything) needs a decision.
   const sessions = db.select().from(classSessions).where(eq(classSessions.studioId, studioId)).orderBy(asc(classSessions.startsAt)).all();
@@ -63,9 +70,21 @@ export function overview(studioId: string) {
     };
   });
 
+  // Seats posted and sold through Open Seats drops in the last 30 days.
+  const allDrops = liveListingsFor(studioId);
+  const drops30 = allDrops.filter((l) => new Date(l.createdAt).getTime() >= now - days * DAY);
+  const dropsPrev30 = allDrops.filter((l) => { const t = new Date(l.createdAt).getTime(); return t < now - days * DAY && t >= now - 2 * days * DAY; });
+  const posted30 = drops30.reduce((a, l) => a + l.seatsPosted, 0);
+  const sold30 = drops30.reduce((a, l) => a + (l.seatsPosted - l.seats), 0);
+  const postedPrev30 = dropsPrev30.reduce((a, l) => a + l.seatsPosted, 0);
+  const soldPrev30 = dropsPrev30.reduce((a, l) => a + (l.seatsPosted - l.seats), 0);
+
   return {
-    revenue30, revenuePrev30: r2(prev30.reduce((a, b) => a + b.pricePaid, 0)),
+    days, revenue30, revenuePrev30: r2(prev30.reduce((a, b) => a + b.pricePaid, 0)),
     seats30: in30.length, newCustomers30: in30.filter((b) => b.isNewCustomer).length,
+    drops30: drops30.length, posted30, sold30,
+    prev: { seats: prev30.length, drops: dropsPrev30.length, posted: postedPrev30, sold: soldPrev30 },
+    daily: daily.map(r2),
     cumulative,
     projection: { pace, postedUnsold, pendingUsd, total: r2(pace + postedUnsold + pendingUsd) },
     next3,
@@ -114,8 +133,9 @@ export function reports(studioId: string) {
     title: e.title, fillPct: Math.round((e.booked / e.cap) * 100), sessions: e.n, cashPrice: e.price, openSeatsNights: e.osBooked,
   })).sort((a, b) => a.fillPct - b.fillPct);
 
-  const counts = new Map<string, number>();
-  for (const b of all) counts.set(b.memberRef, (counts.get(b.memberRef) ?? 0) + 1);
+  const drops = liveListingsFor(studioId);
+  const seatsPosted = drops.reduce((a, l) => a + l.seatsPosted, 0);
+  const seatsSold = drops.reduce((a, l) => a + (l.seatsPosted - l.seats), 0);
 
   // Competitors: other studios in our data with the same category, plus simulated ones.
   const avgPrice = classes.length ? r2(classes.reduce((a, c) => a + c.cashPrice, 0) / classes.length) : 0;
@@ -138,7 +158,7 @@ export function reports(studioId: string) {
   return {
     totals: {
       revenue: r2(all.reduce((a, b) => a + b.pricePaid, 0)), seats: all.length,
-      newCustomers: all.filter((b) => b.isNewCustomer).length, repeatVisitors: [...counts.values()].filter((n) => n > 1).length,
+      drops: drops.length, seatsPosted, seatsSold,
     },
     weekly, tender, classes, competitors, fill: results(studioId),
   };
@@ -280,4 +300,30 @@ export function updateAutomation(studioId: string, id: string, patch: Automation
   }
   db.update(automations).set(set).where(eq(automations.id, id)).run();
   return db.select().from(automations).where(eq(automations.id, id)).get()!;
+}
+
+// ---------------- Neighborhood OS gate ----------------
+
+/** Full Bilt partners get Neighborhood OS (member data, CRM, marketing). Open Seats partners don't. */
+export function hasNeighborhoodOs(studioId: string) {
+  return studioOr404(studioId)?.hasNeighborhoodOs === true;
+}
+
+/**
+ * What an Open Seats partner sees on a locked Neighborhood OS tab: counts only,
+ * never names or contacts, and any group under 10 members shown as "under 10".
+ */
+export function neighborhoodOsTeaser(studioId: string) {
+  const studio = studioOr404(studioId);
+  const c = crm(studioId), m = marketing(studioId), o = overview(studioId);
+  if (!studio || !c || !m || !o) return null;
+  const floor = (n: number) => (n >= 10 ? n : null);
+  return {
+    studioName: studio.name,
+    contacts: floor(c.total),
+    openSeatsGuests30: o.seats30,
+    newToYou30: o.newCustomers30,
+    segments: c.segments.map((s) => ({ key: s.key, label: s.label, desc: s.desc, count: floor(s.count) })),
+    automations: m.automations.map((a) => ({ name: a.name, channel: a.channel })),
+  };
 }

@@ -13,7 +13,20 @@ function open() {
   }
   const sqlite = new Database(DB_PATH);
   sqlite.pragma("journal_mode = WAL");
+  migrate(sqlite);
   return drizzle(sqlite, { schema });
+}
+
+/** Bring an older seeded database up to date (Neighborhood OS tier, offered slots, release-below cap), keeping its data. */
+function migrate(sqlite: Database.Database) {
+  const cols = sqlite.prepare("PRAGMA table_info(studio)").all() as { name: string }[];
+  if (!cols.some((c) => c.name === "neighborhood_os")) {
+    sqlite.exec("ALTER TABLE studio ADD COLUMN neighborhood_os INTEGER NOT NULL DEFAULT 1");
+    // The seed's Open Seats-only partner, and studios not on Open Seats at all.
+    sqlite.exec("UPDATE studio SET neighborhood_os = 0 WHERE id = 'studio_inkpress' OR is_bilt_partner = 0");
+  }
+  if (!cols.some((c) => c.name === "offered_slots")) sqlite.exec("ALTER TABLE studio ADD COLUMN offered_slots TEXT");
+  if (!cols.some((c) => c.name === "release_below_pct")) sqlite.exec("ALTER TABLE studio ADD COLUMN release_below_pct REAL NOT NULL DEFAULT 0.7");
 }
 
 const g = globalThis as unknown as { __openSeatsDb?: ReturnType<typeof open> };

@@ -151,7 +151,7 @@ function describeListing(listingId: string | null) {
 // ---------- Home / results / preview payloads ----------
 
 export function studioList() {
-  return db.select({ id: studios.id, name: studios.name, category: studios.category, neighborhood: studios.neighborhood, isBiltPartner: studios.isBiltPartner })
+  return db.select({ id: studios.id, name: studios.name, category: studios.category, neighborhood: studios.neighborhood, isBiltPartner: studios.isBiltPartner, hasNeighborhoodOs: studios.hasNeighborhoodOs })
     .from(studios).all();
 }
 

@@ -9,7 +9,8 @@ CREATE TABLE studio (id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT 
   lat REAL NOT NULL, lng REAL NOT NULL, is_bilt_partner INTEGER NOT NULL, booking_tool TEXT NOT NULL,
   min_points_price INTEGER NOT NULL, max_discount_seats_per_class INTEGER NOT NULL, discount_pct REAL NOT NULL,
   blackout_times TEXT NOT NULL, owner_phone TEXT NOT NULL, release_window_hours INTEGER NOT NULL,
-  slow_slot_bonus_pct REAL NOT NULL);
+  slow_slot_bonus_pct REAL NOT NULL, neighborhood_os INTEGER NOT NULL DEFAULT 1, offered_slots TEXT,
+  release_below_pct REAL NOT NULL DEFAULT 0.7);
 CREATE TABLE class_session (id TEXT PRIMARY KEY, studio_id TEXT NOT NULL, title TEXT NOT NULL, category TEXT NOT NULL,
   starts_at TEXT NOT NULL, capacity INTEGER NOT NULL, booked INTEGER NOT NULL, cash_price REAL NOT NULL,
   material_cost_per_seat REAL NOT NULL, slot_key TEXT NOT NULL);

@@ -8,10 +8,10 @@ import { IconCamera, IconCard, IconMail, IconMessage } from "@/components/icons"
 export const card = "rounded-[32px] border border-hairline bg-surface";
 export const INK = "#202223", MUTED = "#717171", GRID = "#e2e4e6", SOFT = "#ced0d2";
 
-export function SectionTitle({ title, sub, action }: { title: ReactNode; sub?: ReactNode; action?: ReactNode }) {
+export function SectionTitle({ title, sub, action, eyebrow }: { title: ReactNode; sub?: ReactNode; action?: ReactNode; eyebrow?: ReactNode }) {
   return (
-    <div className="flex items-end justify-between gap-4">
-      <div><h2 className="t-h2">{title}</h2>{sub && <p className="mt-1 t-lead">{sub}</p>}</div>
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="min-w-0 flex-[1_1_22rem]">{eyebrow && <p className="mb-2 t-label uppercase tracking-[0.08em] text-muted">{eyebrow}</p>}<h2 className="t-h2">{title}</h2>{sub && <p className="mt-1 t-lead">{sub}</p>}</div>
       {action}
     </div>
   );
@@ -153,6 +153,80 @@ export function FillChart({ slot }: { slot: Slot }) {
         })}
       </svg>
       <Legend items={[{ label: `Before (avg ${avg}%)`, color: SOFT }, { label: "Booked now", color: INK }, { label: "If all posted seats fill", color: INK, dashed: true }]} />
+    </div>
+  );
+}
+
+// ---------------- Home widgets ----------------
+
+/** Dollar figure with cents, e.g. $345.00. */
+export function Money({ value, className = "" }: { value: number; className?: string }) {
+  const [d, c] = Math.abs(value).toFixed(2).split(".");
+  return (
+    <span className={`t-mono leading-none text-ink ${className}`}>
+      {value < 0 ? "-" : ""}${Number(d).toLocaleString("en-US")}.{c}
+    </span>
+  );
+}
+
+/** Change against the prior period. Renders nothing when there's no prior period to compare with. */
+export function Delta({ now, prev, label = "vs last 30 days" }: { now: number; prev: number; label?: string }) {
+  if (!prev) return null;
+  const pct = Math.round(((now - prev) / prev) * 100);
+  return (
+    <span className="t-small text-muted">
+      <span className={pct >= 0 ? "text-positive" : "text-warning"}>{pct >= 0 ? "↑" : "↓"} {Math.abs(pct)}%</span> {label}
+    </span>
+  );
+}
+
+/** Small metric widget: a title, a big figure, one line of context. */
+export function MetricWidget({ title, value, sub, children, href }: {
+  title: string; value: ReactNode; sub?: ReactNode; children?: ReactNode; href?: string;
+}) {
+  const body = (
+    <>
+      <span className="text-[17px] font-[460] tracking-[-0.2px] text-ink">{title}</span>
+      <div className="mt-auto flex flex-col gap-2 pt-8">
+        <span className="t-mono text-[40px] leading-none tracking-[-1.5px] text-ink">{value}</span>
+        {sub && <span className="t-small text-muted">{sub}</span>}
+        {children}
+      </div>
+    </>
+  );
+  const cls = `${card} flex min-h-[200px] flex-col p-6`;
+  return href ? <a href={href} className={`lift ${cls}`}>{body}</a> : <div className={cls}>{body}</div>;
+}
+
+/** Thin daily bars with a dark tooltip on the hovered (or best) day. */
+export function DailyBars({ values, endDate, format, label }: { values: number[]; endDate: Date; format: (n: number) => string; label: string }) {
+  const best = values.reduce((bi, v, i) => (v > values[bi] ? i : bi), 0);
+  const [hover, setHover] = useState<number | null>(null);
+  const at = hover ?? best;
+  const max = Math.max(1, ...values);
+  const day = (i: number) => {
+    const d = new Date(endDate.getTime() - (values.length - 1 - i) * 86400000);
+    return d.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
+  };
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="relative mt-14 flex h-[170px] items-end gap-[3px]" role="img" aria-label={label} onMouseLeave={() => setHover(null)}>
+        {values.map((v, i) => (
+          <div key={i} className="relative flex h-full min-w-0 flex-1 items-end justify-center" onMouseEnter={() => setHover(i)}>
+            {i === at && (
+              <div className="pointer-events-none absolute left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-2xl bg-primary px-3.5 py-2 text-on-primary"
+                style={{ bottom: `${Math.max(6, (v / max) * 100)}%` }}>
+                <span className="block t-mono text-[17px]">{format(v)}</span>
+                <span className="block t-label opacity-70">{day(i)}</span>
+              </div>
+            )}
+            <div className="w-full max-w-[14px] rounded-full transition-colors" style={{ height: `${Math.max(3, (v / max) * 100)}%`, background: i === at ? INK : v ? SOFT : GRID }} />
+          </div>
+        ))}
+      </div>
+      <div className="flex justify-between t-label text-muted">
+        {[0, 1, 2, 3, 4].map((k) => Math.round((k * (values.length - 1)) / 4)).map((i) => <span key={i}>{day(i)}</span>)}
+      </div>
     </div>
   );
 }

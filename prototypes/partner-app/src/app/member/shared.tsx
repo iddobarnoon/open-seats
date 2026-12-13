@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { buttonClass, ClassTile, Live, Simulated } from "@/components/ui";
 import {
   CategoryGlyph, IconArrowUpRight, IconBell, IconCalendar, IconHome, IconMic, IconPin, IconPlus, IconStore,
@@ -33,7 +33,7 @@ export const catLabel = (c: string) => CATEGORY[c]?.label ?? c;
 
 /* ───────────── Frame: icon rail + feed + optional concierge panel ───────────── */
 
-export type RailItem = { href: string; label: string; Icon: (p: { size?: number }) => React.ReactNode; match: (path: string) => boolean };
+export type RailItem = { href: string; label: string; Icon: (p: { size?: number }) => React.ReactNode; match: (path: string) => boolean; group?: string; locked?: boolean };
 
 const RAIL: RailItem[] = [
   { href: "/member/explore", label: "Explore near you", Icon: IconPin, match: (p) => p.startsWith("/member/explore") },
@@ -50,11 +50,17 @@ export function Rail({ items = RAIL, avatar = "ME", avatarTitle = "Simulated mem
         <span className="bg-ink" /><span /><span /><span className="bg-ink" />
       </Link>
       <div className="mt-24 flex flex-col items-center gap-3">
-        {items.map(({ href, label, Icon, match }) => (
-          <Link key={href} href={href} aria-label={label} title={label}
-            className={`grid h-11 w-11 place-items-center rounded-full transition-colors duration-200 ${match(path) ? "bg-secondary text-ink" : "text-primary hover:bg-secondary"}`}>
+        {items.map(({ href, label, Icon, match, group, locked }, i) => (
+          <Fragment key={href}>
+          {i > 0 && group !== items[i - 1]?.group && <span aria-hidden className="mt-2 w-10 border-t border-hairline" />}
+          {group && group !== items[i - 1]?.group && (
+            <span className="w-[72px] text-center text-[11px] font-[460] leading-[1.2] text-muted">{group}</span>
+          )}
+          <Link href={href} aria-label={`${label}${group ? ` (${group})` : ""}${locked ? ", for Bilt partners" : ""}`} title={`${group ? `${group}: ` : ""}${label}${locked ? " · for Bilt partners" : ""}`}
+            className={`${locked ? "opacity-40" : ""} grid h-11 w-11 place-items-center rounded-full transition-colors duration-200 ${match(path) ? "bg-secondary text-ink" : "text-primary hover:bg-secondary"}`}>
             <Icon />
           </Link>
+          </Fragment>
         ))}
       </div>
       <div className="mt-auto flex flex-col items-center gap-3">

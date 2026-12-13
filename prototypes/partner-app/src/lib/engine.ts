@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, gte, lt, desc, inArray } from "drizzle-orm";
 import crypto from "node:crypto";
 import { db, studios, classSessions, demandSignals, recommendations, listings } from "@/db";
-import { rulesOf, pointsAt, quoteSeat } from "./pricing";
+import { rulesOf, pointsAt, quoteSeat, offeredSlots, weeklySlots } from "./pricing";
 import { DAY_NAMES, hourLabel, nyParts, whenLabel, POINT_VALUE_USD, pointsToUsd, pts, usd } from "./time";
 import { phraseRecommendations } from "./claude";
 
@@ -114,7 +114,9 @@ export function computeRecommendations(studio: Studio, now = new Date()): Draft[
   );
   // Only seats inside the owner's release window, outside never-release times.
   const rules = rulesOf(studio);
+  const offered = new Set(offeredSlots(studio, weeklySlots(all, now)));
   const fillCandidates = all
+    .filter((s) => offered.has(s.slotKey))
     .map((s) => ({ s, f: forecastSession(s, all, now) }))
     .map((x) => ({ ...x, q: quoteSeat(rules, x.s, x.f.fill, now) }))
     .filter(({ s, f, q }) => q.state === "on-sale" && f.fill < FILL_THRESHOLD && !liveSessionIds.has(s.id))
@@ -123,7 +125,9 @@ export function computeRecommendations(studio: Studio, now = new Date()): Draft[
   if (best) {
     const { s, f, q } = best;
     const expectedSeats = Math.round(f.fill * s.capacity);
-    const seats = Math.max(1, Math.min(studio.maxDiscountSeatsPerClass, s.capacity - Math.max(expectedSeats, s.booked)));
+    // Never post past the owner's release-below cap.
+    const underCap = Math.ceil(s.capacity * rules.releaseBelowPct) - s.booked;
+    const seats = Math.max(1, Math.min(studio.maxDiscountSeatsPerClass, underCap, s.capacity - Math.max(expectedSeats, s.booked)));
     const price = q.points;
     const priceUsd = q.usd;
     const impact = Math.round(seats * priceUsd);

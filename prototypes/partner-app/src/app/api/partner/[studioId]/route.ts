@@ -2,11 +2,13 @@ import type { NextRequest } from "next/server";
 import { ensureRecommendations } from "@/lib/engine";
 import { ensureOutboundSms, headline, liveListingsFor, smsThread } from "@/lib/partner";
 import { claudeEnabled } from "@/lib/claude";
-import { overview } from "@/lib/insights";
+import { overview, OVERVIEW_DAYS } from "@/lib/insights";
 
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/partner/[studioId]">) {
   const { studioId } = await ctx.params;
   const regenerate = req.nextUrl.searchParams.get("regenerate") === "1";
+  const asked = Number(req.nextUrl.searchParams.get("days"));
+  const days = OVERVIEW_DAYS.find((d) => d === asked) ?? 30;
   const h = headline(studioId);
   if (!h.studio) return Response.json({ error: "Unknown studio" }, { status: 404 });
   const recs = h.studio.isBiltPartner ? await ensureRecommendations(studioId, { regenerate }) : [];
@@ -18,6 +20,6 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/partner/[stu
     listings: liveListingsFor(studioId),
     sms: smsThread(studioId),
     claudeEnabled: claudeEnabled(),
-    overview: h.studio.isBiltPartner ? overview(studioId) : null,
+    overview: h.studio.isBiltPartner ? overview(studioId, days) : null,
   });
 }

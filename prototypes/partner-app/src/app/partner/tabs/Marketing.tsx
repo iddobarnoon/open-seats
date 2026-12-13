@@ -31,7 +31,7 @@ function MarketingView({ studioId, d }: { studioId: string; d: Data }) {
 
   return (
     <section className="flex flex-col gap-6">
-      <SectionTitle title="Marketing & automations" sub="Every campaign and automation running for you, across channels" />
+      <SectionTitle eyebrow="Neighborhood OS" title="Marketing & automations" sub="Every campaign and automation running for you, across channels" />
       <div className="flex flex-wrap gap-2"><Simulated what="Campaign and automation stats simulated" /></div>
 
       <div className={`${card} p-7`}>

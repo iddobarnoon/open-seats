@@ -18,6 +18,14 @@ export const studios = sqliteTable("studio", {
   // never-release times = blackoutTimes.
   releaseWindowHours: integer("release_window_hours").notNull(), // seats only go on sale this close to class
   slowSlotBonusPct: real("slow_slot_bonus_pct").notNull(), // Bilt Cash back on slow slots, 0..0.25
+  // Seats are only released while a class is booked below this share of capacity, 0.3..1.
+  releaseBelowPct: real("release_below_pct").notNull(),
+  // Tier. isBiltPartner = on Open Seats at all. hasNeighborhoodOs = full Bilt partner: Bilt's member data,
+  // CRM and marketing. Open Seats partners (on Open Seats, no Neighborhood OS) see only their seat data.
+  hasNeighborhoodOs: integer("neighborhood_os", { mode: "boolean" }).notNull(),
+  // Weekly classes the owner put on Open Seats: JSON array of slotKeys. NULL = not chosen yet,
+  // which means the off-peak ones (see offeredSlots in lib/pricing.ts).
+  offeredSlots: text("offered_slots"),
 });
 
 export const classSessions = sqliteTable("class_session", {

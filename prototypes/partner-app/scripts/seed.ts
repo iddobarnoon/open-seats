@@ -17,6 +17,8 @@ db.exec(DDL);
 // deterministic RNG so every seed looks the same
 let s = 42;
 const rand = () => ((s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296);
+let s2 = 7919;
+const randExtra = () => ((s2 = (s2 * 1664525 + 1013904223) % 4294967296) / 4294967296);
 const id = (p: string) => `${p}_${crypto.randomBytes(5).toString("hex")}`;
 const ref = (x: string) => crypto.createHash("sha256").update(`member:${x}`).digest("hex").slice(0, 16);
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
@@ -28,8 +30,11 @@ const tomorrowDow = (today.dow + 1) % 7;
 type Tpl = { title: string; dow: number; hour: number; cap: number; price: number; material: number; fill: number; noise?: number };
 type StudioSeed = {
   key: string; name: string; category: string; neighborhood: string; lat: number; lng: number;
-  partner: boolean; tool: string; minPts: number; maxSeats: number; discount: number; window?: number; bonus?: number;
+  partner: boolean; nos?: boolean; tool: string; minPts: number; maxSeats: number; discount: number; window?: number; bonus?: number;
   blackout: { dow: number; startHour: number; endHour: number }[]; templates: Tpl[];
+  // More of the weekly timetable. Seeded from its own random stream, without visit history,
+  // so adding classes here does not change any other seeded number.
+  extra?: Tpl[];
 };
 
 const studios: StudioSeed[] = [
@@ -43,6 +48,18 @@ const studios: StudioSeed[] = [
       { title: "Hand-Building Night", dow: 2, hour: 18, cap: 8, price: 55, material: 9, fill: 0.88 },
       { title: "Saturday Wheel Intensive", dow: 6, hour: 11, cap: 10, price: 65, material: 9, fill: 0.97 },
     ],
+    extra: [
+      { title: "Open Studio", dow: 1, hour: 11, cap: 12, price: 35, material: 4, fill: 0.3 },
+      { title: "Wheel Throwing Basics", dow: 1, hour: 18, cap: 10, price: 45, material: 6, fill: 0.74 },
+      { title: "Glazing Workshop", dow: 2, hour: 11, cap: 8, price: 50, material: 8, fill: 0.36 },
+      { title: "Open Studio", dow: 3, hour: 14, cap: 12, price: 35, material: 4, fill: 0.26 },
+      { title: "Wheel Throwing Basics", dow: 3, hour: 18, cap: 10, price: 45, material: 6, fill: 0.7 },
+      { title: "Midday Hand-Building", dow: 4, hour: 13, cap: 8, price: 50, material: 9, fill: 0.32 },
+      { title: "Date Night Wheel", dow: 4, hour: 19, cap: 10, price: 70, material: 9, fill: 0.96 },
+      { title: "Wheel Throwing Basics", dow: 5, hour: 18, cap: 10, price: 45, material: 6, fill: 0.9 },
+      { title: "Family Clay", dow: 6, hour: 15, cap: 12, price: 40, material: 5, fill: 0.86 },
+      { title: "Open Studio", dow: 0, hour: 14, cap: 12, price: 35, material: 4, fill: 0.55 },
+    ],
   },
   {
     key: "forge", name: "Forge Strength Club", category: "fitness", neighborhood: "Lower East Side",
@@ -55,10 +72,26 @@ const studios: StudioSeed[] = [
       { title: "Friday Barbell Club", dow: 5, hour: 18, cap: 14, price: 35, material: 0, fill: 0.9 },
       { title: "Sunday Mobility", dow: 0, hour: 12, cap: 16, price: 30, material: 0, fill: 0.62 },
     ],
+    extra: [
+      { title: "Sunrise HIIT", dow: 1, hour: 7, cap: 16, price: 32, material: 0, fill: 0.8 },
+      { title: "Barbell Club", dow: 1, hour: 18, cap: 14, price: 35, material: 0, fill: 0.92 },
+      { title: "Sunrise HIIT", dow: 2, hour: 7, cap: 16, price: 32, material: 0, fill: 0.78 },
+      { title: "Midday Strength 45", dow: 2, hour: 12, cap: 16, price: 32, material: 0, fill: 0.3 },
+      { title: "Conditioning", dow: 2, hour: 18, cap: 16, price: 32, material: 0, fill: 0.88 },
+      { title: "Midday Strength 45", dow: 3, hour: 12, cap: 16, price: 32, material: 0, fill: 0.32 },
+      { title: "Barbell Club", dow: 3, hour: 18, cap: 14, price: 35, material: 0, fill: 0.9 },
+      { title: "Sunrise HIIT", dow: 4, hour: 7, cap: 16, price: 32, material: 0, fill: 0.8 },
+      { title: "Midday Strength 45", dow: 4, hour: 12, cap: 16, price: 32, material: 0, fill: 0.36 },
+      { title: "Conditioning", dow: 4, hour: 18, cap: 16, price: 32, material: 0, fill: 0.85 },
+      { title: "Sunrise HIIT", dow: 5, hour: 7, cap: 16, price: 32, material: 0, fill: 0.7 },
+      { title: "Saturday Strength", dow: 6, hour: 9, cap: 16, price: 34, material: 0, fill: 0.95 },
+      { title: "Mobility & Stretch", dow: 6, hour: 11, cap: 16, price: 30, material: 0, fill: 0.5 },
+      { title: "Sunday Strength", dow: 0, hour: 10, cap: 16, price: 34, material: 0, fill: 0.7 },
+    ],
   },
   {
     key: "inkpress", name: "Ink & Press Print Shop", category: "printmaking", neighborhood: "Lower East Side",
-    lat: 40.7203, lng: -73.9902, partner: true, tool: "Acuity", minPts: 2800, maxSeats: 3, discount: 0.2, window: 72, bonus: 0.15,
+    lat: 40.7203, lng: -73.9902, partner: true, nos: false, tool: "Acuity", minPts: 2800, maxSeats: 3, discount: 0.2, window: 72, bonus: 0.15,
     blackout: [],
     templates: [
       { title: "Intro to Screen Printing", dow: 4, hour: 19, cap: 8, price: 70, material: 12, fill: 0.55 },
@@ -107,7 +140,7 @@ const studios: StudioSeed[] = [
   },
 ];
 
-const insStudio = db.prepare(`INSERT INTO studio VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+const insStudio = db.prepare(`INSERT INTO studio VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,0.7)`);
 const insSession = db.prepare(`INSERT INTO class_session VALUES (?,?,?,?,?,?,?,?,?,?)`);
 const insListing = db.prepare(`INSERT INTO listing VALUES (?,?,?,?,?,?,?,?,?)`);
 const insBooking = db.prepare(`INSERT INTO booking VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
@@ -126,9 +159,11 @@ db.transaction(() => {
   for (const st of studios) {
     const studioId = `studio_${st.key}`;
     insStudio.run(studioId, st.name, st.category, st.neighborhood, st.lat, st.lng, st.partner ? 1 : 0, st.tool,
-      st.minPts, st.maxSeats, st.discount, JSON.stringify(st.blackout), `(917) 555-01${phoneN++}`, st.window ?? 48, st.bonus ?? 0.1);
+      st.minPts, st.maxSeats, st.discount, JSON.stringify(st.blackout), `(917) 555-01${phoneN++}`, st.window ?? 48, st.bonus ?? 0.1, st.partner && st.nos !== false ? 1 : 0);
 
-    for (const t of st.templates) {
+    const extra = new Set(st.extra ?? []);
+    for (const t of [...st.templates, ...extra]) {
+      const rnd = extra.has(t) ? randExtra : rand;
       const slotKey = `${studioId}|${t.title}|${t.dow}|${t.hour}`;
       // find this week's occurrence (may be in the past)
       const deltaToDow = (t.dow - today.dow + 7) % 7;
@@ -137,7 +172,7 @@ db.transaction(() => {
         const startsAt = nyDate(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), t.hour);
         const days = (startsAt.getTime() - now.getTime()) / 86400000;
         if (days > WEEKS_AHEAD * 7) continue;
-        const finalFill = clamp(t.fill + (rand() - 0.5) * (t.noise ?? 0.14), 0.1, 1);
+        const finalFill = clamp(t.fill + (rnd() - 0.5) * (t.noise ?? 0.14), 0.1, 1);
         const finalBooked = Math.round(t.cap * finalFill);
         const booked = days < 0 ? finalBooked : Math.min(t.cap, Math.round(finalBooked * curve(days)));
         const sessionId = id("cls");
@@ -145,13 +180,22 @@ db.transaction(() => {
           t.material, slotKey);
 
         // past attendees -> visit history (hashed refs, used for new vs returning)
-        if (days < 0) {
+        if (days < 0 && !extra.has(t)) {
           for (let i = 0; i < booked; i++) {
             insVisit.run(id("v"), studioId, ref(`${st.key}-regular-${Math.floor(rand() * 40)}`), startsAt.toISOString());
           }
         }
       }
     }
+  }
+
+  // Classes the owners already put on Open Seats (the rest of their off-peak classes are still open to pick).
+  const picks: [string, [string, number, number][]][] = [
+    ["studio_kiln", [["Wheel Throwing Basics", tomorrowDow, 19], ["Open Studio", 1, 11], ["Glazing Workshop", 2, 11]]],
+    ["studio_forge", [["Midday Strength 45", 1, 11], ["Midday Strength 45", 2, 12], ["Midday Strength 45", 3, 12]]],
+  ];
+  for (const [sid, list] of picks) {
+    db.prepare(`UPDATE studio SET offered_slots = ? WHERE id = ?`).run(JSON.stringify(list.map(([t, d, h]) => `${sid}|${t}|${d}|${h}`)), sid);
   }
 
   // One prior Open Seats drop at Ink & Press last week, so results have history.

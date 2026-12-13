@@ -6,7 +6,7 @@ import { Bars, card, CardTitle, FillChart, GRID, INK, Legend, Meter, MUTED, Sect
 
 type Competitor = { name: string; miles: number; avgPrice: number; fillPct: number; biltPartner: boolean; memberShare: number; simulated: boolean; you: boolean };
 type Data = {
-  totals: { revenue: number; seats: number; newCustomers: number; repeatVisitors: number };
+  totals: { revenue: number; seats: number; drops: number; seatsPosted: number; seatsSold: number };
   weekly: { label: string; usd: number; seats: number }[];
   tender: Record<string, number>;
   classes: { title: string; fillPct: number; sessions: number; cashPrice: number; openSeatsNights: number }[];
@@ -31,13 +31,13 @@ export default function Reports({ studioId }: { studioId: string }) {
 
   return (
     <section className="flex flex-col gap-6">
-      <SectionTitle title="Reports" sub="Everything Open Seats did for you, in detail" />
+      <SectionTitle eyebrow="Open Seats" title="Reports" sub="What your empty seats earned once you offered them to Bilt members" />
 
       <div className={`${card} grid grid-cols-2 gap-6 p-7 md:grid-cols-4`}>
         <Stat label="Open Seats revenue, all time" value={usd(Math.round(d.totals.revenue))} />
         <Stat label="Seats filled" value={d.totals.seats} />
-        <Stat label="First-time customers" value={d.totals.newCustomers} />
-        <Stat label="Repeat visitors" value={d.totals.repeatVisitors} sub="2+ Open Seats bookings" />
+        <Stat label="Sell-through" value={d.totals.seatsPosted ? `${Math.round((d.totals.seatsSold / d.totals.seatsPosted) * 100)}%` : "—"} sub={`${d.totals.seatsSold} of ${d.totals.seatsPosted} seats posted`} />
+        <Stat label="Drops posted" value={d.totals.drops} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">

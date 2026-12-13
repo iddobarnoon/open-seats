@@ -21,7 +21,7 @@ export default function Crm({ studioId }: { studioId: string }) {
 
   return (
     <section className="flex flex-col gap-6">
-      <SectionTitle title="CRM" sub={`${d.total} contacts from your booking tool and Open Seats, grouped into segments`} />
+      <SectionTitle eyebrow="Neighborhood OS" title="CRM" sub={`${d.total} contacts from your booking tool and Open Seats, grouped into segments`} />
       <div className="flex flex-wrap gap-2">
         <Simulated what="Names and older visits simulated" />
         <Simulated what="Open Seats guests stay hashed" />

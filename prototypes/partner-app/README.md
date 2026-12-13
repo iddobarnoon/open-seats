@@ -3,7 +3,15 @@
 Bilt hackathon prototype with two apps on one backend.
 
 - **Member app** (`/member`): an agent that spends a member's points and Bilt Cash on local classes at a locked price, and books through Bilt Checkout.
-- **Partner app** (`/partner`): forecasts which classes will under-fill, recommends weekly fill / create / shift actions, and reports results across six tabs: Home, Reports, CRM, Marketing & automations, Offering rules (floor price, release window, max seats, a Bilt Cash bonus on slow slots and never-release times, which drive how every empty seat is priced, with a ClassPass SmartRate comparison), and a Concierge the owner can chat with (it can approve, skip and edit too, after the owner confirms).
+- **Partner app** (`/partner`): forecasts which classes will under-fill, recommends weekly fill / create / shift actions, and reports results. The rail is split in two. **Open Seats**, the product we pitch: Home (seats sold, sell-through and revenue from seats that would have sat empty), Open seats (the empty seats in the next classes, what members pay for each, and a ClassPass SmartRate comparison) and Reports. **Neighborhood OS**, the marketing layer on top: CRM and Marketing & automations, where first-time and repeat customers live. Then a Concierge the owner can chat with (it can approve, skip and edit too, after the owner confirms).
+
+Studios come in three tiers (studio picker in the partner app):
+
+| Tier | Sees | Seeded example |
+|---|---|---|
+| **Bilt partner** | Open Seats plus Neighborhood OS (Bilt's member data, CRM, marketing and automations) | Kiln & Co. Ceramics |
+| **Open Seats partner** | Only their Open Seats data. CRM and Marketing show counts only, as the case for becoming a Bilt partner; the APIs and the Concierge refuse that data | Ink & Press Print Shop |
+| **Not on Open Seats** | The outreach preview Bilt would send to sign them up | Avenue A Pilates |
 
 See [DEMO.md](DEMO.md) for the 2-minute script and the real-vs-simulated table, and [MISSING.md](MISSING.md) for what we needed from Bilt.
 
@@ -33,7 +41,7 @@ npm run dev                  # http://localhost:3000 + OAuth listener on :45454
 
 ```
 src/app/member/*        member screens (plan, chat, booking, confirmation)
-src/app/partner/*       partner screens (home, reports, CRM, marketing & automations, offering rules, concierge chat, non-partner preview)
+src/app/partner/*       partner screens (home, reports, CRM, marketing & automations, open seats, concierge chat, non-partner preview)
 src/app/api/*           route handlers (everything touching credentials)
 src/lib/engine.ts       forecast + fill/create/shift rules (logic in code)
 src/lib/claude.ts       Claude: wording, plan, chat (with rule fallbacks)

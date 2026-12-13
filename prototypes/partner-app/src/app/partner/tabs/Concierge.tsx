@@ -13,14 +13,15 @@ type Turn = { role: "user" | "assistant"; text: string; blocks?: Block[]; by?: s
 const SUGGESTIONS = [
   { label: "How did Bilt do for me this month?", Icon: IconChart },
   { label: "What needs me before my next classes?", Icon: IconSpark },
-  { label: "Who's at risk of churning?", Icon: IconUser },
+  { label: "Who's at risk of churning?", Icon: IconUser, nos: true },
   { label: "How do I compare to studios nearby?", Icon: IconChart },
-  { label: "Which campaigns are working?", Icon: IconBolt },
+  { label: "Which campaigns are working?", Icon: IconBolt, nos: true },
   { label: "Is my pricing competitive with ClassPass?", Icon: IconTag },
-  { label: "Turn the class reminder back on", Icon: IconBolt },
+  { label: "Turn the class reminder back on", Icon: IconBolt, nos: true },
 ];
 
-export default function Concierge({ studioId, studioName }: { studioId: string; studioName: string }) {
+export default function Concierge({ studioId, studioName, hasNos }: { studioId: string; studioName: string; hasNos: boolean }) {
+  const suggestions = hasNos ? SUGGESTIONS : SUGGESTIONS.filter((x) => !x.nos);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -63,7 +64,7 @@ export default function Concierge({ studioId, studioName }: { studioId: string; 
             <span className="grid h-14 w-14 place-items-center rounded-full bg-primary text-on-primary"><IconSpark size={26} /></span>
             <p className="t-h2">What do you want to know?</p>
             <div className="flex max-w-[640px] flex-wrap justify-center gap-2">
-              {SUGGESTIONS.map((s) => (
+              {suggestions.map((s) => (
                 <button key={s.label} onClick={() => ask(s.label)} className="inline-flex h-11 items-center gap-2 rounded-full border border-hairline bg-surface px-4 text-[15px] text-ink hover:bg-secondary">
                   <s.Icon size={16} />{s.label}
                 </button>
@@ -88,7 +89,7 @@ export default function Concierge({ studioId, studioName }: { studioId: string; 
         <div className="sticky bottom-4 mt-auto flex flex-col gap-2 bg-surface pt-2">
           {turns.length > 0 && (
             <div className="flex gap-2 overflow-x-auto pb-1">
-              {SUGGESTIONS.slice(0, 4).map((s) => (
+              {suggestions.slice(0, 4).map((s) => (
                 <button key={s.label} onClick={() => ask(s.label)} disabled={busy} className="h-9 shrink-0 rounded-full bg-secondary px-3.5 text-[14px] text-ink hover:bg-secondary-hover">{s.label}</button>
               ))}
             </div>
@@ -254,9 +255,9 @@ function BlockView({ b, studioId, onDone }: { b: Block; studioId: string; onDone
           {b.classes.map((c, i) => (
             <div key={i} className="grid grid-cols-[1.4fr_1fr_1.3fr] items-center gap-3 border-t border-hairline py-2.5">
               <span className="min-w-0"><span className="block truncate text-[15px] text-ink">{c.title}</span><span className="t-label text-muted">{c.when}</span></span>
-              <span className="t-small text-muted">{c.state === "never" ? "Never released" : c.state === "on-sale" ? "On sale now" : c.state === "live" ? "Live" : "Not yet open"}</span>
+              <span className="t-small text-muted">{c.state === "never" ? "Never released" : c.state === "full" ? "Above your fill cap" : c.state === "on-sale" ? "On sale now" : c.state === "live" ? "Live" : "Not yet open"}</span>
               <span className="text-right t-small">
-                {c.state === "never" ? <span className="text-muted">Full price</span> : <>
+                {c.state === "never" || c.state === "full" ? <span className="text-muted">Full price</span> : <>
                   <span className="t-mono text-[15px] text-ink">{usd(Math.round(c.usd))}</span>
                   {c.verdict && <span className="ml-2" style={{ color: VC[c.verdict] }}>{VL[c.verdict]}</span>}
                   <span className="block t-label text-muted">ClassPass {usd(c.cpLow)}–{usd(c.cpHigh)}</span>
@@ -275,9 +276,10 @@ function BlockView({ b, studioId, onDone }: { b: Block; studioId: string; onDone
   }
 }
 
-function ruleChips(r: { floorPoints: number; releaseWindowHours: number; maxSeats: number; slowSlotBonusPct: number; neverRelease: { dow: number; startHour: number; endHour: number }[] }) {
+function ruleChips(r: { floorPoints: number; releaseWindowHours: number; maxSeats: number; slowSlotBonusPct: number; releaseBelowPct?: number; neverRelease: { dow: number; startHour: number; endHour: number }[] }) {
   return [
     `Floor ${usd(Math.round(r.floorPoints * POINT_VALUE_USD))}`, `Opens ${r.releaseWindowHours}h before`, `Max ${r.maxSeats} seats`,
+    ...(r.releaseBelowPct != null ? [`Release under ${Math.round(r.releaseBelowPct * 100)}% full`] : []),
     r.slowSlotBonusPct ? `+${Math.round(r.slowSlotBonusPct * 100)}% Bilt Cash on slow slots` : "No bonus",
     ...r.neverRelease.map((n) => `Never ${DAY_NAMES[n.dow].slice(0, 3)} ${hourLabel(n.startHour)}–${hourLabel(n.endHour)}`),
   ];
@@ -287,11 +289,12 @@ function fmtRule(k: string, x: unknown) {
   if (k === "floorPoints") return `${usd(Math.round(Number(x) * POINT_VALUE_USD))} (${Number(x).toLocaleString()} pts)`;
   if (k === "releaseWindowHours") return `${x} hours before`;
   if (k === "maxSeats") return `${x} seats`;
+  if (k === "releaseBelowPct") return `${Math.round(Number(x) * 100)}% full`;
   if (k === "slowSlotBonusPct") return Number(x) ? `${Math.round(Number(x) * 100)}%` : "off";
   if (k === "neverRelease") return (x as { dow: number; startHour: number; endHour: number }[]).map((n) => `${DAY_NAMES[n.dow].slice(0, 3)} ${hourLabel(n.startHour)}–${hourLabel(n.endHour)}`).join(", ") || "none";
   return String(x);
 }
-const RULE_LABEL: Record<string, string> = { floorPoints: "Floor", releaseWindowHours: "Window", maxSeats: "Max seats", slowSlotBonusPct: "Bonus", neverRelease: "Never" };
+const RULE_LABEL: Record<string, string> = { floorPoints: "Floor", releaseWindowHours: "Window", maxSeats: "Max seats", slowSlotBonusPct: "Bonus", releaseBelowPct: "Release below", neverRelease: "Never" };
 
 function Proposal({ b, studioId, onDone }: { b: Extract<Block, { kind: "proposeRec" | "proposeAuto" | "proposeRules" }>; studioId: string; onDone: (t: string) => void }) {
   const [state, setState] = useState<"open" | "busy" | "done" | "dismissed">("open");

@@ -34,7 +34,10 @@ export type Block =
   | { kind: "proposeRules"; changes: Partial<Rules>; before: Rules }
   | { kind: "proposeAuto"; automationId: string; name: string; channel: string; changes: { status?: "running" | "paused"; waitHours?: number; message?: string; offerPoints?: number | null }; before: { status: string; waitHours: number; message: string; offerPoints: number | null } };
 
-type Ctx = { studioId: string; blocks: Block[] };
+type Ctx = { studioId: string; blocks: Block[]; nos: boolean };
+
+const NOS_TOOLS = new Set(["get_crm", "get_marketing", "propose_automation_change"]);
+const NOS_LOCKED = "Customer lists, campaigns and automations are Neighborhood OS, part of the Bilt partner plan. You're on Open Seats, so I can help with your seats, prices and results. Ask Bilt about becoming a full partner to see who your Open Seats guests are and message them.";
 
 function pendingRecs(studioId: string) {
   return db.select().from(recommendations)
@@ -150,13 +153,14 @@ const TOOL_DEFS: Anthropic.Tool[] = [
   { name: "get_marketing", description: "Active campaigns (funnel and revenue per channel) and automations (ids, status, wait, message, offer, results).", input_schema: { type: "object", properties: { focus: { type: "string", enum: ["campaigns", "automations", "both"] } } } },
   { name: "propose_recommendation_decision", description: "Propose approving (optionally with edited seats / points) or skipping a pending recommendation. Shows a confirm card; it does not change anything by itself.", input_schema: { type: "object", properties: { recommendationId: { type: "string" }, action: { type: "string", enum: ["approve", "skip"] }, seats: { type: "integer" }, pointsPrice: { type: "integer" } }, required: ["recommendationId", "action"] } },
   { name: "get_offering_rules", description: "The owner's offering rules (floor price, release window, max seats per class, Bilt Cash bonus on slow slots, never-release times), how seats are priced under them, the next classes' current Open Seats price, and how each compares with ClassPass SmartRate (simulated).", input_schema: { type: "object", properties: {} } },
-  { name: "propose_rules_change", description: "Propose a change to the offering rules. Pass only what changes: floorUsd (dollars) or floorPoints, releaseWindowHours (2-168), maxSeats (1-20), slowSlotBonusPct (0-0.25, e.g. 0.1 for 10%), neverRelease (the full new list of {dow 0=Sunday, startHour, endHour}). Shows a confirm card; it does not change anything by itself.", input_schema: { type: "object", properties: { floorUsd: { type: "number" }, floorPoints: { type: "integer" }, releaseWindowHours: { type: "integer" }, maxSeats: { type: "integer" }, slowSlotBonusPct: { type: "number" }, neverRelease: { type: "array", items: { type: "object", properties: { dow: { type: "integer" }, startHour: { type: "integer" }, endHour: { type: "integer" } }, required: ["dow", "startHour", "endHour"] } } } } },
+  { name: "propose_rules_change", description: "Propose a change to the offering rules. Pass only what changes: floorUsd (dollars) or floorPoints, releaseWindowHours (2-168), maxSeats (1-20), slowSlotBonusPct (0-0.25, e.g. 0.1 for 10%), releaseBelowPct (0.3-1: only release seats while a class is booked below this share of capacity, e.g. 0.7), neverRelease (the full new list of {dow 0=Sunday, startHour, endHour}). Shows a confirm card; it does not change anything by itself.", input_schema: { type: "object", properties: { floorUsd: { type: "number" }, floorPoints: { type: "integer" }, releaseWindowHours: { type: "integer" }, maxSeats: { type: "integer" }, slowSlotBonusPct: { type: "number" }, releaseBelowPct: { type: "number" }, neverRelease: { type: "array", items: { type: "object", properties: { dow: { type: "integer" }, startHour: { type: "integer" }, endHour: { type: "integer" } }, required: ["dow", "startHour", "endHour"] } } } } },
   { name: "propose_automation_change", description: "Propose pausing/resuming an automation or changing its wait (hours), message, or points offer (null removes the offer). Shows a confirm card; it does not change anything by itself.", input_schema: { type: "object", properties: { automationId: { type: "string" }, status: { type: "string", enum: ["running", "paused"] }, waitHours: { type: "integer" }, message: { type: "string" }, offerPoints: { type: ["integer", "null"] } }, required: ["automationId"] } },
 ];
 
 async function runTool(c: Ctx, name: string, input: unknown) {
   const fn = TOOLS[name as ToolName] as ((c: Ctx, i: unknown) => unknown) | undefined;
   if (!fn) return { error: `Unknown tool ${name}` };
+  if (!c.nos && NOS_TOOLS.has(name)) return { error: NOS_LOCKED };
   try { return await fn(c, (input ?? {}) as never); } catch (e) { return { error: (e as Error).message }; }
 }
 
@@ -174,12 +178,13 @@ async function withClaude(c: Ctx, studioName: string, history: ChatMsg[]): Promi
     "tool you call, so don't repeat whole tables: say what matters and why. To change anything (approve, skip or edit a " +
     "recommendation; pause, resume or edit an automation; change an offering rule) call a propose_ tool and tell the owner to confirm the card. " +
     "Never claim a change was made. Mention when data is simulated if it matters to the answer (ClassPass rates are simulated). " +
-    "When asked if pricing is competitive, compare each class's Open Seats price with its ClassPass range and suggest one rule change if it helps. No emoji.";
+    "When asked if pricing is competitive, compare each class's Open Seats price with its ClassPass range and suggest one rule change if it helps. No emoji." +
+    (c.nos ? "" : " This studio is an Open Seats partner, not a full Bilt partner: it has no customer data, CRM, campaigns or automations. If asked about those, say so in one sentence and mention that becoming a Bilt partner unlocks them (Neighborhood OS).");
   const messages: Anthropic.MessageParam[] = history.slice(-12).map((m) => ({ role: m.role, content: m.text }));
   try {
     for (let turn = 0; turn < 6; turn++) {
       const res = await client.messages.create({
-        model: "claude-opus-5-5", max_tokens: 4000, system, tools: TOOL_DEFS, messages,
+        model: "claude-opus-5-5", max_tokens: 4000, system, tools: c.nos ? TOOL_DEFS : TOOL_DEFS.filter((t) => !NOS_TOOLS.has(t.name)), messages,
         output_config: { effort: "low" },
       });
       if (res.stop_reason === "refusal") return null;
@@ -253,6 +258,11 @@ async function withRules(c: Ctx, q: string): Promise<string> {
       : `Ready to post. ${rec.reasoning.split("?")[0]}. Confirm the card and members can book right away.`;
   }
 
+  // Neighborhood OS (automations, campaigns, CRM) is for full Bilt partners only.
+  if (!c.nos && /automation|campaign|marketing|email|instagram|channel|crm|contact|customer|segment|churn|at risk|vip|regular|convert|came back|new member|first.time|remind|welcome|win back/.test(s)) {
+    return NOS_LOCKED;
+  }
+  if (c.nos) {
   // Automations
   const m = marketing(c.studioId)!;
   // Best name match: whole name first, else the most distinctive words in common.
@@ -301,6 +311,8 @@ async function withRules(c: Ctx, q: string): Promise<string> {
     return `You have ${out.totalContacts} contacts.${risk ? ` ${risk.count} are at risk of churning; ask about them to see who.` : ""}`;
   }
 
+  }
+
   // Reports
   if (/compet|nearby|other studio|rival|price compar/.test(s)) {
     const out = TOOLS.get_reports(c, { section: "competitors" }) as { competitors: { name: string; fillPct: number; you: boolean }[] };
@@ -329,6 +341,7 @@ async function withRules(c: Ctx, q: string): Promise<string> {
     return need ? `${need.title} needs a decision. ${out.pendingRecommendations.length} recommendation${out.pendingRecommendations.length === 1 ? "" : "s"} pending; say "approve" to post the fill.` : "Your next three classes are on track. Nothing needs you right now.";
   }
 
+
   // Revenue (default for money talk)
   if (/revenue|earn|made|money|sales|how.*doing|business|bilt|project|forecast|month/.test(s)) {
     const out = TOOLS.get_overview(c) as { revenueLast30Days: number; seatsFilled: number; projectedNext30Days: { total: number } };
@@ -344,7 +357,7 @@ export async function partnerChat(studioId: string, history: ChatMsg[]) {
   const studio = db.select().from(studios).where(eq(studios.id, studioId)).get();
   if (!studio) return null;
   if (studio.isBiltPartner) await ensureRecommendations(studioId);
-  const c: Ctx = { studioId, blocks: [] };
+  const c: Ctx = { studioId, blocks: [], nos: studio.hasNeighborhoodOs };
   const last = history[history.length - 1]?.text ?? "";
   const viaClaude = await withClaude(c, studio.name, history);
   if (viaClaude) return { reply: viaClaude, blocks: c.blocks, by: "claude" as const };

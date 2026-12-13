@@ -37,7 +37,7 @@ Backup beats if there's time: **Ask** tab ("Find me something creative Thursday 
 | Studios, classes, fill history, visit history | Simulated (seeded). |
 | Demand signals, expiring Bilt Cash, non-partner card-spend aggregates | Simulated (seeded). |
 | SMS approval | No longer shown in the app (approvals moved to Home and the Concierge). The handler a String or Twilio webhook would call still exists (`POST /api/sms/inbound`). |
-| Offering rules and pricing | Real: the five rules are saved and drive every price (10% off at release, gliding to the floor by class time, Bilt Cash bonus on slow slots). Simulated: the ClassPass SmartRate range, until String web search is connected. |
+| Open seats and pricing | Real: the studio's saved pricing limits drive every price (10% off at release, gliding to the floor by class time, Bilt Cash bonus on slow slots). Simulated: the ClassPass SmartRate range, until String web search is connected. |
 | Partner concierge | Claude with tools when `ANTHROPIC_API_KEY` is set, otherwise a rule-based router over the same tools. Changes are proposed as cards and only happen when the owner confirms. |
 | Member location, points earned, unused monthly credits (unless the MCP returns them) | Simulated, labeled in the UI. |
 

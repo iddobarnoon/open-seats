@@ -248,8 +248,8 @@ function Row({ l, origin, on, selected, onSelect, onHover, onBook }: {
       </div>
       <div className="flex shrink-0 flex-col items-end justify-between">
         <span className="flex flex-col items-end">
-          <span className="text-[15px] font-semibold">{l.openSeatPriceCents ? dollars(l.openSeatPriceCents) : "Free"}</span>
-          {l.pointsPrice > 0 && <span className="text-[11.5px] text-[#6b6b6b]">or {points(l.pointsPrice)}</span>}
+          <span className="text-[15px] font-semibold">{l.pointsPrice > 0 ? points(l.pointsPrice) : l.openSeatPriceCents ? dollars(l.openSeatPriceCents) : "Free"}</span>
+          {l.pointsPrice > 0 && <span className="text-[11.5px] text-[#6b6b6b]">or {l.openSeatPriceCents ? dollars(l.openSeatPriceCents) : "free"}</span>}
         </span>
         <span className="flex items-center gap-1.5">
           <AskBell ctx={{ kind: "listing", id: l.id, title: l.title, place: `${l.merchantName} · ${l.neighborhood}`, ...(coverImage(l) ? { img: coverImage(l) ?? "" } : { bg: "#f0f0f0", glyph: "🎟️" }), prompts: ["Hold 2 seats for me", "Is it good for a first-timer?", "Find something similar but cheaper", "What else is near there after?"] }} />

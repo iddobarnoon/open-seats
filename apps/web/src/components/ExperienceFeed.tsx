@@ -58,8 +58,9 @@ function Card({ l, fav, onSave, onBook, miles, tag, tone }: { miles:number; tag:
       <div className="mx-4 border-t border-dashed border-[#e1e4e6]" />
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <span className="flex flex-col">
-          <span className="flex items-baseline gap-2"><span className="text-[17px] font-semibold">{l.openSeatPriceCents ? dollars(l.openSeatPriceCents) : "Free"}</span>{l.discountPct > 0 && <span className="text-[13px] text-[#8f9294] line-through">{dollars(l.listPriceCents)}</span>}</span>
-          <span className="text-[12px] text-[#6b6b6b]">{l.pointsPrice ? `or ${points(l.pointsPrice)}` : "Free entry"}</span>
+          {/* Points lead (Bilt members pay with points); the cash price and its discount come second. */}
+          <span className="text-[17px] font-semibold">{l.pointsPrice ? points(l.pointsPrice) : l.openSeatPriceCents ? dollars(l.openSeatPriceCents) : "Free"}</span>
+          <span className="flex items-baseline gap-1.5 text-[12px] text-[#6b6b6b]">{l.pointsPrice ? <>or {l.openSeatPriceCents ? dollars(l.openSeatPriceCents) : "free"}{l.discountPct > 0 && <span className="text-[#8f9294] line-through">{dollars(l.listPriceCents)}</span>}</> : "Free entry"}</span>
         </span>
         <button onClick={onBook} className="grid h-8 shrink-0 place-items-center rounded-full border border-[#2f6aa3] px-5 text-[13px] font-medium text-[#2f6aa3] transition-colors hover:bg-[#f0f7fe]">Book</button>
       </div>

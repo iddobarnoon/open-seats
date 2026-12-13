@@ -102,7 +102,7 @@ function Row({ title, sub, children }: { title: string; sub?: string; children: 
           <RoundBtn icon="left" label="Scroll left" size={40} onClick={() => ref.current?.scrollBy({ left: -360, behavior: "smooth" })} /><RoundBtn icon="right" label="Scroll right" size={40} onClick={() => ref.current?.scrollBy({ left: 360, behavior: "smooth" })} />
         </div>
       </div>
-      <FadeRail railRef={ref} className="-mx-1 mt-4 flex snap-x gap-4 px-1 pb-2">{children}</FadeRail>
+      <FadeRail railRef={ref} className="-mx-1 mt-3 flex snap-x gap-4 px-1 pb-2 pt-1">{children}</FadeRail>
     </section>
   );
 }
@@ -192,10 +192,11 @@ export function ExperienceFeed({ listings, near, place, radius, query = "", onCl
       {booking && <BookingModal key={booking.id} listing={booking} onClose={closeBooking} />}
       <ActivityChips group={cat} value={filters} onChange={setFilters} />
       <div className="mt-10 flex items-center justify-between gap-3">
-        <p className="text-[14px] text-[#6b6b6b]">
+        {/* The browse view (map off, nothing searched or filtered) is curated rows, so a total count says nothing there. */}
+        {mapOn || q || cat || filters.activities.length > 0 || filters.times.length > 0 || filters.day !== null ? <p className="text-[14px] text-[#6b6b6b]">
           <span className="font-medium text-[#000a14]">{pool.length} {pool.length === 1 ? "experience" : "experiences"}</span> near {near}
           {(filters.activities.length > 0 || filters.times.length > 0 || filters.day !== null) && <> · <button onClick={() => setFilters(NO_FILTERS)} className="font-medium text-[#000a14] underline underline-offset-4">Clear filters</button></>}
-        </p>
+        </p> : <span />}
         <div className="flex items-center gap-4">
         {(mapOn || q) && pool.length > 1 && <SortMenu value={by} onChange={setSort} disabled={sortOff} />}
         <label className="flex cursor-pointer select-none items-center gap-2.5 text-[14px] font-medium">

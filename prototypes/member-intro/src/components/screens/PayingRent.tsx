@@ -1,63 +1,65 @@
 "use client";
 
 import { useRef } from "react";
-import { CheckBadge, House, Platform } from "@/components/Art";
+import { RentPaidScene } from "@/components/LineArt";
 import { gsap, useGSAP } from "@/lib/gsap";
 
-/** Screen 1: a short "Paying your rent…" moment that resolves to a check, then moves on. */
+/**
+ * Screen 1: the house draws itself in while rent is paying, coins float up around it,
+ * then a blue check lands on it, "Rent paid", and the flow moves on.
+ */
 export default function PayingRent({ onDone }: { onDone: () => void }) {
   const root = useRef<HTMLDivElement>(null);
 
   useGSAP(
     () => {
-      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      if (reduce) {
-        gsap.set("[data-check-badge]", { scale: 1, opacity: 1 });
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         gsap.set("[data-paying]", { opacity: 0 });
         gsap.set("[data-paid]", { opacity: 1, y: 0 });
         const t = gsap.delayedCall(1.4, onDone);
         return () => t.kill();
       }
 
-      const bob = gsap.to("[data-house]", { y: -10, duration: 1.1, ease: "sine.inOut", repeat: -1, yoyo: true, paused: true });
-      gsap
-        .timeline()
-        .from("[data-platform]", { scale: 0.8, opacity: 0, duration: 0.7, ease: "back.out(1.6)" })
-        .from("[data-house]", { y: -60, opacity: 0, duration: 0.7, ease: "bounce.out" }, "-=0.35")
-        .add(() => { bob.play(); })
-        .from("[data-paying]", { opacity: 0, y: 10, duration: 0.4 }, "-=0.4")
-        .fromTo("[data-ripple]", { scale: 0.6, opacity: 0.8 }, { scale: 1.6, opacity: 0, duration: 1, stagger: 0.25, ease: "power1.out", immediateRender: false }, "-=0.2")
-        .fromTo("[data-check-badge]", { scale: 0, opacity: 0, rotate: -30 }, { scale: 1, opacity: 1, rotate: 0, duration: 0.55, ease: "back.out(2.2)", immediateRender: false }, "+=0.1")
-        .from("[data-check]", { drawSVG: "0%", duration: 0.35, ease: "power2.out" }, "-=0.25")
-        .to("[data-paying]", { opacity: 0, y: -8, duration: 0.25 }, "<")
-        .fromTo("[data-paid]", { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.35, immediateRender: false }, "<0.1")
-        .to(root.current, { opacity: 0, scale: 0.98, duration: 0.4, ease: "power2.in" }, "+=0.7")
+      const floats: gsap.core.Tween[] = [];
+      const float = () => {
+        gsap.utils.toArray<SVGElement>("[data-coin], [data-accent]").forEach((el, i) => {
+          floats.push(
+            gsap.to(el, { y: i % 2 ? 7 : -7, rotate: i % 2 ? 4 : -4, duration: 2 + i * 0.35, ease: "sine.inOut", repeat: -1, yoyo: true }),
+          );
+        });
+      };
+
+      gsap.set("[data-check-mark]", { opacity: 0 });
+      const tl = gsap.timeline();
+      tl.from("[data-house] [data-draw]", { drawSVG: "0%", duration: 0.9, stagger: 0.06, ease: "power2.inOut" })
+        .from("[data-house] [data-draw]", { fillOpacity: 0, duration: 0.5, stagger: 0.04 }, 0.45)
+        .from("[data-house]", { y: 14, duration: 1, ease: "power3.out" }, 0)
+        .from("[data-coin]", { y: 40, opacity: 0, scale: 0.6, transformOrigin: "50% 50%", duration: 0.7, stagger: 0.1, ease: "back.out(1.8)" }, 0.5)
+        .from("[data-accent]", { scale: 0, opacity: 0, transformOrigin: "50% 50%", duration: 0.5, stagger: 0.1, ease: "back.out(2.4)" }, 0.8)
+        .add(float, 1.3)
+        .from("[data-paying]", { opacity: 0, y: 10, duration: 0.4 }, 0.3)
+        // The check drops in and settles with a little overshoot.
+        .fromTo(
+          "[data-check-mark]",
+          { opacity: 0, y: -90, rotate: -18, scale: 0.7 },
+          { opacity: 1, y: 0, rotate: 0, scale: 1, duration: 0.75, ease: "back.out(1.7)", immediateRender: false },
+          2.1,
+        )
+        .to("[data-house]", { y: 4, duration: 0.12, yoyo: true, repeat: 1, ease: "power1.out" }, 2.55)
+        .to("[data-paying]", { opacity: 0, y: -8, duration: 0.25 }, 2.3)
+        .fromTo("[data-paid]", { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.35, immediateRender: false }, 2.4)
+        .to(root.current, { opacity: 0, y: -10, duration: 0.4, ease: "power2.in" }, "+=0.9")
         .call(onDone);
+
+      return () => floats.forEach((f) => f.kill());
     },
     { scope: root },
   );
 
   return (
     <div ref={root} className="flex flex-1 flex-col items-center justify-center pb-16">
-      <div className="relative h-[320px] w-[380px]">
-        {[0, 1, 2].map((i) => (
-          <span
-            key={i}
-            data-ripple
-            className="absolute bottom-0 left-1/2 h-[140px] w-[360px] -translate-x-1/2 rounded-[50%] border-2 border-blue opacity-0"
-          />
-        ))}
-        <div data-platform className="absolute bottom-0 left-1/2 w-[360px] -translate-x-1/2">
-          <Platform className="w-full drop-shadow-[0_18px_30px_rgba(95,182,245,0.35)]" />
-        </div>
-        <div data-house className="absolute bottom-[80px] left-1/2 w-[170px] -translate-x-1/2">
-          <House className="w-full drop-shadow-[0_14px_18px_rgba(62,143,224,0.3)]" />
-          <div data-check-badge className="absolute -top-1 -right-4 w-[60px] scale-0 opacity-0">
-            <CheckBadge className="w-full drop-shadow-[0_6px_12px_rgba(63,194,124,0.4)]" />
-          </div>
-        </div>
-      </div>
-      <div className="relative mt-10 h-9 text-center text-[26px] font-semibold tracking-[-0.02em]" role="status">
+      <RentPaidScene className="stage-fit w-[min(440px,80vw)]" />
+      <div className="relative mt-8 h-9 w-full text-center text-[26px] font-semibold tracking-[-0.02em]" role="status">
         <p data-paying className="ellipsis absolute inset-x-0 whitespace-nowrap">Paying your rent</p>
         <p data-paid className="absolute inset-x-0 whitespace-nowrap opacity-0">Rent paid</p>
       </div>

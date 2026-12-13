@@ -263,7 +263,7 @@ input[type="range"].slider::-moz-range-thumb {
 
 /* ---------- Member intro ---------- */
 
-/* Soft blue backdrop with a faint lavender blush, after the brand blue #99D5FF */
+/* Light blue backdrop in the brand blue #99D5FF and lighter tints of it */
 .backdrop {
   position: fixed;
   inset: 0;
@@ -274,13 +274,13 @@ input[type="range"].slider::-moz-range-thumb {
 .backdrop span {
   position: absolute;
   border-radius: 999px;
-  filter: blur(90px);
-  opacity: 0.85;
+  filter: blur(100px);
+  opacity: 0.5;
   animation: drift 18s ease-in-out infinite alternate;
 }
 .backdrop .b1 { width: 62vw; height: 52vw; left: -18vw; bottom: -26vw; background: #99d5ff; }
-.backdrop .b2 { width: 46vw; height: 40vw; left: 30vw; bottom: -24vw; background: #e2dcff; animation-delay: -6s; }
-.backdrop .b3 { width: 50vw; height: 44vw; right: -16vw; bottom: -22vw; background: #c9e9ff; animation-delay: -12s; }
+.backdrop .b2 { width: 46vw; height: 40vw; left: 30vw; bottom: -26vw; background: #cdeaff; animation-delay: -6s; }
+.backdrop .b3 { width: 50vw; height: 44vw; right: -16vw; bottom: -24vw; background: #bfe4ff; animation-delay: -12s; }
 .backdrop .b4 { width: 34vw; height: 30vw; right: 8vw; top: -18vw; background: #eef7ff; opacity: 0.9; }
 @keyframes drift {
   from { transform: translate3d(0, 0, 0) scale(1); }

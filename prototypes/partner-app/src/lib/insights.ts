@@ -1,0 +1,283 @@
+import "server-only";
+import crypto from "node:crypto";
+import { and, asc, eq, gte } from "drizzle-orm";
+import { db, studios, classSessions, bookings, listings, recommendations, visitHistory, automations } from "@/db";
+import { forecastSession, miles } from "./engine";
+import { liveListingsFor, results } from "./partner";
+
+// Everything the four partner tabs show. Revenue, bookings, fill and
+// recommendations come from the local database. CRM names, campaigns,
+// competitors and automation stats are simulated and labeled in the UI.
+
+const DAY = 86400000;
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Deterministic 0..1 from a string, so simulated data is stable per studio. */
+function h01(s: string) {
+  return parseInt(crypto.createHash("sha256").update(s).digest("hex").slice(0, 8), 16) / 0xffffffff;
+}
+
+function studioOr404(studioId: string) {
+  return db.select().from(studios).where(eq(studios.id, studioId)).get();
+}
+
+// ---------------- Home ----------------
+
+export function overview(studioId: string) {
+  const studio = studioOr404(studioId);
+  if (!studio) return null;
+  const now = Date.now();
+  const all = db.select().from(bookings).where(eq(bookings.studioId, studioId)).all();
+  const in30 = all.filter((b) => new Date(b.createdAt).getTime() >= now - 30 * DAY);
+  const prev30 = all.filter((b) => { const t = new Date(b.createdAt).getTime(); return t < now - 30 * DAY && t >= now - 60 * DAY; });
+  const revenue30 = r2(in30.reduce((a, b) => a + b.pricePaid, 0));
+
+  // Cumulative revenue by day for the sparkline.
+  const daily: number[] = Array.from({ length: 30 }, () => 0);
+  for (const b of in30) {
+    const i = 29 - Math.floor((now - new Date(b.createdAt).getTime()) / DAY);
+    if (i >= 0 && i < 30) daily[i] += b.pricePaid;
+  }
+  let run = 0;
+  const cumulative = daily.map((d) => r2((run += d)));
+
+  // Projection for the next 30 days, in three honest parts.
+  const live = liveListingsFor(studioId).filter((l) => l.status === "live" && new Date(l.session.startsAt).getTime() > now);
+  const postedUnsold = r2(live.reduce((a, l) => a + l.seats * l.pointsPrice * 0.0125, 0) * 0.7);
+  const pending = db.select().from(recommendations)
+    .where(and(eq(recommendations.studioId, studioId), eq(recommendations.status, "pending"))).all();
+  const pendingUsd = r2(pending.reduce((a, r) => a + r.estimatedImpactUsd, 0));
+  const pace = revenue30; // same pace as the last 30 days
+
+  // The next three classes and what (if anything) needs a decision.
+  const sessions = db.select().from(classSessions).where(eq(classSessions.studioId, studioId)).orderBy(asc(classSessions.startsAt)).all();
+  const next3 = sessions.filter((s) => new Date(s.startsAt).getTime() > now).slice(0, 3).map((s) => {
+    const f = forecastSession(s, sessions);
+    const rec = pending.find((r) => r.targetSessionId === s.id);
+    const listing = live.find((l) => l.sessionId === s.id);
+    return {
+      id: s.id, title: s.title, startsAt: s.startsAt, booked: s.booked, capacity: s.capacity,
+      forecastPct: Math.round(f.fill * 100), reason: f.reason,
+      listing: listing ? { seats: listing.seats, seatsPosted: listing.seatsPosted, pointsPrice: listing.pointsPrice } : null,
+      recId: rec?.id ?? null,
+    };
+  });
+
+  return {
+    revenue30, revenuePrev30: r2(prev30.reduce((a, b) => a + b.pricePaid, 0)),
+    seats30: in30.length, newCustomers30: in30.filter((b) => b.isNewCustomer).length,
+    cumulative,
+    projection: { pace, postedUnsold, pendingUsd, total: r2(pace + postedUnsold + pendingUsd) },
+    next3,
+  };
+}
+
+// ---------------- Reports ----------------
+
+const COMPETITOR_NAMES: Record<string, string[]> = {
+  pottery: ["Mudroom Clay Lab", "Second Fire Studio", "Avenue C Ceramics"],
+  fitness: ["Ironside Athletic", "Loisaida Barre", "Bowery Boxing Co."],
+  printmaking: ["Letterpress East", "Halftone Collective", "Pine St. Print Lab"],
+  tufting: ["Loop & Pile", "Yarn Garage"],
+  cooking: ["Clinton Street Cooks", "Little Pantry School"],
+};
+
+export function reports(studioId: string) {
+  const studio = studioOr404(studioId);
+  if (!studio) return null;
+  const now = Date.now();
+  const all = db.select().from(bookings).where(eq(bookings.studioId, studioId)).all();
+
+  // Open Seats revenue by week, last 6 weeks.
+  const weekly = Array.from({ length: 6 }, (_, k) => {
+    const end = now - (5 - k) * 7 * DAY, start = end - 7 * DAY;
+    const wk = all.filter((b) => { const t = new Date(b.createdAt).getTime(); return t >= start && t < end; });
+    return { label: new Date(start).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" }), usd: r2(wk.reduce((a, b) => a + b.pricePaid, 0)), seats: wk.length };
+  });
+
+  const tender = { points: 0, biltCash: 0, card: 0 } as Record<string, number>;
+  for (const b of all) tender[b.paidWith] = (tender[b.paidWith] ?? 0) + b.pricePaid;
+
+  // Fill by class over the last 6 weeks, and the lift on nights with an Open Seats drop.
+  const sessions = db.select().from(classSessions)
+    .where(and(eq(classSessions.studioId, studioId), gte(classSessions.startsAt, new Date(now - 42 * DAY).toISOString()))).all()
+    .filter((s) => new Date(s.startsAt).getTime() < now);
+  const listed = new Set(db.select({ sid: listings.sessionId }).from(listings).all().map((x) => x.sid));
+  const byTitle = new Map<string, { title: string; cap: number; booked: number; n: number; price: number; osBooked: number }>();
+  for (const s of sessions) {
+    const e = byTitle.get(s.title) ?? { title: s.title, cap: 0, booked: 0, n: 0, price: s.cashPrice, osBooked: 0 };
+    e.cap += s.capacity; e.booked += s.booked; e.n += 1;
+    if (listed.has(s.id)) e.osBooked += 1;
+    byTitle.set(s.title, e);
+  }
+  const classes = [...byTitle.values()].map((e) => ({
+    title: e.title, fillPct: Math.round((e.booked / e.cap) * 100), sessions: e.n, cashPrice: e.price, openSeatsNights: e.osBooked,
+  })).sort((a, b) => a.fillPct - b.fillPct);
+
+  const counts = new Map<string, number>();
+  for (const b of all) counts.set(b.memberRef, (counts.get(b.memberRef) ?? 0) + 1);
+
+  // Competitors: other studios in our data with the same category, plus simulated ones.
+  const avgPrice = classes.length ? r2(classes.reduce((a, c) => a + c.cashPrice, 0) / classes.length) : 0;
+  const yourFill = classes.length ? Math.round(classes.reduce((a, c) => a + c.fillPct, 0) / classes.length) : 0;
+  const real = db.select().from(studios).where(eq(studios.category, studio.category)).all().filter((s) => s.id !== studio.id).map((s) => {
+    const ss = db.select().from(classSessions).where(eq(classSessions.studioId, s.id)).all().filter((x) => new Date(x.startsAt).getTime() < now);
+    const cap = ss.reduce((a, x) => a + x.capacity, 0), bk = ss.reduce((a, x) => a + x.booked, 0);
+    return { name: s.name, miles: r2(miles(studio, s)), avgPrice: ss.length ? r2(ss.reduce((a, x) => a + x.cashPrice, 0) / ss.length) : 0,
+      fillPct: cap ? Math.round((bk / cap) * 100) : 0, biltPartner: s.isBiltPartner, memberShare: Math.round(8 + h01(s.id) * 20), simulated: false };
+  });
+  const fake = (COMPETITOR_NAMES[studio.category] ?? []).map((name) => ({
+    name, miles: r2(0.3 + h01(name + "mi") * 1.2), avgPrice: Math.round(avgPrice * (0.8 + h01(name + "p") * 0.5)),
+    fillPct: Math.round(45 + h01(name + "f") * 45), biltPartner: h01(name + "b") > 0.7, memberShare: Math.round(5 + h01(name + "s") * 25), simulated: true,
+  }));
+  const competitors = [
+    { name: studio.name, miles: 0, avgPrice, fillPct: yourFill, biltPartner: studio.isBiltPartner, memberShare: Math.round(12 + h01(studio.id) * 20), simulated: false, you: true },
+    ...[...real, ...fake].map((c) => ({ ...c, you: false })),
+  ].sort((a, b) => b.fillPct - a.fillPct);
+
+  return {
+    totals: {
+      revenue: r2(all.reduce((a, b) => a + b.pricePaid, 0)), seats: all.length,
+      newCustomers: all.filter((b) => b.isNewCustomer).length, repeatVisitors: [...counts.values()].filter((n) => n > 1).length,
+    },
+    weekly, tender, classes, competitors, fill: results(studioId),
+  };
+}
+
+// ---------------- CRM ----------------
+
+const FIRST = ["Maya", "Jordan", "Priya", "Sam", "Elena", "Theo", "Aisha", "Marcus", "Lena", "Diego", "Hana", "Owen", "Rosa", "Kai", "Nora", "Felix", "Imani", "Leo", "Zoe", "Ravi", "Clara", "Eli", "Tess", "Malik", "June", "Arlo", "Sofia", "Ben", "Yara", "Nico"];
+const SOURCES = ["Square", "Walk-in", "Referral", "Instagram", "ClassPass"];
+
+export type Contact = {
+  ref: string; name: string; source: string; visits: number; lastVisitDays: number; firstVisitDays: number;
+  spendUsd: number; viaOpenSeats: boolean;
+};
+
+export function crm(studioId: string) {
+  const studio = studioOr404(studioId);
+  if (!studio) return null;
+  const now = Date.now();
+  const visits = db.select().from(visitHistory).where(eq(visitHistory.studioId, studioId)).all();
+  const bks = db.select().from(bookings).where(eq(bookings.studioId, studioId)).all();
+  const price = db.select().from(classSessions).where(eq(classSessions.studioId, studioId)).get()?.cashPrice ?? 40;
+
+  const map = new Map<string, { times: number[]; os: number; spend: number }>();
+  for (const v of visits) {
+    const e = map.get(v.memberRef) ?? { times: [], os: 0, spend: 0 };
+    e.times.push(new Date(v.visitedAt).getTime()); e.spend += price; map.set(v.memberRef, e);
+  }
+  for (const b of bks) {
+    const e = map.get(b.memberRef) ?? { times: [], os: 0, spend: 0 };
+    e.times.push(new Date(b.createdAt).getTime()); e.os += 1; e.spend += b.pricePaid; map.set(b.memberRef, e);
+  }
+
+  const contacts: Contact[] = [...map.entries()].map(([ref, e]) => {
+    // Visit history only goes back 6 weeks; regulars get simulated older visits.
+    const older = e.os ? 0 : Math.floor(h01(ref + "o") * 14);
+    const last = Math.max(...e.times), first = Math.min(...e.times);
+    const viaOs = e.os > 0;
+    return {
+      ref: ref.slice(0, 6),
+      // Open Seats guests are Bilt members: identity stays hashed. Studio's own customers show a simulated name.
+      name: viaOs ? `Bilt member #${ref.slice(0, 4)}` : `${FIRST[Math.floor(h01(ref) * FIRST.length)]} ${String.fromCharCode(65 + Math.floor(h01(ref + "l") * 26))}.`,
+      source: viaOs ? "Open Seats" : SOURCES[Math.floor(h01(ref + "s") * SOURCES.length)],
+      visits: e.times.length + older,
+      lastVisitDays: Math.max(0, Math.round((now - last) / DAY)),
+      firstVisitDays: Math.round((now - first) / DAY) + (older ? older * 9 : 0),
+      spendUsd: r2(e.spend + older * price),
+      viaOpenSeats: viaOs,
+    };
+  });
+
+  const spendSorted = [...contacts].sort((a, b) => b.spendUsd - a.spendUsd);
+  const vipCut = spendSorted[Math.max(0, Math.floor(contacts.length * 0.12) - 1)]?.spendUsd ?? Infinity;
+  const segments = [
+    { key: "new", label: "New members", desc: "First visit in the last 30 days", test: (c: Contact) => c.firstVisitDays <= 30 },
+    { key: "risk", label: "At risk of churning", desc: "3+ visits, nothing booked in 14+ days", test: (c: Contact) => c.visits >= 3 && c.lastVisitDays >= 14 },
+    { key: "vip", label: "High-priority relationships", desc: "Top 12% by lifetime spend", test: (c: Contact) => c.spendUsd >= vipCut },
+    { key: "converted", label: "Open Seats converts", desc: "Came through Open Seats and came back", test: (c: Contact) => c.viaOpenSeats && c.visits >= 2 },
+    { key: "regular", label: "Regulars", desc: "Booked in the last 14 days, 4+ visits", test: (c: Contact) => c.visits >= 4 && c.lastVisitDays < 14 },
+  ].map((s) => {
+    const members = contacts.filter(s.test).sort((a, b) => b.spendUsd - a.spendUsd);
+    return {
+      key: s.key, label: s.label, desc: s.desc, count: members.length,
+      avgSpend: members.length ? r2(members.reduce((a, c) => a + c.spendUsd, 0) / members.length) : 0,
+      avgVisits: members.length ? Math.round((members.reduce((a, c) => a + c.visits, 0) / members.length) * 10) / 10 : 0,
+      contacts: members,
+    };
+  });
+
+  const sources: Record<string, number> = {};
+  for (const c of contacts) sources[c.source] = (sources[c.source] ?? 0) + 1;
+  return { total: contacts.length, segments, sources };
+}
+
+// ---------------- Marketing & automations ----------------
+
+type Channel = "bilt" | "sms" | "email" | "instagram";
+
+export function marketing(studioId: string) {
+  const studio = studioOr404(studioId);
+  if (!studio) return null;
+  const k = studio.id;
+  const now = Date.now();
+  const defs: { name: string; channel: Channel; audience: string; status: "active" | "scheduled" }[] = [
+    { name: "Open Seats: weeknight drops", channel: "bilt", audience: "Bilt members within 1 mi", status: "active" },
+    { name: "December gift cards", channel: "email", audience: "All contacts", status: "active" },
+    { name: "Last-minute seats", channel: "sms", audience: "Opted-in regulars", status: "active" },
+    { name: "Studio reel: behind the wheel", channel: "instagram", audience: "Followers + lookalikes", status: "active" },
+    { name: "New year, new class", channel: "email", audience: "Lapsed + at risk", status: "scheduled" },
+  ];
+  const campaigns = defs.map((d, i) => {
+    const seed = k + d.name;
+    const sent = d.status === "scheduled" ? 0 : Math.round((d.channel === "instagram" ? 3000 : d.channel === "bilt" ? 1400 : 300) * (0.6 + h01(seed) * 0.8));
+    const openRate = d.channel === "sms" ? 0.92 : d.channel === "bilt" ? 0.38 : d.channel === "email" ? 0.41 : 0.22;
+    const opened = Math.round(sent * openRate * (0.85 + h01(seed + "o") * 0.3));
+    const clicked = Math.round(opened * (0.08 + h01(seed + "c") * 0.14));
+    const booked = Math.round(clicked * (0.1 + h01(seed + "b") * 0.25));
+    const daily = Array.from({ length: 14 }, (_, j) => (sent ? Math.round(booked / 14 * (0.4 + h01(seed + j) * 1.2) * 10) / 10 : 0));
+    return {
+      id: `cmp_${i}`, ...d, startedDaysAgo: d.status === "scheduled" ? -9 : Math.round(3 + h01(seed + "d") * 20),
+      sent, opened, clicked, booked, revenueUsd: Math.round(booked * (30 + h01(seed + "r") * 25)), daily,
+    };
+  });
+  // The Bilt app campaign is Open Seats itself: use the real bookings from the last 30 days.
+  const os30 = db.select().from(bookings).where(and(eq(bookings.studioId, studioId), gte(bookings.createdAt, new Date(now - 30 * DAY).toISOString()))).all();
+  const bilt = campaigns.find((c) => c.channel === "bilt");
+  if (bilt) {
+    bilt.booked = os30.length;
+    bilt.revenueUsd = Math.round(os30.reduce((a, b) => a + b.pricePaid, 0));
+    bilt.clicked = Math.max(bilt.clicked, bilt.booked * 3);
+    bilt.daily = Array.from({ length: 14 }, (_, j) => os30.filter((b) => Math.floor((now - new Date(b.createdAt).getTime()) / DAY) === 13 - j).length);
+  }
+  const autos = db.select().from(automations).where(eq(automations.studioId, studioId)).all();
+  const byChannel: Record<string, number> = {};
+  for (const c of campaigns) byChannel[c.channel] = (byChannel[c.channel] ?? 0) + c.revenueUsd;
+  for (const a of autos) byChannel[a.channel] = (byChannel[a.channel] ?? 0) + a.revenueUsd;
+  return { campaigns, automations: autos, byChannel, asOf: new Date(now).toISOString() };
+}
+
+export type AutomationPatch = { status?: "running" | "paused"; waitHours?: number; message?: string; offerPoints?: number | null };
+
+export function updateAutomation(studioId: string, id: string, patch: AutomationPatch) {
+  const a = db.select().from(automations).where(and(eq(automations.id, id), eq(automations.studioId, studioId))).get();
+  if (!a) throw new Error("Automation not found");
+  const set: Partial<typeof a> = { updatedAt: new Date().toISOString() };
+  if (patch.status === "running" || patch.status === "paused") set.status = patch.status;
+  if (patch.waitHours !== undefined) {
+    if (!Number.isInteger(patch.waitHours) || patch.waitHours < 0 || patch.waitHours > 336) throw new Error("Wait must be 0 to 336 hours");
+    set.waitHours = patch.waitHours;
+  }
+  if (patch.message !== undefined) {
+    const m = patch.message.trim();
+    if (!m || m.length > 320) throw new Error("Message must be 1 to 320 characters");
+    set.message = m;
+  }
+  if (patch.offerPoints !== undefined) {
+    if (patch.offerPoints !== null && (!Number.isInteger(patch.offerPoints) || patch.offerPoints < 0 || patch.offerPoints > 50000)) throw new Error("Offer must be 0 to 50,000 pts");
+    set.offerPoints = patch.offerPoints;
+  }
+  db.update(automations).set(set).where(eq(automations.id, id)).run();
+  return db.select().from(automations).where(eq(automations.id, id)).get()!;
+}

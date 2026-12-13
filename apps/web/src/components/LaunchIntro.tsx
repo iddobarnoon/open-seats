@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon, Wordmark } from "./Shell.tsx";
 import { dollars, points } from "../lib/format.ts"
 
+const INTRO_RATE = 2.6
+const FADE_MS = 400 / INTRO_RATE
 const SCENES = [
   { label: "Open Seats", ms: 2400 },
   { label: "Introducing", ms: 7500 },
@@ -10,7 +12,7 @@ const SCENES = [
   { label: "First dibs", ms: 6200 },
   { label: "Your week", ms: 8000 },
   { label: "Make it yours", ms: 0 }, // waits for "Get started"
-];
+].map(scene => ({ ...scene, ms: scene.ms / INTRO_RATE }))
 export const d = (ms: number) => ({ animationDelay: `${ms}ms` });
 
 export const Title = ({ children, sub, delay = 0 }: { children: React.ReactNode; sub?: React.ReactNode; delay?: number }) => (
@@ -196,23 +198,43 @@ export function LaunchIntro({ onDone }: { onDone: () => void }) {
   const [i, setI] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches ? SCENES.length - 1 : 0);
   const [leaving, setLeaving] = useState(false);
   const last = SCENES.length - 1;
-  const finish = useCallback(() => { setLeaving(true); setTimeout(onDone, 400); }, [onDone]);
+  const sceneRef = useRef<HTMLDivElement>(null)
+  const finish = () => setLeaving(true)
+
+  useLayoutEffect(() => {
+    const scene = sceneRef.current
+    if (!scene) return
+    for (const animation of scene.getAnimations({ subtree: true })) {
+      animation.playbackRate = INTRO_RATE
+    }
+    const video = scene.querySelector("video")
+    if (video) {
+      video.defaultPlaybackRate = INTRO_RATE
+      video.playbackRate = INTRO_RATE
+    }
+  }, [i])
 
   useEffect(() => {
-    if (i === last) return;
+    if (!leaving) return
+    const timer = setTimeout(onDone, FADE_MS)
+    return () => clearTimeout(timer)
+  }, [leaving, onDone])
+
+  useEffect(() => {
+    if (leaving || i === last) return;
     const t = setTimeout(() => setI(i + 1), SCENES[i]?.ms);
     return () => clearTimeout(t);
-  }, [i, last]);
+  }, [i, last, leaving]);
 
   const scene = [<Logo key="0" />, <Hero key="1" />, <EmptySeats key="2" />, <MapScene key="3" />, <FirstDibs key="4" />, <WeekFills key="5" />, <MakeItYours key="6" onStart={finish} />][i];
 
   return (
-    <div className={`fixed inset-0 z-50 flex flex-col bg-white text-[#000a14] transition-opacity duration-400 ${leaving ? "opacity-0" : "opacity-100"}`}>
+    <div style={{ transitionDuration: `${FADE_MS}ms` }} className={`fixed inset-0 z-50 flex flex-col bg-white text-[#000a14] transition-opacity ${leaving ? "opacity-0" : "opacity-100"}`}>
 
       <div className="absolute right-0 top-0 z-10 px-8 py-6">
         <button onClick={finish} className="text-[13px] text-[#6b6b6b] underline underline-offset-4">Skip intro</button>
       </div>
-      <div key={i} className="flex flex-1 items-center justify-center px-8">{scene}</div>
+      <div key={i} ref={sceneRef} className="flex flex-1 items-center justify-center px-8">{scene}</div>
 
       <div className="absolute inset-x-0 bottom-7 mx-auto flex w-[min(360px,86vw)] gap-1.5">
         {SCENES.map((s, k) => (

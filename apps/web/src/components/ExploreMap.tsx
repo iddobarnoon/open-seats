@@ -253,7 +253,7 @@ function Row({ l, origin, on, selected, onSelect, onHover, onBook }: {
         </span>
         <span className="flex items-center gap-1.5">
           <AskBell ctx={{ kind: "listing", id: l.id, title: l.title, place: `${l.merchantName} · ${l.neighborhood}`, ...(coverImage(l) ? { img: coverImage(l) ?? "" } : { bg: "#f0f0f0", glyph: "🎟️" }), prompts: ["Hold 2 seats for me", "Is it good for a first-timer?", "Find something similar but cheaper", "What else is near there after?"] }} />
-          <button onClick={onBook} className="h-8 rounded-full border border-[#2f6aa3] px-4 text-[13px] font-medium text-[#2f6aa3] transition-colors hover:bg-[#f0f7fe]">Book</button>
+          <button onClick={onBook} className="h-8 rounded-full border border-[#000a14] px-4 text-[13px] font-medium text-[#000a14] transition-colors hover:bg-[#f5f5f5]">Book</button>
         </span>
       </div>
     </article>

@@ -62,7 +62,7 @@ function Card({ l, fav, onSave, onBook, miles, tag, tone }: { miles:number; tag:
           <span className="text-[17px] font-semibold">{l.pointsPrice ? points(l.pointsPrice) : l.openSeatPriceCents ? dollars(l.openSeatPriceCents) : "Free"}</span>
           <span className="flex items-baseline gap-1.5 text-[12px] text-[#6b6b6b]">{l.pointsPrice ? <>or {l.openSeatPriceCents ? dollars(l.openSeatPriceCents) : "free"}{l.discountPct > 0 && <span className="text-[#8f9294] line-through">{dollars(l.listPriceCents)}</span>}</> : "Free entry"}</span>
         </span>
-        <button onClick={onBook} className="grid h-8 shrink-0 place-items-center rounded-full border border-[#2f6aa3] px-5 text-[13px] font-medium text-[#2f6aa3] transition-colors hover:bg-[#f0f7fe]">Book</button>
+        <button onClick={onBook} className="grid h-8 shrink-0 place-items-center rounded-full border border-[#000a14] px-5 text-[13px] font-medium text-[#000a14] transition-colors hover:bg-[#f5f5f5]">Book</button>
       </div>
     </article>
   );
@@ -126,7 +126,7 @@ function MapCard({ count, near, onOpen }: { count: number; near: string; onOpen:
         <h3 className="text-[17px] font-medium leading-6">Search with map</h3>
         <p className="mt-0.5 text-[14px] text-[#6b6b6b]">All {count} experiences near {near}, by distance</p>
         <div className="mt-auto flex justify-end border-t border-dashed border-[#e3e5e8] pt-3">
-          <button onClick={onOpen} className="flex h-9 items-center gap-2 rounded-full border border-[#2f6aa3] px-4 text-[14px] font-medium text-[#2f6aa3] transition-colors hover:bg-[#f0f7fe]">
+          <button onClick={onOpen} className="flex h-9 items-center gap-2 rounded-full border border-[#000a14] px-4 text-[14px] font-medium text-[#000a14] transition-colors hover:bg-[#f5f5f5]">
             <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden><path d="m2.5 5 5-2 5 2 5-2v12l-5 2-5-2-5 2V5ZM7.5 3v12M12.5 5v12" /></svg>
             Show map
           </button>

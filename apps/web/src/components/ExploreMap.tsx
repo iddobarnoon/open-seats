@@ -5,7 +5,9 @@ import { useTimeZone } from "../api/queries.ts"
 import type { Listing } from "../api/types.ts"
 import { useNow } from "../lib/clock.ts"
 import { ratingFor } from "../lib/demo.ts"
-import { coordsFor, coverImage, type Coordinates } from "../lib/discovery.ts"
+import { Art } from "../shared.tsx"
+import { listingImage } from "../lib/experiencePhotos.ts"
+import { coordsFor, type Coordinates } from "../lib/discovery.ts"
 import { AskBell } from "./Ask.tsx"
 import { dollars, points } from "../lib/format.ts"
 import { shortDuration, formatTime, dayLabel, toMillis } from "../lib/time.ts"
@@ -236,7 +238,7 @@ function Row({ l, origin, on, selected, onSelect, onHover, onBook }: {
       onClick={e => { if (!(e.target instanceof Element && e.target.closest("button"))) onSelect() }}
       aria-current={selected || undefined}
       className={`flex cursor-pointer gap-4 rounded-[20px] p-3 ring-inset transition-colors ${selected ? "bg-[#f0f7fe] ring-[1.5px] ring-[#5aa2e6]" : on ? "bg-[#f8f8f8]" : "hover:bg-[#f8f8f8]"}`}>
-      <button onClick={onBook} aria-label={`Book ${l.title}`} className="h-[92px] w-[92px] shrink-0 overflow-hidden rounded-[14px] bg-[#f0f0f0]">{coverImage(l) && <img src={coverImage(l) ?? undefined} alt="" loading="lazy" className="size-full object-cover" />}</button>
+      <button onClick={onBook} aria-label={`Book ${l.title}`} className="h-[92px] w-[92px] shrink-0 overflow-hidden rounded-[14px] bg-[#f0f0f0]"><Art listing={l} small /></button>
       <div className="flex min-w-0 flex-1 flex-col">
         <p className="truncate text-[12.5px] text-[#6b6b6b]">{dayLabel(start, now, zone)} · {formatTime(start, zone)}{end ? ` · ${shortDuration(end - start)}` : ""}</p>
         <p className="truncate text-[15px] font-medium">{l.title}</p>
@@ -252,7 +254,7 @@ function Row({ l, origin, on, selected, onSelect, onHover, onBook }: {
           {l.pointsPrice > 0 && <span className="text-[11.5px] text-[#6b6b6b]">or {l.openSeatPriceCents ? dollars(l.openSeatPriceCents) : "free"}</span>}
         </span>
         <span className="flex items-center gap-1.5">
-          <AskBell ctx={{ kind: "listing", id: l.id, title: l.title, place: `${l.merchantName} · ${l.neighborhood}`, ...(coverImage(l) ? { img: coverImage(l) ?? "" } : { bg: "#f0f0f0", glyph: "🎟️" }), prompts: ["Hold 2 seats for me", "Is it good for a first-timer?", "Find something similar but cheaper", "What else is near there after?"] }} />
+          <AskBell ctx={{ kind: "listing", id: l.id, title: l.title, place: `${l.merchantName} · ${l.neighborhood}`, img: listingImage(l), prompts: ["Hold 2 seats for me", "Is it good for a first-timer?", "Find something similar but cheaper", "What else is near there after?"] }} />
           <button onClick={onBook} className="h-8 rounded-full border border-[#000a14] px-4 text-[13px] font-medium text-[#000a14] transition-colors hover:bg-[#f5f5f5]">Book</button>
         </span>
       </div>

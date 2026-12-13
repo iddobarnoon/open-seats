@@ -10,7 +10,7 @@ import { chatEntry, messages, suggestions, type Question, type Thread } from "..
 import { checkoutThread } from "../concierge/checkout.ts"
 import { Answer } from "../concierge/Answer.tsx"
 import { nowMs, useNow } from "../lib/clock.ts"
-import { listingImage } from "../lib/discovery.ts"
+import { listingImage } from "../lib/experiencePhotos.ts"
 import { relativeTime } from "../lib/time.ts"
 
 function Bubble({ question }: { question: Question }) {

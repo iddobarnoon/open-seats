@@ -1,24 +1,6 @@
 import type { MemberPreferences } from "@open-seats/domain"
-import type { Category, Listing } from "../api/types.ts"
+import type { Listing } from "../api/types.ts"
 import { formatWeekday, localHour, toMillis } from "./time.ts"
-
-const photos: Partial<Record<Category, string>> = {
-  cooking: "ramen", social: "supper", fitness: "pilates", music: "gig", talk: "bookstore", wellness: "sauna"
-}
-
-export function listingImage(listing: Listing) {
-  const photo = photos[listing.category]
-  return listing.imageUrl ?? (photo ? `/img/${photo}.webp` : null)
-}
-
-/**
- * The photo for a listing on the Book an Experience page: only its own scraped photo.
- * Listings without one show a plain gray box. The stock category photos looked random,
- * and the live version fills these in with photos pulled from the web.
- */
-export function coverImage(listing: Listing): string | null {
-  return listing.imageUrl ?? null
-}
 
 export { matchesInterests } from "@open-seats/domain/Discovery"
 

@@ -7,9 +7,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useApi } from "../api/context.tsx"
 import { keys } from "../api/queries.ts"
 import type { Member, MeView } from "../api/types.ts"
-import { Notice } from "../shared.tsx"
+import { Art, Notice } from "../shared.tsx"
 import { useNow } from "../lib/clock.ts"
-import { coordsFor, coverImage, matchesInterests, fitsSchedule, milesFrom, type Coordinates } from "../lib/discovery.ts"
+import { coordsFor, matchesInterests, fitsSchedule, milesFrom, type Coordinates } from "../lib/discovery.ts"
+import { listingImage } from "../lib/experiencePhotos.ts"
 import { formatWhen, toMillis, dayLabel } from "../lib/time.ts"
 import { points, dollars, seatsLeft } from "../lib/format.ts"
 import { ratingFor } from "../lib/demo.ts"
@@ -34,15 +35,14 @@ const ROCKET = <svg viewBox="0 0 24 24" width="13" height="13" fill="none" strok
 function Card({ l, fav, onSave, onBook, miles, tag, tone }: { miles:number; tag:string; tone:string; l: Listing; fav: boolean; onSave: () => void; onBook: () => void }) {
   const zone = useTimeZone()
   const now = useNow()
-  const image = coverImage(l)
   const rating = ratingFor(l)
   const tagCls = tone === "gold" ? "bg-[#99d5ff] text-[#000a14]" : tone === "sky" ? "bg-[#f0f7fe] text-[#2f6aa3]" : "bg-white text-[#000a14]"
   return (
     <article className="flex w-[min(330px,82vw)] shrink-0 snap-start flex-col overflow-hidden rounded-[20px] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.06),0_0_0_1px_#eceff1]">
       <div className="relative m-1.5 h-[176px] overflow-hidden rounded-[16px]">
-        <button onClick={onBook} aria-label={`Book ${l.title}`} className="block size-full bg-[#f0f0f0]">{image && <img src={image} alt="" loading="lazy" className="size-full object-cover" />}</button>
+        <button onClick={onBook} aria-label={`Book ${l.title}`} className="block size-full bg-[#f0f0f0]"><Art listing={l} small /></button>
       {tag && <span className={`pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-medium ${tagCls}`}>{tag === "Top pick" && ROCKET}{tag}</span>}
-      {l.seatsLeft !== null && <span className={`pointer-events-none absolute right-3.5 top-3.5 text-[13px] font-normal ${image ? "text-white" : "text-[#6b6b6b]"}`}>{seatsLeft(l.seatsLeft)}</span>}
+      {l.seatsLeft !== null && <span className="pointer-events-none absolute top-0 right-0 rounded-bl-[60px] bg-radial-[at_top_right] from-black/65 to-transparent pt-3.5 pr-3.5 pb-8 pl-10 text-[13px] font-normal text-white [text-shadow:0_1px_4px_#0009]">{seatsLeft(l.seatsLeft)}</span>}
       </div>
       <div className="flex flex-1 flex-col px-4 pb-2 pt-2">
         <div className="flex items-start justify-between gap-3">
@@ -51,7 +51,7 @@ function Card({ l, fav, onSave, onBook, miles, tag, tone }: { miles:number; tag:
             <button onClick={onSave} aria-label={fav ? "Unsave" : "Save"} aria-pressed={fav} className={`grid size-8 place-items-center rounded-full transition-[color,transform] hover:bg-[#f5f5f5] active:scale-90 ${fav ? "text-[#e0483e]" : "text-[#6b6b6b] hover:text-[#000a14]"}`}>
               <svg viewBox="0 0 24 24" width="19" height="19" fill={fav ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={fav ? "animate-[pop_.3s_ease-out]" : ""}><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" /></svg>
             </button>
-            <AskBell ctx={{ kind: "listing", id: l.id, title: l.title, place: `${l.merchantName} · ${l.neighborhood}`, ...(image ? {img:image} : {bg:"#efe6da",glyph:"🎟️"}), prompts: ["Hold 2 seats for me", "Is it good for a first-timer?", "Find something similar but cheaper", "What else is near there after?"] }} />
+            <AskBell ctx={{ kind: "listing", id: l.id, title: l.title, place: `${l.merchantName} · ${l.neighborhood}`, img: listingImage(l), prompts: ["Hold 2 seats for me", "Is it good for a first-timer?", "Find something similar but cheaper", "What else is near there after?"] }} />
           </div>
         </div>
         <p className="mt-1 text-[13.5px] text-[#6b6b6b]">{rating && <span className="mr-1.5 inline-flex items-center gap-1 font-medium text-[#000a14]"><svg viewBox="0 0 20 20" width="12" height="12" fill="currentColor" aria-hidden><path d="m10 1.5 2.6 5.4 5.9.8-4.3 4.1 1 5.8L10 14.8l-5.2 2.8 1-5.8L1.5 7.7l5.9-.8L10 1.5Z" /></svg>{rating.score.toFixed(1)} <span className="font-normal text-[#6b6b6b]">({rating.count})</span></span>}{rating && <span className="mr-1.5 text-[#d0d3d6]">|</span>}{formatWhen(toMillis(l.startsAt),now,zone)} <span className="mx-1.5 text-[#d0d3d6]">|</span> {milesLabel(miles, true) ?? l.neighborhood}</p>
@@ -275,9 +275,9 @@ export function ExperienceFeed({ listings, near, place, radius, query = "", onCl
       {covered.length > 0 && <Row title="Covered by your Bilt Cash" sub={`${dollars(cash)} available`}>{cards(covered, "sky")}</Row>}
       {!cat && (
         <Row title="Opens if neighbors want it" sub="Partners add these once enough people commit">
-          <div className="w-[300px] shrink-0"><PledgeCard joined={saved.pledges} onToggle={pledge} studio="Kiln & Co." cls="Thursday 7 PM wheel throwing" when="Greenpoint · weekly" have={5} need={8} tone="linear-gradient(135deg,#d9c3a5,#8a6a48)" /></div>
-          <div className="w-[300px] shrink-0"><PledgeCard joined={saved.pledges} onToggle={pledge} studio="Loop Studio" cls="Sunday morning tufting" when="Bushwick · twice a month" have={3} need={6} tone="linear-gradient(135deg,#e7c6d7,#a46a8a)" /></div>
-          <div className="w-[300px] shrink-0"><PledgeCard joined={saved.pledges} onToggle={pledge} studio="Casa Ritmo" cls="Bachata for two, Fridays" when="Harlem · weekly" have={9} need={10} tone="linear-gradient(135deg,#f0a58e,#b5482c)" /></div>
+          <div className="w-[300px] shrink-0"><PledgeCard joined={saved.pledges} onToggle={pledge} studio="Kiln & Co." cls="Thursday 7 PM wheel throwing" when="Greenpoint · weekly" have={5} need={8} category="pottery" /></div>
+          <div className="w-[300px] shrink-0"><PledgeCard joined={saved.pledges} onToggle={pledge} studio="Loop Studio" cls="Sunday morning tufting" when="Bushwick · twice a month" have={3} need={6} category="tufting" /></div>
+          <div className="w-[300px] shrink-0"><PledgeCard joined={saved.pledges} onToggle={pledge} studio="Casa Ritmo" cls="Bachata for two, Fridays" when="Harlem · weekly" have={9} need={10} category="dance" /></div>
         </Row>
       )}
       {later.length > 0 && <Row title="Coming up this week">{cards(later,"later")}</Row>}

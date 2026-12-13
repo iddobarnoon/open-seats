@@ -1,12 +1,15 @@
+import type { Category } from "../api/types.ts"
+import { experiencePhoto } from "../lib/experiencePhotos.ts"
+
 /* "Commit to open" (Kaya, Dec 12, community moment): a partner adds a class once enough neighbors commit. Nobody pays
    unless it opens, and even then the concierge holds the seat and asks before paying. Counts are sample data. */
-export function PledgeCard({ joined, onToggle, studio, cls, when, have, need, tone }: { joined: readonly string[]; onToggle: (key:string) => void; studio: string; cls: string; when: string; have: number; need: number; tone: string }) {
+export function PledgeCard({ joined, onToggle, studio, cls, when, have, need, category }: { joined: readonly string[]; onToggle: (key:string) => void; studio: string; cls: string; when: string; have: number; need: number; category: Category }) {
   const key = studio + "/" + cls
   const inn = joined.includes(key)
   const n = have + (inn ? 1 : 0);
   return (
     <article className="flex flex-col overflow-hidden rounded-[20px] border border-[#e1e3e4] bg-white">
-      <div className="h-[84px]" style={{ background: tone }} />
+      <img className="h-[84px] w-full object-cover" src={experiencePhoto({ title: cls, category })} alt="" loading="lazy" />
       <div className="flex flex-1 flex-col gap-2.5 p-4">
         <span className="self-start rounded-full border-[1.5px] border-[#e0ccac] px-2.5 py-0.5 text-[12px] font-medium text-gold">Opens if {need} neighbors commit</span>
         <div><p className="text-[16px] font-medium leading-tight">{cls}</p><p className="mt-1 text-[12.5px] text-[#6b6b6b]">{studio} · {when}</p></div>

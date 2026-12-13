@@ -6,7 +6,7 @@ import { useTimeZone } from "./api/queries.ts"
 import type { Listing, Order } from "./api/types.ts"
 import { categoryLabel } from "./lib/category.ts"
 import { useNow } from "./lib/clock.ts"
-import { listingImage } from "./lib/discovery.ts"
+import { experiencePhoto, listingImage } from "./lib/experiencePhotos.ts"
 import { relativeTime, toMillis } from "./lib/time.ts"
 
 export const Notice = ({ error }: { error: unknown }) =>
@@ -52,10 +52,11 @@ const tones = {
 }
 
 export function Art({ listing, small }: { listing: Listing; small?: boolean }) {
-  const [broken, setBroken] = useState("")
-  const image = listingImage(listing)
-  return image && image !== broken ? (
-    <img src={image} alt="" className="h-full w-full object-cover" loading="lazy" onError={() => setBroken(image)} />
+  const [broken, setBroken] = useState<readonly string[]>([])
+  const preferred = listingImage(listing)
+  const image = broken.includes(preferred) ? experiencePhoto(listing) : preferred
+  return !broken.includes(image) ? (
+    <img src={image} alt="" className="h-full w-full object-cover" loading="lazy" onError={() => setBroken(previous => [...previous, image])} />
   ) : (
     <span className="flex h-full w-full items-end p-4" style={{ background: tones[listing.category] }}>
       {!small && <span className="text-[28px] font-semibold tracking-[-0.03em] text-black/25">{categoryLabel(listing.category)}</span>}

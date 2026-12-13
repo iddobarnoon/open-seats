@@ -6,11 +6,10 @@ import { useMe, useOrder, useOrderCache, useTimeZone } from "../api/queries.ts"
 import type { Listing, OrderView } from "../api/types.ts"
 import { useNow } from "../lib/clock.ts"
 import { ratingFor } from "../lib/demo.ts"
-import { coverImage } from "../lib/discovery.ts"
 import { dollars, points } from "../lib/format.ts"
 import { formatLongDate, formatTime, toMillis } from "../lib/time.ts"
 import { reservationStatus } from "../lib/reservation.ts"
-import { Notice } from "../shared.tsx"
+import { Art, Notice } from "../shared.tsx"
 
 type Method = "points" | "cash" | "card"
 
@@ -76,7 +75,7 @@ export function BookingModal({ listing: l, onClose }: { listing: Listing; onClos
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4 animate-[os-fade_.2s_ease-out]" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={`Book ${l.title}`} onClick={e => e.stopPropagation()} className="flex max-h-[92dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-[28px] bg-white shadow-[0_24px_60px_rgba(0,10,20,0.25)] animate-[os-ask-in_.3s_cubic-bezier(0.32,0.72,0,1)]">
         <div className="relative h-[140px] shrink-0 bg-[#f0f0f0]">
-          {coverImage(l) && <img src={coverImage(l) ?? undefined} alt="" className="size-full object-cover" />}
+          <Art listing={l} small />
           <button onClick={onClose} aria-label="Close" className="absolute right-3 top-3 grid size-9 place-items-center rounded-full bg-white/95 shadow-[0_2px_8px_rgba(0,0,0,0.12)]">
             <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M5 5l10 10M15 5 5 15" /></svg>
           </button>

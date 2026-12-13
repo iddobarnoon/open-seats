@@ -39,3 +39,6 @@ Explore, Listing, Seat agent, Design system, Process.
 - The handoff names no colors or type. The look is a quiet black-and-white default until Kaya picks a direction.
 - Keep the doc's exact UI labels ("Hold my seat", "Watch for a seat", "Let me know", "Hold it for me", "Create watch", "Set a watch for the next release").
 - A hold, a payment and a booking are three separate events; nothing on these screens should imply a hold charged anything.
+- Concierge chat generative UI: `GENUI.md` is the engineering handoff (block catalog, rules, safety, test cases in
+  `src/lib/genui.ts` and `src/lib/cases.ts`). From now on (Kaya, Dec 13), every chat design change updates it in the
+  same step, and `npx tsx --tsconfig tsconfig.json scripts/check-genui.ts` must pass.

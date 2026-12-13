@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { RoundBtn } from "@/components/desktop/Shell";
 import { AskBell, FadeRail } from "@/components/desktop/Ask";
 import { L } from "@/components/directions/Kit";
-import { Art } from "@/components/SeatCard";
+import { Art, photoOf } from "@/components/SeatCard";
 import { PledgeCard } from "@/components/PledgeCard";
 import { LISTINGS, pointsFor, type Listing } from "@/lib/listings";
 
@@ -44,10 +44,10 @@ function Card({ l, tag, tone = "white" }: { l: Listing; tag?: string; tone?: "wh
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0"><p className="truncate text-[16px] font-medium">{l.merchant} · {l.neighborhood}</p><p className="truncate text-[14px] text-[#000a14]">{l.title}</p></div>
           <div className="-mr-1 flex shrink-0 items-center gap-1">
-            <button onClick={() => setFav(!fav)} aria-label={fav ? "Unsave" : "Save"} aria-pressed={fav} className={`grid size-8 place-items-center rounded-full transition-[color,transform] hover:bg-[#f5f5f5] active:scale-90 ${fav ? "text-[#e0483e]" : "text-[#6b6b6b] hover:text-[#000a14]"}`}>
+            <button onClick={() => setFav(!fav)} aria-label={fav ? "Unsave" : "Save"} aria-pressed={fav} className={`grid size-8 place-items-center rounded-full transition-[color,transform] hover:bg-[#f5f5f5] active:scale-90 ${fav ? "text-[#f04e6a]" : "text-[#6b6b6b] hover:text-[#000a14]"}`}>
               <svg viewBox="0 0 24 24" width="19" height="19" fill={fav ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={fav ? "animate-[pop_.3s_ease-out]" : ""}><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" /></svg>
             </button>
-            <AskBell ctx={{ kind: "listing", id: l.id, title: l.title, place: `${l.merchant} · ${l.neighborhood}`, img: l.image, bg: l.image ? undefined : "#efe6da", glyph: l.image ? undefined : "🎟️", prompts: ["Hold 2 seats for me", "Is it good for a first-timer?", "Find something similar but cheaper", "What else is near there after?"] }} />
+            <AskBell ctx={{ kind: "listing", id: l.id, title: l.title, place: `${l.merchant} · ${l.neighborhood}`, img: photoOf(l), bg: l.image ? undefined : "#efe6da", glyph: l.image ? undefined : "🎟️", prompts: ["Hold 2 seats for me", "Is it good for a first-timer?", "Find something similar but cheaper", "What else is near there after?"] }} />
           </div>
         </div>
         <p className="mt-1 text-[13.5px] text-[#6b6b6b]">{when(l)} {TIME[l.id] ?? ""} <span className="mx-1.5 text-[#d0d3d6]">|</span> {MILES[l.neighborhood] ?? "1 mi"}</p>

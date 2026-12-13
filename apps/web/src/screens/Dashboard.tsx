@@ -8,7 +8,7 @@ import { CATS, CategoryTabs, ExperienceFeed } from "../components/ExperienceFeed
 import { LocationPicker, type Place } from "../components/LocationPicker.tsx"
 import { Result } from "../shared.tsx"
 import { ACTIVITIES, activitiesFor, NO_FILTERS, WhenField, whenLabel, type FilterState } from "../components/Filters.tsx"
-import { SearchSuggest, suggest, type Suggestion } from "../components/SearchSuggest.tsx"
+import { readRecent, remember, SearchSuggest, suggest, type Suggestion } from "../components/SearchSuggest.tsx"
 import { useNow } from "../lib/clock.ts"
 import { expiringCashFor } from "../lib/demo.ts"
 import { dollars, points } from "../lib/format.ts"
@@ -39,6 +39,7 @@ export function Dashboard() {
   const [query, setQuery] = useState("")
   const [suggesting, setSuggesting] = useState(false)
   const [hint, setHint] = useState(-1)
+  const [recents, setRecents] = useState(readRecent)
   const [filters, setFilters] = useState<FilterState>(NO_FILTERS)
   const [cat, setCat] = useState<string | null>(null)
   // Two views. Explore (the default) is curated card rows. Results is every match as a list next to a
@@ -125,8 +126,10 @@ export function Dashboard() {
   const now = useNow()
   const expiring = expiringCashFor(cash, now, zone)
   const pickedWhen = whenLabel(filters, now, zone)
-  const hints = suggesting ? suggest(text, listings.data ?? [], now, zone) : []
+  const hintGroups = suggesting ? suggest(text, listings.data ?? [], now, zone, recents) : []
+  const hints = hintGroups.flatMap(group => group.items)
   const search = (value: string) => {
+    if (value.trim()) setRecents(remember(`q:${value.trim()}`))
     setText(value.trim())
     setQuery(value.trim())
     setSuggesting(false)
@@ -136,6 +139,7 @@ export function Dashboard() {
   }
   const pickHint = (item: Suggestion) => {
     if (item.kind === "category" || item.kind === "activity") {
+      setRecents(remember(item.recent))
       setText("")
       setQuery("")
       setCat(item.cat)
@@ -196,7 +200,7 @@ export function Dashboard() {
                 {(text || query) && <button type="button" aria-label="Clear search" onMouseDown={e => e.preventDefault()} onClick={() => { setText(""); setQuery(""); setHint(-1); searchRef.current?.focus() }} className="grid size-6 shrink-0 place-items-center rounded-full bg-[#f0f0f0] text-[#6b6b6b] hover:bg-[#e6e6e6]"><svg viewBox="0 0 20 20" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M5 5l10 10M15 5 5 15" /></svg></button>}
               </span>
             </label>
-            {suggesting && hints.length > 0 && <SearchSuggest items={hints} active={hint} heading={text.trim() ? null : "Popular near you"} onPick={pickHint} />}
+            {suggesting && hints.length > 0 && <SearchSuggest groups={hintGroups} active={hint} onPick={pickHint} />}
             </div>
             <span className="h-9 w-px shrink-0 bg-[#e6e8ea]" />
             <div id="location" className="relative min-w-0 flex-1 basis-0">

@@ -19,7 +19,8 @@ export const makeCatalog = Effect.fn("Marketplace.catalog")(function*(store: Sto
     const first = yield* store.firstMember
     if (Option.isSome(first)) return first.value
     return yield* store.insertMember({
-      displayName: "Bilt member", email: null, phone: null, homeNeighborhood: "New York", interests: []
+      displayName: "Bilt member", email: null, phone: null, homeNeighborhood: "New York", interests: [], preferences: null,
+      saved: { listings: [], pledges: [] }
     })
   }))
   const currentMember = store.firstMember.pipe(Effect.map(Option.getOrThrow))
@@ -30,7 +31,9 @@ export const makeCatalog = Effect.fn("Marketplace.catalog")(function*(store: Sto
       email: patch.email === undefined ? current.email : patch.email,
       phone: patch.phone === undefined ? current.phone : patch.phone,
       homeNeighborhood: patch.homeNeighborhood ?? current.homeNeighborhood,
-      interests: patch.interests ?? current.interests
+      saved: patch.saved ?? current.saved,
+      interests: patch.interests ?? current.interests,
+      preferences: patch.preferences === undefined ? current.preferences : patch.preferences
     })
   }, store.transaction)
 
@@ -131,6 +134,14 @@ export const makeCatalog = Effect.fn("Marketplace.catalog")(function*(store: Sto
     })
     return yield* createWatchFromRule(text, rule)
   })
+  const setAutoHold = Effect.fn("Marketplace.setAutoHold")(function*(id: WatchId, autoHold: boolean) {
+    const watch = yield* getWatch(id)
+    if ((watch.status !== "active" && watch.status !== "paused") || watch.rule.autoHold === autoHold) return watch
+    yield* store.updateWatch(watch, { rule: { ...watch.rule, autoHold } })
+    yield* feed.publish({ kind: "watch", message: autoHold ? "Automatic holds enabled." : "Notify only.", watchId: id })
+    if (watch.status === "active" && autoHold) yield* runMatcher
+    return yield* getWatch(id)
+  }, store.transaction)
   const setWatchStatus = Effect.fn("Marketplace.setWatchStatus")(function*(id: WatchId, status: "active" | "paused" | "cancelled") {
     const watch = yield* getWatch(id)
     yield* store.updateWatch(watch, { status, fulfilledOrderId: null })
@@ -213,6 +224,6 @@ export const makeCatalog = Effect.fn("Marketplace.catalog")(function*(store: Sto
 
   return { currentMember, updateMember, getListing, searchListings, upsertDrafts, releaseSeats, updateListing,
     partnerListings: store.partnerListings, listWatches: store.allWatches, createWatch, createWatchFromRule,
-    setWatchStatus, hold, runMatcher, expireStartedListings, expireStaleWatches, repriceListings }
+    setAutoHold, setWatchStatus, hold, runMatcher, expireStartedListings, expireStaleWatches, repriceListings }
 })
 export type Catalog = Effect.Success<ReturnType<typeof makeCatalog>>

@@ -12,8 +12,9 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "5.3.1",
-    "@fontsource/instrument-serif": "5.3.1",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource/ibm-plex-serif": "^5.3.1",
     "@open-seats/domain": "workspace:*",
     "@tanstack/react-query": "5.108.7",
     "effect": "4.2.1",
@@ -22,10 +23,12 @@
     "react-router": "8.5.4"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "4.3.3",
     "@types/node": "^24",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "tailwindcss": "4.3.3",
     "typescript": "7.0.2",
     "vite": "8.4.2",
     "vitest": "5.1.2"

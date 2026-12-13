@@ -51,6 +51,7 @@ export class Marketplace extends Context.Service<Marketplace, {
   readonly listWatches: Effect.Effect<ReadonlyArray<Watch>>
   createWatch(text: string): Effect.Effect<Watch, IntentError | LlmError | ServiceNotConfigured>
   createWatchFromRule(prompt: string, rule: WatchRule): Effect.Effect<Watch>
+  setAutoHold(id: WatchId, autoHold: boolean): Effect.Effect<Watch, WatchNotFound>
   setWatchStatus(id: WatchId, status: "active" | "paused" | "cancelled"): Effect.Effect<Watch, WatchNotFound>
 
   readonly listOrders: Effect.Effect<ReadonlyArray<OrderWithListing>>

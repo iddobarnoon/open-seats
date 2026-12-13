@@ -736,6 +736,8 @@ const fixturesApi: OpenSeatsApi = {
             ...(payload.phone === undefined ? {} : { phone: payload.phone }),
             ...(payload.homeNeighborhood === undefined ? {} : { homeNeighborhood: payload.homeNeighborhood }),
             ...(payload.interests === undefined ? {} : { interests: payload.interests }),
+            saved: payload.saved ?? state.member.saved,
+            ...(payload.preferences === undefined ? {} : { preferences: payload.preferences }),
             updatedAt: at(nowMs())
           }
         }))
@@ -792,6 +794,10 @@ const fixturesApi: OpenSeatsApi = {
   watches: {
     list: () => respond(() => [...getState().watches].reverse()),
     create: (text) => respond(() => createWatch(text), 1100),
+    setAutoHold: (id, autoHold) => respond(() => {
+      const watch = findWatch(getState(), id)
+      return patchWatch(id, { rule: { ...watch.rule, autoHold } })
+    }),
     pause: (id) =>
       respond(() => {
         findWatch(getState(), id)

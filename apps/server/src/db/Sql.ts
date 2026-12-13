@@ -139,6 +139,14 @@ const migrations = SqliteMigrator.fromRecord({
   "0002_listing_supply": Effect.gen(function*() {
     const sql = yield* SqlClient.SqlClient
     yield* sql`CREATE TABLE listing_supply (listingId TEXT PRIMARY KEY, seats INTEGER)`
+  }),
+  "0003_member_preferences": Effect.gen(function*() {
+    const sql = yield* SqlClient.SqlClient
+    yield* sql`ALTER TABLE members ADD COLUMN preferences TEXT NOT NULL DEFAULT 'null'`
+  }),
+  "0004_member_saved": Effect.gen(function*() {
+    const sql = yield* SqlClient.SqlClient
+    yield* sql`ALTER TABLE members ADD COLUMN saved TEXT NOT NULL DEFAULT '{"listings":[],"pledges":[]}'`
   })
 })
 

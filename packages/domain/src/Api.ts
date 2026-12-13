@@ -172,6 +172,12 @@ export class WatchesGroup extends HttpApiGroup.make("watches")
       success: Watch.json,
       error: [IntentError, LlmError, ServiceNotConfigured]
     }),
+    HttpApiEndpoint.patch("setAutoHold", "/:id", {
+      params: { id: WatchId },
+      payload: Schema.Struct({ autoHold: Schema.Boolean }),
+      success: Watch.json,
+      error: WatchNotFound
+    }),
     HttpApiEndpoint.post("pause", "/:id/pause", {
       params: { id: WatchId },
       success: Watch.json,

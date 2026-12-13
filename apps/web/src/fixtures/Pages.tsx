@@ -9,13 +9,13 @@ export function FixtureCheckout() {
   const view = fixtureControls.orderSummary(id)
   if (!view) return <p>Sample order unavailable.</p>
   return (
-    <section className="panel">
-      <span className="eyebrow">Simulated checkout</span>
+    <section className="mx-auto max-w-[440px] rounded-[24px] border border-line p-6">
+      <span className="text-sm text-ink-2">Simulated checkout</span>
       <h1>{view.listing.title}</h1>
       <p>{dollars(view.order.amountCents)} · Local fixture order</p>
-      <div className="buttons">
+      <div className="mt-4 flex flex-col gap-3 text-center">
         <button
-          className="primary"
+          className="h-12 rounded-full bg-ink text-white"
           onClick={() => {
             fixtureControls.payCheckout(id)
             location.assign("/orders/" + id + "?checkout=success")
@@ -31,8 +31,8 @@ export function FixtureCheckout() {
 export function FixtureLiveView() {
   const [params] = useSearchParams()
   return (
-    <section className="panel">
-      <span className="eyebrow">Simulated merchant browser</span>
+    <section className="mx-auto max-w-[440px] rounded-[24px] border border-line p-6">
+      <span className="text-sm text-ink-2">Simulated merchant browser</span>
       <h2>{params.get("merchant")}</h2>
       <h3>{params.get("title")}</h3>
       <p>The sample booking is running in practice mode.</p>

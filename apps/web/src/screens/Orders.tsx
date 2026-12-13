@@ -9,53 +9,41 @@ import type { BookingInfo, OrderView } from "../api/types.ts"
 import { useNow } from "../lib/clock.ts"
 import { dollars, plural, points } from "../lib/format.ts"
 import { countdown, formatDateTime, toMillis } from "../lib/time.ts"
-import { labelStatus, Notice, PageHeading, Result } from "../shared.tsx"
+import { Art, labelStatus, Notice, PageHeading, Result } from "../shared.tsx"
 
 export function Orders() {
   const list = useOrders()
   const zone = useTimeZone()
   const now = useNow()
-  return (
-    <>
-      <PageHeading kicker="Member wallet" title="My seats" />
-      <Result query={list}>
-        {(orders) => {
-          const future = (v: OrderView) =>
-            toMillis(v.listing.startsAt) > now && !["expired", "cancelled", "refunded"].includes(v.order.status)
-          return orders.length ? (
-            [true, false].map((upcoming) => {
-              const rows = orders.filter((v) => future(v) === upcoming)
-              return (
-                rows.length > 0 && (
-                  <section className="order-group" key={String(upcoming)}>
-                    <h2>{upcoming ? "Upcoming" : "Past"}</h2>
-                    {rows.map(({ order, listing }) => (
-                      <Link className="order-row" key={order.id} to={"/orders/" + order.id}>
-                        <div className="date-block">{formatDateTime(toMillis(listing.startsAt), zone)}</div>
-                        <div>
-                          <h3>{listing.title}</h3>
-                          <span>
-                            {plural(order.quantity, "seat")} · {points(order.pointsPrice)}
-                          </span>
-                        </div>
-                        <strong className="badge">{labelStatus(order)}</strong>
-                        <span>→</span>
-                      </Link>
-                    ))}
-                  </section>
-                )
-              )
-            })
-          ) : (
-            <div className="empty">
-              <h3>Your held seats will appear here.</h3>
-              <Link to="/">Explore seats →</Link>
-            </div>
-          )
-        }}
-      </Result>
-    </>
-  )
+  return <div className="mx-auto w-full max-w-[760px] pb-20">
+    <PageHeading title="My seats" />
+    <Result query={list}>{orders => {
+      const future = (v: OrderView) => toMillis(v.listing.startsAt) > now && !["expired", "cancelled", "refunded"].includes(v.order.status)
+      if (!orders.length) return <p className="rounded-[20px] bg-subtle p-5 text-sm text-ink-2">Your held seats will appear here. <Link to="/" className="underline">Explore seats</Link></p>
+      return [true, false].map(upcoming => {
+        const rows = orders.filter(v => future(v) === upcoming)
+        return rows.length > 0 && <section key={String(upcoming)} className="mb-10">
+          <h2 className="mb-4 text-[20px] font-medium">{upcoming ? "Upcoming" : "Past"}</h2>
+          <div className="divide-y divide-white overflow-hidden rounded-[20px] bg-subtle">
+            {rows.map(view => <Link className="flex flex-wrap items-center justify-between gap-2 p-4 hover:bg-soft" key={view.order.id} to={"/orders/" + view.order.id}>
+              <OrderSummary view={view} zone={zone} />
+              <span className="rounded-full bg-white px-3 py-1 text-[12px] font-medium capitalize">{labelStatus(view.order)}</span>
+            </Link>)}
+          </div>
+        </section>
+      })
+    }}</Result>
+  </div>
+}
+
+function OrderSummary({view: {order,listing},zone}: {view: OrderView; zone: string}) {
+  return <div className="flex min-w-0 items-center gap-3">
+    <span className="size-14 shrink-0 overflow-hidden rounded-[12px]"><Art listing={listing} small /></span>
+    <span className="min-w-0">
+      <span className="block truncate text-[15px] font-medium">{listing.title}</span>
+      <span className="text-[12.5px] text-ink-2">{listing.merchantName} · {formatDateTime(toMillis(listing.startsAt),zone)} · {plural(order.quantity,"seat")}</span>
+    </span>
+  </div>
 }
 
 function BookingView({ booking, active }: { booking: BookingInfo; active: boolean }) {
@@ -87,8 +75,8 @@ function BookingView({ booking, active }: { booking: BookingInfo; active: boolea
     return () => window.removeEventListener("message", onMessage)
   }, [origin, booking.browserSessionId])
   return (
-    <section className="panel">
-      <span className="eyebrow">Merchant booking</span>
+    <section className="mt-6 flex flex-col gap-3 border-t border-line pt-5 text-sm">
+      <span className="text-[12px] text-ink-2">Merchant booking</span>
       <h2>
         {booking.outcome === "confirmed"
           ? "Booking confirmation"
@@ -100,17 +88,17 @@ function BookingView({ booking, active }: { booking: BookingInfo; active: boolea
       {active && !ended && address ? (
         <iframe
           ref={frame}
-          title="Live String browser"
+          className="aspect-video w-full rounded-[12px]" title="Live String browser"
           src={address.href}
           allow="clipboard-read; clipboard-write"
         />
       ) : (
         booking.screenshotPath && (
-          <img className="shot" src={api.files.url(booking.screenshotPath)} alt="Final merchant booking screen" />
+          <img className="w-full rounded-[12px]" src={api.files.url(booking.screenshotPath)} alt="Final merchant booking screen" />
         )
       )}
       {booking.steps.map((step, i) => (
-        <div className="activity" key={i}>
+        <div className="rounded-[12px] bg-subtle p-3" key={i}>
           <small>{formatDateTime(toMillis(step.at), zone)}</small>
           <p>{step.text}</p>
         </div>
@@ -122,11 +110,13 @@ function BookingView({ booking, active }: { booking: BookingInfo; active: boolea
 function OrderActions({
   view,
   checkoutReturn,
-  oneTap
+  oneTap,
+  onClose
 }: {
   view: OrderView
   checkoutReturn: string | null
   oneTap: boolean
+  onClose: (() => void) | undefined
 }) {
   const api = useApi()
   const cache = useOrderCache()
@@ -155,7 +145,7 @@ function OrderActions({
   const openCheckout = checkout.mutate
   useEffect(() => {
     if (auto.current || !payable) return
-    if (checkoutReturn === "success") {
+    if (!free && checkoutReturn === "success") {
       auto.current = true
       confirmPayment()
     } else if (oneTap && !free && remaining > 0) {
@@ -166,115 +156,61 @@ function OrderActions({
   const busy = confirm.isPending || checkout.isPending || update.isPending
   const state = labelStatus(order)
   const zone = useTimeZone()
-  const stage = payable
-    ? order.status === "held"
-      ? 0
-      : 1
-    : order.status === "paid"
-      ? 2
-      : order.status === "booking"
-        ? 3
-        : order.status === "confirmed"
-          ? 4
-          : -1
+  const active = payable && remaining > 0
+  const primary = "mt-4 h-12 w-full rounded-full bg-ink text-[15px] font-medium text-white disabled:opacity-50"
   return (
-    <>
-      <Link className="back" to="/orders">
-        ← My seats
-      </Link>
-      <PageHeading kicker="Your order" title={listing.title}>
-        <p>
-          {formatDateTime(toMillis(listing.startsAt), zone)} · {listing.merchantName}
-        </p>
-      </PageHeading>
-      <div className="split">
-        <div className="stack">
-          <section className="panel ticket-panel">
-            <span className="eyebrow">Order status</span>
-            <h2 className="status">{state}</h2>
-            {payable && (
-              <p>{remaining > 0 ? "Hold expires in " + countdown(remaining) : "The hold deadline has passed."}</p>
-            )}
-            {stage >= 0 && (
-              <ol className="timeline">
-                {["Held", "Checkout", "Paid", "Booking", "Result"].map((step, i) => (
-                  <li key={step} className={i <= stage ? "reached" : ""}>
-                    {step}
-                  </li>
-                ))}
-              </ol>
-            )}
-            {order.booking?.outcome === "dry_run_complete" && (
-              <p>The agent stopped before the final registration click.</p>
-            )}
-            {order.booking?.outcome === "ready_for_merchant_payment" && (
-              <p>The agent stopped at the merchant’s payment page.</p>
-            )}
-            {order.booking?.confirmationCode && (
-              <p>
-                Confirmation <strong>{order.booking.confirmationCode}</strong>
-              </p>
-            )}
-            {order.failureReason && <p>{order.failureReason}</p>}
-            {payable && checkoutReturn === "cancel" && <p>You returned from checkout before paying.</p>}
-            {payable && checkoutReturn === "expired" && (
-              <p>The checkout link expired. You can reopen it while the hold is active.</p>
-            )}
-            {payable && (
-              <div className="buttons">
-                {checkoutReturn === "success" || free ? (
-                  <button
-                    className="primary"
-                    disabled={busy || (free && remaining <= 0)}
-                    onClick={() => confirm.mutate()}
-                  >
-                    {confirm.isPending ? "Checking…" : free ? "Confirm free seat" : "Check payment again"}
-                  </button>
-                ) : (
-                  <button className="primary" disabled={busy || remaining <= 0} onClick={() => checkout.mutate()}>
-                    {checkout.isPending ? "Opening checkout…" : "Pay with Bilt Checkout"}
-                  </button>
-                )}
-                {checkoutReturn !== "success" && (
-                  <button disabled={busy} onClick={() => update.mutate("cancel")}>
-                    Cancel hold
-                  </button>
-                )}
-              </div>
-            )}
-            {order.status === "needs_attention" && (
-              <button disabled={busy} onClick={() => update.mutate("retryBooking")}>
-                Retry booking
-              </button>
-            )}
-            <Notice error={confirm.error ?? checkout.error ?? update.error} />
-          </section>
-          {order.booking && <BookingView booking={order.booking} active={order.status === "booking"} />}
-        </div>
-        <aside className="panel">
-          <span className="eyebrow">Seat summary</span>
-          <h2>{plural(order.quantity, "seat")}</h2>
-          <p>{listing.neighborhood}</p>
-          <hr />
-          <div className="prices">
-            <strong>{points(order.pointsPrice)}</strong>
-            <small>{dollars(order.amountCents)}</small>
-          </div>
-          <p className="fine">Bilt staging checkout. Test payments only. Your points balance stays the same.</p>
-          <Link to={"/listing/" + listing.id}>Listing details →</Link>
-        </aside>
+    <div className={onClose ? "max-h-[90vh] w-[min(440px,94vw)] overflow-auto rounded-[24px] bg-white p-6 shadow-2xl" : "mx-auto mb-10 w-full max-w-[440px] rounded-[24px] border border-line bg-white p-6"}>
+      <div className="flex items-center justify-between">
+        <h1 className="text-[18px] font-medium">{payable ? "Review held order" : "Your order"}</h1>
+        {onClose ? <button onClick={onClose} aria-label="Close" className="text-[20px] text-ink-2">×</button> : <Link to="/orders" aria-label="My seats" className="text-[20px] text-ink-2">×</Link>}
       </div>
-    </>
+      <Link className="mt-4 block rounded-[16px] bg-subtle p-3" to={"/listing/" + listing.id}>
+        <OrderSummary view={view} zone={zone} />
+      </Link>
+      <p role="status" className={`mt-3 text-[13px] font-medium ${active ? "text-good" : "capitalize"}`}>
+        {active ? `Held · not paid yet · ${countdown(remaining)} left` : payable ? "The hold deadline has passed." : state}
+      </p>
+      <div className="mt-5 flex justify-between text-[15px]"><span>Total</span><span className="font-medium">
+        {free ? "Free" : `${dollars(order.amountCents)} · ${points(order.pointsPrice)}`}
+      </span></div>
+      {payable && <>
+        {!free && <div className="mt-4 rounded-[14px] border border-ink p-3">
+          <p className="text-[14px] font-medium">Bilt Checkout</p>
+          <p className="text-[12.5px] text-ink-2">Staging only. Use a test card. Your points balance stays the same.</p>
+        </div>}
+        {checkoutReturn === "cancel" && <p className="mt-4 text-sm">You returned before paying.</p>}
+        {checkoutReturn === "expired" && <p className="mt-4 text-sm">The checkout link expired.</p>}
+        {checkoutReturn === "success" || free ? (
+          <button className={primary} disabled={busy || (free && !active)} onClick={() => confirm.mutate()}>
+            {confirm.isPending ? "Checking…" : free ? "Confirm free seat" : "Check payment again"}
+          </button>
+        ) : (
+          <button className={primary} disabled={busy || !active} onClick={() => checkout.mutate()}>
+            {checkout.isPending ? "Opening checkout…" : "Pay with Bilt Checkout"}
+          </button>
+        )}
+        <p className="mt-2 text-center text-[12px] text-ink-2">A hold is separate from payment and booking.</p>
+        {(free || checkoutReturn !== "success") && <button className="mt-2 h-8 w-full text-[13.5px] text-ink-2" disabled={busy} onClick={() => update.mutate("cancel")}>Cancel hold</button>}
+      </>}
+      {order.failureReason && <p className="mt-4 text-sm">{order.failureReason}</p>}
+      {order.status === "needs_attention" && <button className={primary} disabled={busy} onClick={() => update.mutate("retryBooking")}>Retry booking</button>}
+      <Notice error={confirm.error ?? checkout.error ?? update.error} />
+      {order.booking?.outcome === "dry_run_complete" && <p className="mt-4 text-sm">Practice run only. The agent stopped before registration. No ticket was issued.</p>}
+      {order.booking?.outcome === "ready_for_merchant_payment" && <p className="mt-4 text-sm">The agent stopped at the merchant’s payment page.</p>}
+      {order.booking?.confirmationCode && <p className="mt-4 text-sm">Confirmation <strong>{order.booking.confirmationCode}</strong></p>}
+      {order.booking && <BookingView booking={order.booking} active={order.status === "booking"} />}
+    </div>
   )
 }
 
-export function OrderPage({ oneTap = false }: { oneTap?: boolean }) {
-  const id = OrderId.make(useParams().id ?? "")
+export function OrderPage({ oneTap = false, id: selected, onClose }: { oneTap?: boolean; id?: OrderId; onClose?: () => void }) {
+  const route = useParams()
+  const id = selected ?? OrderId.make(route.id ?? "")
   const order = useOrder(id)
   const [params] = useSearchParams()
   return (
     <Result query={order}>
-      {(view) => <OrderActions key={id} view={view} oneTap={oneTap} checkoutReturn={params.get("checkout")} />}
+      {(view) => <OrderActions key={id} view={view} oneTap={oneTap} onClose={onClose} checkoutReturn={selected ? null : params.get("checkout")} />}
     </Result>
   )
 }

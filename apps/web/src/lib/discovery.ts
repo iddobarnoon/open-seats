@@ -1,0 +1,55 @@
+import type { MemberPreferences } from "@open-seats/domain"
+import type { Category, Listing } from "../api/types.ts"
+import { formatWeekday, localHour, toMillis } from "./time.ts"
+
+const photos: Partial<Record<Category, string>> = {
+  cooking: "ramen", social: "supper", fitness: "pilates", music: "gig", talk: "bookstore", wellness: "sauna"
+}
+
+export function listingImage(listing: Listing) {
+  const photo = photos[listing.category]
+  return listing.imageUrl ?? (photo ? `/img/${photo}.webp` : null)
+}
+
+const topics: Record<string, Category> = {
+  "live music": "music", "supper clubs": "social", "author talks": "talk"
+}
+
+type Session = Pick<Listing, "category" | "title" | "tags" | "description" | "startsAt" | "seatsLeft" | "openSeatPriceCents">
+
+export function matchesInterests(listing: Session, interests: readonly string[]) {
+  const text = [listing.title, ...listing.tags, listing.description].join(" ").toLowerCase()
+  return interests.some((item) => {
+    const term = item.trim().toLowerCase()
+    return term && (listing.category === (topics[term] ?? term) || text.includes(term))
+  })
+}
+
+export function fitsSchedule(listing: Session, prefs: MemberPreferences, zone: string) {
+  const ms = toMillis(listing.startsAt)
+  const hour = localHour(ms, zone)
+  const slot = hour < 12 ? "Morning" : hour < 17 ? "Afternoon" : hour < 20 ? "Evening" : "Late"
+  return (prefs.availability.length === 0 || prefs.availability.includes(formatWeekday(ms, zone) + "-" + slot)) &&
+    (listing.seatsLeft === null || listing.seatsLeft >= prefs.partySize) &&
+    (prefs.budgetDollars === null || listing.openSeatPriceCents <= prefs.budgetDollars * 100)
+}
+
+type Coordinates = readonly [number, number]
+// Approximate neighborhood centers. The catalog supplies neighborhood names, not venue coordinates.
+const centers: Record<string, Coordinates> = {
+  "new york": [40.7359,-73.9911], "union square": [40.7359,-73.9911], "hudson yards": [40.754,-74.002],
+  "east village": [40.7265,-73.9815], "lower east side": [40.715,-73.984], "park slope": [40.672,-73.978],
+  williamsburg: [40.714,-73.958], gowanus: [40.674,-73.99], bushwick: [40.696,-73.918],
+  greenpoint: [40.73,-73.954], chelsea: [40.746,-74.001], harlem: [40.812,-73.946], astoria: [40.764,-73.923],
+  dumbo: [40.703,-73.989], "fort greene": [40.689,-73.975], "clinton hill": [40.689,-73.966],
+  chinatown: [40.715,-73.997], "murray hill": [40.748,-73.976], midtown: [40.755,-73.984], soho: [40.723,-74.002]
+}
+
+export function milesFrom(origin: string | Coordinates, neighborhood: string) {
+  const destination = neighborhood.toLowerCase().trim()
+  if (typeof origin === "string" && origin.toLowerCase().trim() === destination) return 0
+  const start = typeof origin === "string" ? centers[origin.toLowerCase().trim()] : origin
+  const end = centers[destination]
+  if (!start || !end) return Infinity
+  return Math.hypot((start[0] - end[0]) * 69, (start[1] - end[1]) * 52.3)
+}

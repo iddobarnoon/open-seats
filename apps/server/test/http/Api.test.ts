@@ -161,6 +161,39 @@ describe("me", () => {
       assert.isNull(me.profile)
     }).pipe(withApp))
 
+  it.effect("saves onboarding choices and preserves them across unrelated profile edits", () =>
+    Effect.gen(function*() {
+      const { client } = yield* TestApp
+      assert.isNull((yield* client.me.get()).member.preferences)
+      const preferences = {
+        availability: ["Tue-Morning", "Sat-Late"], partySize: 2, budgetDollars: 45, alerts: "weekly"
+      } as const
+      const updated = yield* client.me.update({ payload: { interests: ["Pilates"], preferences } })
+      assert.deepStrictEqual(updated.preferences, preferences)
+      yield* client.me.update({ payload: { displayName: "Alex" } })
+      const { member } = yield* client.me.get()
+      assert.deepStrictEqual(member.interests, ["Pilates"])
+      assert.deepStrictEqual(member.preferences, preferences)
+    }).pipe(withApp))
+
+  it.effect("rejects invalid onboarding choices without updating the member", () =>
+    Effect.gen(function*() {
+      const { request, client } = yield* TestApp
+      const valid = { availability: ["Sun-Late"], partySize: 1, budgetDollars: null, alerts: "every" }
+      for (const invalid of [
+        { availability: ["Mon-Night"] }, { availability: ["Fri-Evening", "Fri-Evening"] },
+        { partySize: 0 }, { budgetDollars: 12 }, { budgetDollars: 150 }, { alerts: "hourly" }
+      ]) {
+        const response = yield* request("/api/me", {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ preferences: { ...valid, ...invalid } })
+        })
+        assert.strictEqual(response.status, 400)
+      }
+      assert.isNull((yield* client.me.get()).member.preferences)
+    }).pipe(withApp))
+
   it.effect("update changes the member", () =>
     Effect.gen(function*() {
       const { client } = yield* TestApp
@@ -318,6 +351,10 @@ describe("watches", () => {
 
       assert.deepStrictEqual((yield* client.watches.list()).map((each) => each.id), [watch.id])
       assert.strictEqual((yield* client.watches.pause({ params: { id: watch.id } })).status, "paused")
+      const changed = yield* client.watches.setAutoHold({ params: { id: watch.id }, payload: { autoHold: !watch.rule.autoHold } })
+      assert.strictEqual(changed.status, "paused")
+      assert.strictEqual(changed.id, watch.id)
+      assert.strictEqual(changed.rule.autoHold, !watch.rule.autoHold)
       assert.strictEqual((yield* client.watches.resume({ params: { id: watch.id } })).status, "active")
       assert.strictEqual((yield* client.watches.cancel({ params: { id: watch.id } })).status, "cancelled")
     }).pipe(withApp))

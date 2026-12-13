@@ -1,0 +1,31 @@
+{
+  "_shapes": {
+    "task": "{id, date, area, title, status: 'Waiting on you'|'In progress'|'Next'|'Done', priority 1-5, need?}",
+    "feedback": "{id, date, area, title, kind: 'Working together'|'Speed'|'Polish'|'Other'|'Note', text, status: 'Open'|'In progress'|'Applied', screen?, pin?: {x, y, frame, path}, round, priority, pushed?, reply?, applied?}",
+    "screen": "{id, date, area, title, src, kind: 'Page'|'Image'|'Video', ask, from, status: 'Open'|'Approved', rounds: [{n, src, ask, date}], pushed?, fresh?, seen?}",
+    "decision": "{id, date, area, title, quote, where}",
+    "change": "{id, date, area, title}",
+    "archive": "{id, date, area, title, why}"
+  },
+  "tasks": [
+    { "id": "t1", "date": "2026-12-12", "area": "Explore", "title": "First look at Explore and the listing page", "status": "Waiting on you", "priority": 5, "need": "Your notes on the Explore and Listing screens in Review." },
+    { "id": "t2", "date": "2026-12-12", "area": "Seat agent", "title": "First look at the Seat agent", "status": "Waiting on you", "priority": 5, "need": "Your notes on the Seat agent screen in Review." },
+    { "id": "t3", "date": "2026-12-12", "area": "Design system", "title": "Pick a visual direction (colors, type)", "status": "Next", "priority": 3, "need": "The handoff names no colors or type; mockups use a quiet black-and-white default until you steer it." },
+    { "id": "t4", "date": "2026-12-12", "area": "Process", "title": "Get the real app (iddobarnoon/open-seats) on this laptop", "status": "Waiting on you", "priority": 3, "need": "Access to the private repo, so the mockups can move into apps/web." },
+    { "id": "t5", "date": "2026-12-12", "area": "Process", "title": "Set up the desk", "status": "Done", "priority": 3 }
+  ],
+  "feedback": [],
+  "screens": [
+    { "id": "s-explore", "date": "2026-12-12", "area": "Explore", "title": "Explore", "src": "/", "kind": "Page", "ask": "Does the feed read at a glance: when, where, how much, how many left? Are the filters in the right order?", "from": "Claude", "status": "Open", "rounds": [{ "n": 1, "src": "/", "ask": "Does the feed read at a glance: when, where, how much, how many left? Are the filters in the right order?", "date": "2026-12-12" }], "fresh": true },
+    { "id": "s-listing", "date": "2026-12-12", "area": "Listing", "title": "Listing and hold", "src": "/listing/wheel-101", "kind": "Page", "ask": "Try Hold my seat. Is it clear that a hold isn't a payment, and that the clock is running?", "from": "Claude", "status": "Open", "rounds": [{ "n": 1, "src": "/listing/wheel-101", "ask": "Try Hold my seat. Is it clear that a hold isn't a payment, and that the clock is running?", "date": "2026-12-12" }], "fresh": true },
+    { "id": "s-agent", "date": "2026-12-12", "area": "Seat agent", "title": "Seat agent", "src": "/agent", "kind": "Page", "ask": "Is the difference between Let me know and Hold it for me clear? Should the concierge chat lead, or the watch form?", "from": "Claude", "status": "Open", "rounds": [{ "n": 1, "src": "/agent", "ask": "Is the difference between Let me know and Hold it for me clear? Should the concierge chat lead, or the watch form?", "date": "2026-12-12" }], "fresh": true }
+  ],
+  "decisions": [
+    { "id": "d1", "date": "2026-12-12", "area": "Process", "title": "Iterate on a local desk for Open Seats", "quote": "I wanna build it on like a localhost type like desk situation. It could be like specifically for this project where I can just do design iteration", "where": "Claude Code, Dec 12" },
+    { "id": "d2", "date": "2026-12-12", "area": "Process", "title": "Start with Explore + listing and the Seat agent", "quote": "Explore + listing, Seat agent", "where": "Claude Code, Dec 12" }
+  ],
+  "changes": [
+    { "id": "c1", "date": "2026-12-12", "area": "Process", "title": "Set up the project and desk; built Explore, Listing and Seat agent from the Dec 12 handoff doc" }
+  ],
+  "archive": []
+}

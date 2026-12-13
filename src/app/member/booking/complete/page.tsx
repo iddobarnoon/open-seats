@@ -49,11 +49,11 @@ export default function Complete() {
         ) : state === "error" ? (
           <Card className="p-8"><p className="t-h3">We couldn&apos;t confirm that booking.</p><p className="mt-2 t-small text-muted">{msg}</p></Card>
         ) : d && (
-          <Card className="p-8">
+          <Card className="mo-slide-up p-10">
             <p className="t-label text-muted">You&apos;re booked</p>
             <h1 className="t-h1 mt-2">{d.session.title}</h1>
             <p className="t-body text-muted">{d.studio.name} · {d.when}</p>
-            <div className="mt-6 grid grid-cols-3 gap-4 rounded-2xl bg-secondary p-4 t-small">
+            <div className="mt-6 grid grid-cols-3 gap-4 rounded-[var(--radius-inset)] bg-secondary p-5 t-small">
               <div><p className="text-muted">Points</p><p className="t-mono">{pts(d.draft.pointsUsed)}</p></div>
               <div><p className="text-muted">Bilt Cash</p><p className="t-mono">{usd(d.draft.biltCashUsed)}</p></div>
               <div><p className="text-muted">Card</p><p className="t-mono">{usd(d.draft.cardUsd)}</p></div>

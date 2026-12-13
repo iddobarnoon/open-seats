@@ -62,9 +62,9 @@ export default function MemberPlan() {
           <>
             <CreditsTracker ctx={data.context} onRefresh={refresh} />
 
-            <section className="flex flex-col items-center py-8 text-center">
+            <section className="map-bg -mx-5 flex flex-col items-center px-5 py-16 text-center">
               <p className="t-label text-muted">Your Open Seats agent{data.plan.by === "claude" ? " · Claude" : ""}</p>
-              <p className="t-h1 mt-3 max-w-3xl">{data.plan.message}</p>
+              <p className="mo-slide-up t-display mt-3 max-w-3xl">{data.plan.message}</p>
               <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
                 <Button size="lg" onClick={bookAll} disabled={!picks.length}>Book all</Button>
                 <Button size="lg" variant="secondary" onClick={() => setOpen((o) => !o)}>{open ? "Hide" : "Why these?"}</Button>
@@ -89,9 +89,9 @@ export default function MemberPlan() {
                 No open seats posted near you yet. When a studio approves a fill, seats show up here.
               </Card>
             ) : (
-              <div className="grid gap-4 md:grid-cols-3">
+              <div className="grid gap-x-6 gap-y-12 md:grid-cols-3">
                 {picks.map((p, i) => (
-                  <ClassCard key={p.listing.listingId} l={p.listing} why={p.why}
+                  <ClassCard key={p.listing.listingId} index={i} l={p.listing} why={p.why}
                     action={<Button variant="secondary" onClick={() => swap(i)}>Swap one</Button>} />
                 ))}
               </div>

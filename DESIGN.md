@@ -43,7 +43,7 @@ One family, GT America VF, at weight 400 for everything including headings. Medi
 | H3 / card title | GT America VF | 24px / 28.8px (1.2) | 400 | -0.48px |
 | Body large (hero subhead) | GT America VF | 18px / 28px (1.56) | 400 | -0.32px |
 | Body / nav | GT America VF | 16px / 24px (1.5) | 400 | -0.32px |
-| Button | GT America VF | 14px *(inferred)* | 460 | -0.32px *(inferred)* |
+| Button | GT America VF | 13px / 16px (14px on large buttons) | 460 | -0.32px |
 | Small / card meta | GT America VF | 14px / 20px *(inferred)* | 400 | — |
 | Mono (stats, legal) | GT America Mono VF | 12px / 16px legal; ~48px for big stat numbers *(inferred)* | 400 | -0.32px |
 
@@ -64,7 +64,9 @@ Base unit 4px. Scale in use: 4, 8, 12, 16, 20, 24, 32, 48, 64, 80, 128.
 | Token | Value | Use |
 |-------|-------|-----|
 | `media` | 16px | Small media, logos |
+| `inset` | 24px | Panels inside cards (price box, edit form) |
 | `banner` | 28px | Inline promo banner, stat cards *(inferred)* |
+| `tile` | 32px | Class photo tiles |
 | `card-hero` | 56px | Hero carousel photo cards |
 | `squircle` | 66px | Feature photos ("Earn on housing" etc.) |
 | `max` | 9999px | Every button, nav pill, tags |
@@ -109,6 +111,34 @@ Pills only (9999px). The top nav is a white pill with `shadow-nav` holding four 
 - Proof row: grey press logos in one line under an "As seen in" caption.
 - Footer: three columns of small links, wordmark at the bottom left, social icons at the right, mono legal text.
 
+## Motion
+
+From a second extraction (designlang, 2026-12-13). bilt.com moves a lot, but briefly and softly.
+
+| Token | Value | Use |
+|-------|-------|-----|
+| `duration-instant` / `sm` / `md` / `lg` / `xl` | 70 / 200 / 300 / 500 / 800ms | Press feedback / button color / hover lift / entrances / long fades |
+| `ease-out-expo` | cubic-bezier(0.22, 1, 0.36, 1) | Button press, slide-up entrances |
+| `ease-out` | cubic-bezier(0, 0, 0.2, 1) | Card hover lift and shadow |
+| `ease-standard` | cubic-bezier(0.4, 0, 0.2, 1) | Color and opacity changes |
+| `ease-spring` | cubic-bezier(0.175, 0.885, 0.32, 1.275) | Round arrow buttons scaling on hover |
+
+- Entrances slide up 16px and fade in over 500ms; siblings stagger by about 70ms.
+- Hero cards land from 128px below, then drift ±0.6° forever.
+- Interactive cards lift 4px on hover with a larger soft shadow.
+- Everything turns off under `prefers-reduced-motion`.
+
+## Gradients
+
+Only on photos, never on UI chrome:
+- `grad-scrim`: transparent until 54%, then to 62% black at the bottom, behind white captions on photos.
+- `grad-sheen`: 21% white fading out by 64%, a soft highlight at the top of dark photo cards.
+- `grad-fade-up`: white rising from the bottom, fading the hero map illustration into the page.
+
+## Voice
+
+Friendly, addresses the reader as "you", headings in sentence case and short. CTA verbs on bilt.com: join, explore, get, sign up.
+
 ## Do
 
 - Use weight 400 for all headings and 460 only for buttons; never bold.
@@ -124,11 +154,12 @@ Pills only (9999px). The top nav is a white pill with `shadow-nav` holding four 
 - No colored UI accents: no brand-colored buttons, links or headings (the lime and blue tokens aren't used on the homepage).
 - No gradients on UI, and no background bands between sections.
 - No bold or semibold headings, and no all-caps headings.
-- No square or small-radius cards; nothing between 16px and 28px except the 28px banner.
+- No square or small-radius cards. Radii come only from 16 / 24 / 28 / 32 / 56 / 66 / 9999px.
 - No pure #000000 text; use #030303 for headings and #161616 for UI text.
 
 ## Source of truth
 
 - Tokens: bilt.com `:root` custom properties (`--color-action-*`, `--color-surface`, `--color-divider`, `--font-weight-emphasis`, `--shadow-photo-*`); measured with headless Chrome, raw output in `.design-extract/tokens.json`.
 - Components: no code access; described from screenshots in `.design-extract/`.
+- A second extraction (designlang, in `design-extract-output/`) labels `#a6d3ff` as primary and `#0c2235` as secondary. Those are only the announcement bar's link and background; its own button cluster measures `lab(13 …)` = #202223, so this file keeps #202223. Its "body 48px" and "foreground #ffffff" are the H1 and the footer.
 - When this file and the live site disagree, the site wins; re-run the extraction.

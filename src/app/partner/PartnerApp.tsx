@@ -78,7 +78,8 @@ function ThisWeek({ studioId }: { studioId: string }) {
   return (
     <div className="grid gap-10 lg:grid-cols-[1fr_340px]">
       <div className="flex flex-col gap-8">
-        <section className="rounded-[var(--radius-hero)] bg-primary p-10 text-on-primary shadow-float">
+        <section className="mo-slide-up relative isolate overflow-hidden rounded-[var(--radius-hero)] bg-primary p-10 text-on-primary shadow-float">
+          <div aria-hidden className="sheen pointer-events-none absolute inset-0 -z-10" />
           <p className="t-label opacity-70">Demand near {home.studio.name}</p>
           <p className="t-h1 mt-3 max-w-xl">
             <span className="t-mono">{usd(home.expiringBiltCashUsd)}</span> of Bilt Cash expires within a mile of you in the next 30 days.
@@ -98,7 +99,7 @@ function ThisWeek({ studioId }: { studioId: string }) {
         </div>
 
         {recs.length === 0 && <Card className="p-6 t-body text-muted">No recommendations right now. Everything is on pace.</Card>}
-        {recs.map((r) => <RecCard key={r.id} rec={r} onDone={() => load()} />)}
+        {recs.map((r, i) => <div key={r.id} className="mo-slide-up" style={{ "--i": i } as React.CSSProperties}><RecCard rec={r} onDone={() => load()} /></div>)}
 
         <section>
           <h3 className="t-h3 mb-3">Live Open Seats listings</h3>
@@ -171,7 +172,7 @@ function RecCard({ rec, onDone }: { rec: Rec; onDone: () => void }) {
       <p className="t-small mt-2 text-muted">Why: {rec.topReason}.</p>
 
       {editing && pending && (
-        <div className="mt-4 grid grid-cols-2 gap-3 rounded-[var(--radius-card)] bg-page border border-hairline p-5">
+        <div className="mt-4 grid grid-cols-2 gap-3 rounded-[var(--radius-inset)] bg-page border border-hairline p-5">
           <label className="flex flex-col gap-1 t-label">
             Seats (max {p.maxSeats})
             <input type="number" min={1} max={Number(p.maxSeats)} value={seats} onChange={(e) => setSeats(Number(e.target.value))}
@@ -272,7 +273,8 @@ function Results({ studioId }: { studioId: string }) {
   return (
     <div className="flex flex-col gap-8">
       {d.latest && (
-        <section className="rounded-[var(--radius-hero)] bg-primary p-10 text-on-primary shadow-float">
+        <section className="mo-slide-up relative isolate overflow-hidden rounded-[var(--radius-hero)] bg-primary p-10 text-on-primary shadow-float">
+          <div aria-hidden className="sheen pointer-events-none absolute inset-0 -z-10" />
           <p className="t-label opacity-70">Latest Open Seats booking · {new Date(d.latest.createdAt).toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" })}</p>
           <p className="t-h1 mt-3">
             1 seat filled, <span className="t-mono">{usd(d.latest.pricePaid)}</span>, {d.latest.isNewCustomer ? "new customer" : "returning customer"}.
@@ -362,7 +364,8 @@ function AcquisitionPreview({ studioId }: { studioId: string }) {
     <div className="grid gap-10 lg:grid-cols-[1fr_340px]">
       <div className="flex flex-col gap-8">
         <p className="t-small text-muted">Outreach preview: what {d.studio.name} would see before joining. Aggregated counts only.</p>
-        <section className="rounded-[var(--radius-hero)] bg-primary p-10 text-on-primary shadow-float">
+        <section className="mo-slide-up relative isolate overflow-hidden rounded-[var(--radius-hero)] bg-primary p-10 text-on-primary shadow-float">
+          <div aria-hidden className="sheen pointer-events-none absolute inset-0 -z-10" />
           <p className="t-label opacity-70">For {d.studio.name}</p>
           {d.aggregate ? (
             <p className="t-h1 mt-3"><span className="t-mono">{d.aggregate.memberCount}</span> Bilt members booked you this quarter.</p>

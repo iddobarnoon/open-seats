@@ -6,8 +6,10 @@ type Size = "sm" | "lg";
 
 /** Pill buttons from DESIGN.md: primary #202223, secondary #F0F2F4, weight 460. */
 export function buttonClass(variant: Variant = "primary", size: Size = "sm") {
-  const base = "inline-flex items-center justify-center gap-1.5 rounded-full t-small font-[460] transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap";
-  const s = size === "lg" ? "h-[42px] px-5" : "h-[34px] px-4";
+  // 13px / 460 label, 8px 16px padding; press springs back (transform 200ms ease-out-expo).
+  const base = "inline-flex items-center justify-center gap-1.5 rounded-full text-[13px] leading-4 tracking-[-0.32px] font-[460] whitespace-nowrap " +
+    "transition-[transform,background-color,color] duration-200 ease-out-expo active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100";
+  const s = size === "lg" ? "h-[42px] px-5 text-[14px]" : "h-[34px] px-4";
   const v = {
     primary: "border border-primary bg-primary text-on-primary hover:bg-primary-hover active:bg-primary-active",
     secondary: "bg-secondary text-on-secondary hover:bg-secondary-hover active:bg-secondary-active",
@@ -25,6 +27,46 @@ export function Button({
 export function LinkButton({ href, children, variant = "primary", size = "sm", className = "" }:
   { href: string; children: ReactNode; variant?: Variant; size?: Size; className?: string }) {
   return <Link href={href} className={`${buttonClass(variant, size)} ${className}`}>{children}</Link>;
+}
+
+const arrowSvg = (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden><path d="M2 7h10m0 0L7.5 2.5M12 7l-4.5 4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+);
+const arrowClass = (tone: "light" | "dark") =>
+  `grid h-10 w-10 place-items-center rounded-full shadow-arrow transition-transform duration-300 ease-spring ${tone === "light" ? "bg-surface text-ink" : "bg-primary text-on-primary"}`;
+
+/** Round arrow button that sits on photos and cards (bilt.com feature cards). */
+export function ArrowLink({ href, label, tone = "light", className = "" }: { href: string; label: string; tone?: "light" | "dark"; className?: string }) {
+  return <Link href={href} aria-label={label} className={`${arrowClass(tone)} hover:scale-110 ${className}`}>{arrowSvg}</Link>;
+}
+
+/** Same arrow, decorative, for use inside a link that is already clickable. */
+export function ArrowMark({ tone = "light", className = "" }: { tone?: "light" | "dark"; className?: string }) {
+  return <span aria-hidden className={`${arrowClass(tone)} group-hover:scale-110 ${className}`}>{arrowSvg}</span>;
+}
+
+const TILE: Record<string, string> = {
+  pottery: "var(--tile-pottery)", fitness: "var(--tile-fitness)", printmaking: "var(--tile-printmaking)", tufting: "var(--tile-tufting)",
+};
+
+/** Photo-style tile for a class. There are no class photos, so a color from the
+ *  extracted ramps stands in, with bilt.com's sheen and bottom scrim on top. */
+export function ClassTile({ category, caption, meta, className = "", children }:
+  { category: string; caption?: ReactNode; meta?: ReactNode; className?: string; children?: ReactNode }) {
+  return (
+    <div className={`relative overflow-hidden text-white ${className}`} style={{ background: TILE[category] ?? "var(--tile-other)" }}>
+      <div aria-hidden className="absolute inset-0 opacity-60 [background-image:linear-gradient(rgba(255,255,255,.07)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.07)_1px,transparent_1px)] [background-size:32px_32px]" />
+      <div aria-hidden className="sheen absolute inset-0" />
+      <div aria-hidden className="scrim absolute inset-0" />
+      <span className="absolute left-5 top-5 rounded-full bg-white/25 px-2.5 py-1 t-label capitalize backdrop-blur-sm">{category}</span>
+      {children}
+      {(caption || meta) && (
+        <div className="absolute inset-x-5 bottom-4 flex items-end justify-between gap-3 t-small font-[460]">
+          <span>{caption}</span><span className="opacity-60">{meta}</span>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** Flat UI card: white, 1px divider, 28px radius, no shadow. */

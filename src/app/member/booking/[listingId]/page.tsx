@@ -1,7 +1,7 @@
 "use client";
 
 import { use, useEffect, useMemo, useState } from "react";
-import { Button, Card, Live, Simulated } from "@/components/ui";
+import { Button, Card, ClassTile, Live, Simulated } from "@/components/ui";
 import { pts, usd, POINT_VALUE_USD } from "@/lib/time";
 import { CreditsTracker, MemberNav, type Ctx, type ListingView } from "../../shared";
 
@@ -63,11 +63,13 @@ export default function Booking({ params }: { params: Promise<{ listingId: strin
         <CreditsTracker ctx={d.context} />
         {cancelled && <Card className="px-5 py-3 t-small">Checkout was cancelled. Your price is still locked.</Card>}
 
-        <Card className="p-10">
+        <ClassTile category={l.category} caption={l.when} meta={`${l.distanceMi} mi away`}
+          className="mo-slide-up aspect-[21/9] rounded-[var(--radius-tile)] shadow-float" />
+        <Card className="mo-slide-up p-10" >
           <p className="t-label text-muted">Confirm your seat</p>
           <h1 className="t-h1 mt-2">{l.title}</h1>
           <p className="t-body text-muted">{l.studio} · {l.when} · {l.distanceMi} mi away</p>
-          <div className="mt-6 flex items-center justify-between rounded-2xl bg-secondary p-4">
+          <div className="mt-6 flex items-center justify-between rounded-[var(--radius-inset)] bg-secondary p-5">
             <div>
               <p className="t-label text-muted">Locked price</p>
               <p className="t-mono t-h2">{pts(l.pointsPrice)} <span className="t-body text-muted">= {usd(l.priceUsd)}</span></p>

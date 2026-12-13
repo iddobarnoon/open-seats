@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Badge, buttonClass, Card, Live, Simulated, TopNav } from "@/components/ui";
+import { ArrowLink, Badge, buttonClass, Card, ClassTile, Live, Simulated, TopNav } from "@/components/ui";
 import { pts, usd } from "@/lib/time";
 
 export type Ctx = {
@@ -31,7 +31,7 @@ const Src = ({ s }: { s: "bilt-mcp" | "simulated" }) => (s === "bilt-mcp" ? <Liv
 export function CreditsTracker({ ctx, onRefresh }: { ctx: Ctx; onRefresh?: () => void }) {
   const b = ctx.balances;
   return (
-    <Card className="p-6">
+    <Card className="mo-fade-in p-6">
       <div className="flex flex-wrap items-start gap-x-10 gap-y-4">
         <div className="flex flex-col gap-1">
           <span className="flex items-center gap-2 t-label text-muted">Points <Src s={ctx.sources.points} /></span>
@@ -67,33 +67,30 @@ export function CreditsTracker({ ctx, onRefresh }: { ctx: Ctx; onRefresh?: () =>
   );
 }
 
-export function ClassCard({ l, why, action }: { l: ListingView; why?: string; action?: React.ReactNode }) {
+export function ClassCard({ l, why, action, index = 0 }: { l: ListingView; why?: string; action?: React.ReactNode; index?: number }) {
+  const href = `/member/booking/${l.listingId}`;
   return (
-    <Card className="flex flex-col gap-4 p-6">
-      <div className="flex items-center gap-2">
-        <Badge>{l.category}</Badge>
-        <Badge tone="dark">🔒 Price locked</Badge>
-        <span className="ml-auto t-label text-muted">{l.seatsLeft} left</span>
-      </div>
-      <div>
-        <p className="t-h2">{l.title}</p>
-        <p className="t-small text-muted">{l.studio} · {l.neighborhood}</p>
-      </div>
-      <div className="flex items-end justify-between">
-        <div className="t-small">
-          <p>{l.when}</p>
-          <p className="text-muted">{l.distanceMi} mi away</p>
+    <article className="mo-slide-up flex flex-col gap-4" style={{ "--i": index } as React.CSSProperties}>
+      <ClassTile category={l.category} className="lift aspect-[4/3] rounded-[var(--radius-tile)]"
+        caption={l.when} meta={`${l.distanceMi} mi`}>
+        <span className="absolute right-5 top-5"><Badge tone="dark">🔒 Price locked</Badge></span>
+        <ArrowLink href={href} label={`Book ${l.title}`} className="absolute bottom-12 right-5" />
+      </ClassTile>
+      <div className="flex items-start justify-between gap-4 px-1">
+        <div>
+          <p className="t-h2">{l.title}</p>
+          <p className="t-small mt-1 text-muted">{l.studio} · {l.neighborhood} · {l.seatsLeft} left</p>
         </div>
-        <div className="text-right">
-          <p className="t-mono t-h3">{pts(l.pointsPrice)}</p>
+        <div className="shrink-0 text-right">
+          <p className="t-mono t-h3 text-ink">{pts(l.pointsPrice)}</p>
           <p className="t-label text-muted">or {usd(l.priceUsd)} · <s>{usd(l.cashPrice)}</s></p>
         </div>
       </div>
-      {why && <p className="t-small text-muted">{why}</p>}
-      <div className="flex gap-2">
-        <Link href={`/member/booking/${l.listingId}`} className={buttonClass()}>Book</Link>
+      {why && <p className="t-small px-1 text-muted">{why}</p>}
+      <div className="flex gap-2 px-1">
+        <Link href={href} className={buttonClass()}>Book</Link>
         {action}
       </div>
-    </Card>
+    </article>
   );
 }

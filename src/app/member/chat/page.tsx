@@ -31,7 +31,7 @@ export default function Chat() {
     <>
       <MemberNav active="chat" />
       <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-5 pb-24 pt-10">
-        <div className="flex flex-col items-center gap-3 py-8 text-center">
+        <div className="map-bg -mx-5 flex flex-col items-center gap-3 px-5 py-16 text-center">
           <h1 className="t-h1">What do you feel like doing?</h1>
           <p className="t-lead">Ask for a day, a vibe or a budget. Answers come from live Open Seats listings.</p>
         </div>
@@ -46,7 +46,7 @@ export default function Chat() {
             {t.err ? <p className="t-small text-warning">{t.err}</p> : !t.reply ? <p className="t-small text-muted">Looking at open seats…</p> : (
               <>
                 <Card className="self-start px-4 py-3 t-body">{t.reply}{t.by === "rules" && <span className="ml-2 t-label text-muted">(rule-based)</span>}</Card>
-                {!!t.listings?.length && <div className="grid gap-4 md:grid-cols-3">{t.listings.map((l) => <ClassCard key={l.listingId} l={l} />)}</div>}
+                {!!t.listings?.length && <div className="grid gap-x-6 gap-y-10 md:grid-cols-3">{t.listings.map((l, j) => <ClassCard key={l.listingId} index={j} l={l} />)}</div>}
               </>
             )}
           </div>

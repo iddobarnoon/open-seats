@@ -1,3 +1,4 @@
+import { ConciergeBlock } from "./ConciergeBlocks.ts"
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 import { Activity } from "./Activity.ts"
@@ -60,7 +61,9 @@ export type ConciergeAction = typeof ConciergeAction.Type
 
 export const ConciergeReply = Schema.Struct({
   reply: Schema.String,
-  actions: Schema.Array(ConciergeAction)
+  actions: Schema.Array(ConciergeAction),
+  blocks: Schema.optionalKey(Schema.Array(ConciergeBlock).check(Schema.isMaxLength(3))),
+  chips: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(4)))
 })
 export type ConciergeReply = typeof ConciergeReply.Type
 
@@ -168,7 +171,7 @@ export class WatchesGroup extends HttpApiGroup.make("watches")
       success: Schema.Array(Watch.json)
     }),
     HttpApiEndpoint.post("create", "/", {
-      payload: Schema.Struct({ text: Schema.String }),
+      payload: Schema.Struct({ text: Schema.String, autoHold: Schema.optionalKey(Schema.Boolean) }),
       success: Watch.json,
       error: [IntentError, LlmError, ServiceNotConfigured]
     }),

@@ -91,7 +91,7 @@ export const WatchesHandlers = HttpApiBuilder.group(
     const marketplace = yield* Marketplace
     return handlers.handleAll({
       list: () => marketplace.listWatches,
-      create: ({ payload }) => marketplace.createWatch(payload.text),
+      create: ({ payload }) => marketplace.createWatch(payload.text, payload.autoHold),
       setAutoHold: ({ params, payload }) => marketplace.setAutoHold(params.id, payload.autoHold),
       pause: ({ params }) => marketplace.setWatchStatus(params.id, "paused"),
       resume: ({ params }) => marketplace.setWatchStatus(params.id, "active"),

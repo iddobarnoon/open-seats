@@ -135,12 +135,12 @@ export const makeCatalog = Effect.fn("Marketplace.catalog")(function*(store: Sto
     yield* runMatcher
     return yield* getWatch(watch.id).pipe(Effect.orDie)
   }, store.transaction)
-  const createWatch = Effect.fn("Marketplace.createWatch")(function*(text: string) {
+  const createWatch = Effect.fn("Marketplace.createWatch")(function*(text: string, autoHold?: boolean) {
     const profile = yield* currentMember
     const rule = yield* parser.parseWatch({
       text, now: yield* DateTime.now, timeZone: config.timeZone, homeNeighborhood: profile.homeNeighborhood
     })
-    return yield* createWatchFromRule(text, rule)
+    return yield* createWatchFromRule(text, { ...rule, autoHold: autoHold ?? rule.autoHold })
   })
   const setAutoHold = Effect.fn("Marketplace.setAutoHold")(function*(id: WatchId, autoHold: boolean) {
     const watch = yield* getWatch(id)

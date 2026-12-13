@@ -35,6 +35,10 @@ export const IntentParserLive: Layer.Layer<IntentParser, never, Claude> = Layer.
       if (text.length > MAX_TEXT_LENGTH) {
         return yield* new IntentError({ message: TOO_LONG_MESSAGE })
       }
+      // A full year cannot fit into the bounded watch calendar. Don't silently take the first days.
+      if (/\b(?:next|this|coming) year\b/i.test(text) && !/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}\b/i.test(text)) {
+        return yield* new IntentError({ message: "A yearly watch needs a narrower range. Choose a specific day or week." })
+      }
       const zone = yield* Option.match(DateTime.zoneMakeNamed(input.timeZone), {
         onNone: () => Effect.die(new Error(`IntentParser: unknown time zone "${input.timeZone}"`)),
         onSome: Effect.succeed
@@ -77,6 +81,9 @@ export const IntentParserLive: Layer.Layer<IntentParser, never, Claude> = Layer.
         )
       )
 
+      if (!intent.windows.length && /\b(?:(?:this|next|coming) (?:month|year|spring|summer|fall|winter)|in (?:a|\d+) (?:weeks?|months?|years?)|20\d{2})\b/i.test(text)) {
+        return yield* new IntentError({ message: "I couldn’t match that date range. Choose a specific day or week for this watch." })
+      }
       return yield* toWatchRule(intent, {
         now: input.now,
         zone,

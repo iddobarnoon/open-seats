@@ -45,6 +45,13 @@ const parse = (
 }
 
 describe("IntentParserLive (scripted Claude)", () => {
+  it.effect("does not silently shorten an unrecognized date range to seven days", () =>
+    Effect.gen(function*() {
+      const { result, requests } = yield* parse([], { text: "Tell me about jazz in Queens next year" })
+      assert.lengthOf(requests, 0)
+      assert.isTrue(result._tag === "Failure" && result.failure._tag === "IntentError")
+    }))
+
   it.effect("asks for structured output and converts the local window to UTC", () =>
     Effect.gen(function*() {
       const { requests, result } = yield* parse([answer({})], { text: flagship })

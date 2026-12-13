@@ -11,6 +11,7 @@ import { Onboarding } from "./screens/Onboarding.tsx"
 import { Dashboard } from "./screens/Dashboard.tsx"
 import { ListingPage } from "./screens/Listing.tsx"
 import { Chat } from "./screens/Chat.tsx"
+import { checkoutThread } from "./concierge/checkout.ts"
 import { Concierge } from "./screens/Concierge.tsx"
 import { Orders, OrderPage } from "./screens/Orders.tsx"
 import { Account } from "./screens/Account.tsx"
@@ -25,6 +26,14 @@ function Home({ skipped }: { skipped: boolean }) {
   }</Result>
 }
 
+function CheckoutReturn({ order, status }: { order: string; status: string }) {
+  const me = useMe()
+  if (me.isPending) return <p role="status">Checking order…</p>
+  return me.data && checkoutThread(me.data.member.id, order)
+    ? <Navigate to={"/chat?order=" + order + "&checkout=" + status} replace />
+    : <OrderPage />
+}
+
 function App() {
   const { pathname, search, hash } = useLocation()
   const navigate = useNavigate()
@@ -34,12 +43,17 @@ function App() {
     else window.scrollTo(0, 0)
   }, [pathname, hash])
 
+  const order = pathname.match(/^\/orders\/([\w-]+)$/)?.[1]
+  const checkout = new URLSearchParams(search).get("checkout")
+  const returning = order && checkout && ["success", "expired", "cancel"].includes(checkout)
+    ? <CheckoutReturn order={order} status={checkout} /> : null
   return <Routes>
     <Route path="/member-intro" element={<Navigate replace to="/onboarding" />} />
     <Route path="/onboarding" element={<Onboarding onSkip={() => {
       setSkipped(true)
       void navigate("/", { replace: true })
     }} />} />
+    <Route path="/concierge" element={<main className="min-h-dvh px-4 pt-8 md:px-10"><Concierge /></main>} />
     <Route path="/chat" element={<Chat />} />
     <Route path="/desktop/chat" element={<Navigate replace to={"/chat" + search} />} />
     <Route path="/desktop/concierge" element={<Navigate replace to={"/concierge" + search + hash} />} />
@@ -52,9 +66,8 @@ function App() {
       <Route index element={<Home skipped={skipped} />} />
       <Route path="listing/:id" element={<ListingPage />} />
       <Route element={<main className="min-w-0 flex-1 px-4 pt-8 md:px-10"><Outlet /></main>}>
-        <Route path="concierge" element={<Concierge />} />
         <Route path="orders" element={<Orders />} />
-        <Route path="orders/:id" element={<OrderPage />} />
+        <Route path="orders/:id" element={returning ?? <OrderPage />} />
         <Route path="pay/:id" element={<OrderPage oneTap />} />
         <Route path="account" element={<Account />} />
         {fixtures && <Route path="fixtures/live-view" element={<fixtures.FixtureLiveView />} />}

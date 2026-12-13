@@ -134,6 +134,15 @@ describe("SQLite marketplace", () => {
     }).pipe(Effect.provide(test.layer))
   })
 
+  it.effect("honors a notify-only tap before a parser-suggested hold can run", () =>
+    Effect.gen(function*() {
+      const { market } = yield* add
+      const watch = yield* market.createWatch("Tell me", false)
+      assert.isFalse(watch.rule.autoHold)
+      assert.equal(watch.status, "active")
+      assert.equal((yield* market.listOrders).length, 0)
+    }).pipe(Effect.provide(world().layer)))
+
   it.effect("switches one watch to automatic holds without duplicating it or resuming it", () =>
     Effect.gen(function*() {
       const { market } = yield* add

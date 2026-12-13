@@ -4,12 +4,12 @@ import { Link, useLocation, useSearchParams } from "react-router"
 import { useActivityFeed } from "../api/activity.tsx"
 import { useApi } from "../api/context.tsx"
 import { errorMessage } from "../api/errors.ts"
-import { keys, useConfig, useListings, useMe, useTimeZone, useWatches } from "../api/queries.ts"
+import { keys, useConfig, useListings, useMe, useOrders, useTimeZone, useWatches } from "../api/queries.ts"
 import type { Member, MemberUpdate, MeView, Watch } from "../api/types.ts"
-import { RoundBtn } from "../components/Shell.tsx"
+import { Icon, RoundBtn } from "../components/Shell.tsx"
 import { fitsSchedule, matchesInterests } from "../lib/discovery.ts"
 import { useNow } from "../lib/clock.ts"
-import { plural, points } from "../lib/format.ts"
+import { dollars, plural, points } from "../lib/format.ts"
 import { formatWindow, formatDateTime, localHour, toMillis } from "../lib/time.ts"
 
 const link = "font-medium underline underline-offset-4"
@@ -57,7 +57,7 @@ function ChipSet({ items, suggested, onRemove, onAdd, placeholder }: { items: re
   );
 }
 
-function Settings({ member }: { member: Member }) {
+function Settings({ member, tab }: { member: Member; tab: string }) {
   const save = useSavePreferences()
   const prefs = member.preferences ?? defaults
   const { interests: more } = member
@@ -80,7 +80,12 @@ function Settings({ member }: { member: Member }) {
   return (
     <fieldset disabled={save.isPending} className="min-w-0">
       {save.error && <p role="alert" className="sticky top-2 z-10 rounded-[12px] bg-[#fff6e5] p-3 text-sm text-red-800">{errorMessage(save.error)}</p>}
-      <p className="mt-10 wrap-anywhere text-[30px] sm:text-[38px] font-semibold leading-[1.15] tracking-[-0.02em]">{summary}</p>
+      {tab === "activity" && <Activity />}
+      {tab === "taste" && <>
+      <div className="rounded-[24px] bg-info p-6">
+        <p className="flex items-center gap-2 text-[13px] font-medium text-blue"><Icon name="bell" size={15} />Your concierge thinks</p>
+        <p className="mt-1.5 text-[21px] leading-[1.3] font-semibold tracking-[-0.01em]">{summary}</p>
+      </div>
       <p className="mt-3 text-[14px] text-[#6b6b6b]">Summarized from what you told us. <Link className={link} to="/onboarding" state="edit">Edit your preferences</Link></p>
 
       <section className="mt-12">
@@ -118,11 +123,12 @@ function Settings({ member }: { member: Member }) {
         <ChipSet items={less} suggested={["Morning classes", "Manhattan"]} onRemove={(x) => undo(x)} onAdd={(x) => update({ less: add(less, x) })} placeholder="e.g. Loud venues" />
       </section>
 
-      <Watches member={member} onPass={pass} />
-      {lastPass && less.includes(lastPass) && (
+      </>}
+      {tab === "watches" && <Watches member={member} onPass={pass} />}
+      {tab === "watches" && lastPass && less.includes(lastPass) && (
         <p className="mt-2 text-[13px] text-[#6b6b6b]">Got it, fewer like {lastPass.toLowerCase()}. <button onClick={() => undo(lastPass)} className="font-medium text-[#000a14] underline underline-offset-4">Undo</button></p>
       )}
-      <section className="mt-12">
+      {tab === "alerts" && <section>
         <h2 className="text-[20px] font-medium">Alerts</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           {alerts.map(([value, label, detail]) => (
@@ -134,8 +140,8 @@ function Settings({ member }: { member: Member }) {
           ))}
         </div>
         <p className="mt-3 text-[13px] text-[#6b6b6b]">Your preference is saved here. Matches appear under Watching as they happen.</p>
-      </section>
-      <section className="mt-12 rounded-[20px] bg-[#f8f8f8] p-5">
+      </section>}
+      {tab === "taste" && <section className="mt-12 rounded-[20px] bg-[#f8f8f8] p-5">
         <h2 className="text-[16px] font-medium">What your concierge knows</h2>
         <p className={muted}>Your interests, availability, budget, party size, instructions and home neighborhood. Deleting preferences leaves your home neighborhood, watches and orders in place.</p>
         <div className="mt-4 flex flex-wrap gap-4 text-[14px] font-medium">
@@ -147,7 +153,7 @@ function Settings({ member }: { member: Member }) {
             </>
           ) : <button className="text-[#a33] underline underline-offset-4" onClick={() => setDeleting(true)}>Delete it</button>}
         </div>
-      </section>
+      </section>}
     </fieldset>
   )
 }
@@ -198,7 +204,7 @@ function WatchRow({ watch }: { watch: Watch }) {
         </div>
         {(active || watch.status === "paused") && (
           <div className="flex items-center gap-3 text-[13px]">
-            <button disabled={change.isPending} onClick={() => change.mutate("cancel")} aria-label={`Delete ${watch.prompt}`} className="text-[12.5px] text-[#8f9294] hover:text-[#000a14]">Delete</button>
+            <button disabled={change.isPending} onClick={() => { if (window.confirm("Delete this watch? Past matches stay in Activity.")) change.mutate("cancel") }} aria-label={`Delete ${watch.prompt}`} className="text-[12.5px] text-[#8f9294] hover:text-[#000a14]">Delete</button>
             <button disabled={change.isPending} onClick={() => change.mutate(active ? "pause" : "resume")} aria-label={active ? "Pause watch" : "Resume watch"} aria-pressed={active} className="flex items-center">
               <span className={`relative h-6 w-10 rounded-full ${active ? "bg-[#000a14]" : "bg-[#d9d9d9]"}`}>
                 <span className={`absolute top-0.5 size-5 rounded-full bg-white transition-all ${active ? "left-[18px]" : "left-0.5"}`} />
@@ -320,14 +326,60 @@ const alerts = [
   ["every", "Everything that matches", "Every match"]
 ] as const
 
+function Activity() {
+  const { items, loaded } = useActivityFeed()
+  const orders = useOrders()
+  const now = useNow(1000)
+  const zone = useTimeZone()
+  const [needs, setNeeds] = useState(false)
+  const actionable = orders.data?.filter(({ order }) => order.status === "needs_attention" ||
+    (["held", "checkout_open"].includes(order.status) && toMillis(order.holdExpiresAt) > now)) ?? []
+  const feed = items.filter(a => a.kind !== "scan" && a.kind !== "listing")
+  if (needs) return <section>
+    <button className="mb-4 text-sm text-blue" onClick={() => setNeeds(false)}>← Activity</button>
+    <h2 className="text-xl font-semibold">Needs you</h2>
+    {orders.isPending ? <p role="status" className={muted}>Checking your orders…</p>
+      : orders.error ? <p role="alert">{errorMessage(orders.error)} <button className={link} onClick={() => void orders.refetch()}>Retry</button></p>
+      : !actionable.length && <p className={muted}>You’re all caught up.</p>}
+    {actionable.map(({ order, listing }) => <div key={order.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-soft py-5">
+      <div><p className="font-medium">{listing.title}</p><p className={muted}>{formatDateTime(toMillis(listing.startsAt),zone)} · {plural(order.quantity,"seat")} · {dollars(order.amountCents)}</p></div>
+      <Link className="rounded-full bg-ink px-4 py-2 text-sm text-white" to={"/orders/" + order.id}>{order.status === "needs_attention" ? "Review booking" : "Review hold"}</Link>
+    </div>)}
+  </section>
+  return <section>
+    <button onClick={() => setNeeds(true)} className="flex w-full items-center gap-3 rounded-[18px] bg-info p-4 text-left">
+      <Icon name="bell" size={20} /><span className="flex-1 font-medium">Needs you</span><span>{orders.isPending ? "…" : orders.error ? "" : actionable.length}</span><Icon name="right" size={16} />
+    </button>
+    {orders.error && <p role="alert">{errorMessage(orders.error)}</p>}
+    <div className="mt-6 flex items-center justify-between"><h2 className="text-lg font-semibold">Recent activity</h2><Link className="text-sm text-blue" to="/chat">Ask concierge</Link></div>
+    {!feed.length && <p className={muted}>{loaded ? "Matches, saved seats and bookings will show up here." : "Loading activity…"}</p>}
+    {feed.map(a => {
+      const target = a.orderId ? "/orders/" + a.orderId : a.listingId ? "/listing/" + a.listingId : a.watchId ? "/concierge#watch-" + a.watchId : null
+      return <div key={a.id} className="flex items-center gap-4 border-b border-soft py-4">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-subtle text-blue"><Icon name="bell" size={17} /></span>
+        <div className="min-w-0 flex-1 text-sm wrap-anywhere">{a.message}<p className="mt-1 text-xs text-ink-2">{formatDateTime(toMillis(a.createdAt), zone)}</p></div>
+        {target && <Link to={target} className="rounded-full bg-soft px-4 py-2 text-sm font-medium">View</Link>}
+      </div>
+    })}
+  </section>
+}
+const tabs = [["activity", "Activity"], ["watches", "Watches"], ["alerts", "Alerts"], ["taste", "Your taste"]] as const
+
 export function Concierge() {
   const me = useMe()
+  const [params] = useSearchParams()
+  const { hash } = useLocation()
+  const tab = hash.startsWith("#watch-") || params.has("q") || params.has("watch") ? "watches" : tabs.find(([k]) => params.get("tab") === k)?.[0] ?? "activity"
   return (
     <div className="mx-auto w-full max-w-[760px] pb-20 text-[#000a14]">
       <div className="flex items-center gap-3"><RoundBtn icon="left" label="Back" href="/" size={40} /><h1 className="text-[22px] font-semibold">Your concierge</h1></div>
       {me.isPending && <p className={muted}>Loading preferences…</p>}
       {me.error && <p role="alert">{errorMessage(me.error)} <button className={link} onClick={() => void me.refetch()}>Retry</button></p>}
-      {me.data && <Settings member={me.data.member} />}
+      <nav aria-label="Concierge settings" className="mt-6 mb-6 inline-flex max-w-full flex-wrap rounded-full bg-[#f0f1f2] p-1">
+        {tabs.map(([key, label]) => <Link key={key} to={"?tab=" + key} aria-current={key === tab ? "page" : undefined}
+          className={"flex h-9 items-center rounded-full px-2 text-[13px] font-medium sm:px-4 sm:text-sm " + (key === tab ? "bg-white shadow-sm" : "text-ink-2")}>{label}</Link>)}
+      </nav>
+      {me.data && <Settings member={me.data.member} tab={tab} />}
     </div>
   )
 }

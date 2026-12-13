@@ -2,6 +2,7 @@ import { dateNightIdeas, DATE_NIGHT_PROMPT } from "@open-seats/domain/Discovery"
 import { cheaperAlternatives, cheaperRequest } from "@open-seats/domain/Alternatives"
 import { BILT_CASH_PROMPT, cashSuggestions, connectForCash } from "@open-seats/domain/BiltCash"
 import {
+  watchDraft,
   ActivityId,
   BiltAuthError,
   IntentError,
@@ -593,7 +594,7 @@ const feed = (query: ListingQuery): ReadonlyArray<Listing> => {
     .slice(0, query.limit ?? 200)
 }
 
-const createWatch = (text: string): Watch => {
+const createWatch = (text: string, autoHold?: boolean): Watch => {
   const state = getState()
   const now = nowMs()
   const parsed = parseIntent(text, {
@@ -607,7 +608,7 @@ const createWatch = (text: string): Watch => {
     id: WatchId.make(uuid()),
     memberId: FIXTURE_MEMBER_ID,
     prompt: text.trim(),
-    rule: parsed.rule,
+    rule: { ...parsed.rule, autoHold: autoHold ?? parsed.rule.autoHold },
     status: "active",
     fulfilledOrderId: null,
     createdAt: at(now),
@@ -659,35 +660,14 @@ const chat = (messages: ReadonlyArray<ChatMessage>): ConciergeReply => {
     (listing) => listing.status === "open" && (categories.length === 0 || categories.includes(listing.category))
   )
 
-  if (/\b(book|hold|reserve|grab|get me)\b/.test(text) && !/\b(if|when|free|let me know)\b/.test(text)) {
-    const pick = candidates[0]
-    if (pick === undefined) {
-      return {
-        reply: "Nothing with open seats fits that right now. Tell me when you're free and I'll watch for one.",
-        actions: [{ kind: "info", listingIds: [], watchId: null, orderId: null }]
-      }
-    }
-    const held = hold({ listingId: pick.id, quantity: 1 })
-    return {
-      reply: `Done. I'm holding a seat at ${pick.title} (${formatWhen(toMillis(pick.startsAt), now, FIXTURE_TIME_ZONE)}) for ${FIXTURE_HOLD_MINUTES} minutes. Pay with Bilt Checkout to keep it.`,
-      actions: [{ kind: "order_held", listingIds: [pick.id], watchId: null, orderId: held.order.id }]
-    }
+  if (/\b(watch|let me know|keep an eye|notify|when .*opens)\b/.test(text)) {
+    const draft = watchDraft(last?.content.split("\n")[0] ?? text)
+    return { reply: "Review the details before I start watching.", actions: [], blocks: [{ type: "watchDraft", draft }] }
   }
-
-  if (/\b(free|watch|let me know|keep an eye|tell me|notify)\b/.test(text)) {
-    const parsed = parseIntent(text, {
-      now,
-      timeZone: FIXTURE_TIME_ZONE,
-      homeNeighborhood: state.member.homeNeighborhood,
-      knownNeighborhoods: [...new Set(state.listings.map((listing) => listing.neighborhood))]
-    })
-    if (parsed.ok) {
-      const watch = createWatch(last?.content ?? text)
-      return {
-        reply: `I'll keep watch: ${watch.rule.summary}. ${watch.rule.autoHold ? "When something fits I'll hold it and send you a pay link." : "I'll tell you as soon as something fits."}`,
-        actions: [{ kind: "watch_created", listingIds: [], watchId: watch.id, orderId: null }]
-      }
-    }
+  if (/\b(book|hold|reserve|grab|get me)\b/.test(text)) {
+    const pick = candidates.find(l => text.includes(l.id)) ?? candidates[0]
+    if (pick) return { reply: "Review your seats before holding them.", actions: [],
+      blocks: [{ type: "order", listingId: pick.id, seats: Number(text.match(/([1-8]) seats?/)?.[1] ?? 1) }] }
   }
 
   if (candidates.length > 0 && (categories.length > 0 || wantsTonight || /what|show|find|any|recommend|suggest|something/.test(text))) {
@@ -697,7 +677,7 @@ const chat = (messages: ReadonlyArray<ChatMessage>): ConciergeReply => {
         ? `Here ${picks.length === 1 ? "is one" : `are ${picks.length}`} with open seats${wantsTonight ? " tonight" : ""}:`
         : `Here's what's closest to starting${wantsTonight ? " tonight" : ""}:`
     return {
-      reply: `${lead} ${picks.map((listing) => `${listing.title} (${listing.pointsPrice === 0 ? "free" : points(listing.pointsPrice)}${listing.seatsLeft === null ? "" : `, ${seatsLeft(listing.seatsLeft)}`})`).join("; ")}. Say "book the first one" and I'll hold it.`,
+      reply: `${lead} ${picks.map((listing) => `${listing.title} (${listing.pointsPrice === 0 ? "free" : points(listing.pointsPrice)}${listing.seatsLeft === null ? "" : `, ${seatsLeft(listing.seatsLeft)}`})`).join("; ")}. Pick a time to review your seats.`,
       actions: [{ kind: "listings", listingIds: picks.map((listing) => listing.id), watchId: null, orderId: null }]
     }
   }
@@ -815,7 +795,7 @@ const fixturesApi: OpenSeatsApi = {
   },
   watches: {
     list: () => respond(() => [...getState().watches].reverse()),
-    create: (text) => respond(() => createWatch(text), 1100),
+    create: (text, autoHold) => respond(() => createWatch(text, autoHold), 1100),
     setAutoHold: (id, autoHold) => respond(() => {
       const watch = findWatch(getState(), id)
       return patchWatch(id, { rule: { ...watch.rule, autoHold } })

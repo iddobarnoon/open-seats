@@ -29,7 +29,7 @@ export function WatchPill({ id }: { id: WatchId }) {
       void client.invalidateQueries({ queryKey: keys.listings })
     }
   })
-  if (!watch) return watches.error ? <Notice error={watches.error} /> : <Link to="/concierge">View watches</Link>
+  if (!watch) return watches.error ? <Notice error={watches.error} /> : <Link to="/concierge?tab=watches">View watches</Link>
   if (watch.status === "cancelled") return <p className="text-[15px] text-[#6b6b6b]">Watch deleted. Ask me anytime to start a new one.</p>
   const active = watch.status === "active"
   const editable = active || watch.status === "paused"
@@ -54,7 +54,7 @@ export function WatchPill({ id }: { id: WatchId }) {
               <div className="mt-3 flex items-center gap-4 border-t border-[#f0f0f0] pt-3 text-[13px]">
                 {editable && <>
                   <button onClick={() => change.mutate(active ? "pause" : "resume")} className="font-medium underline underline-offset-4">{active ? "Pause" : "Resume"}</button>
-                  <button onClick={() => change.mutate("cancel")} className="text-[#6b6b6b] underline underline-offset-4">Delete</button>
+                  <button onClick={() => { if (window.confirm("Delete this watch? Past matches stay in Activity.")) change.mutate("cancel") }} className="text-[#6b6b6b] underline underline-offset-4">Delete</button>
                 </>}
                 <Link to={`/concierge#watch-${id}`} className="ml-auto text-[#6b6b6b] underline underline-offset-4">All watches</Link>
               </div>

@@ -12,7 +12,7 @@ import type { Block } from "@/lib/partner-agent";
  * Charts and metric tiles do not get one.
  */
 
-export type Turn = { role: "user" | "assistant"; text: string; blocks?: Block[]; by?: string; err?: boolean; about?: string };
+export type Turn = { id?: string; receipts?: Record<number, string>; role: "user" | "assistant"; text: string; blocks?: Block[]; chips?: string[]; decisions?: Record<number, "done" | "dismissed">; by?: string; err?: boolean; about?: string };
 export type Thread = { id: string; title: string; updatedAt: number; turns: Turn[] };
 /** A context node: the thing on screen a question is about. Shown as a card above the concierge input. */
 export type CtxNode = { title: string; sub?: string };
@@ -23,7 +23,7 @@ type Ctx = {
   busy: boolean;
   /** `about` undefined: use the attached context; null: no context. */
   ask: (text: string, about?: CtxNode | null) => void;
-  note: (text: string) => void;
+  decide: (turn: Turn, block: number, text?: string) => void;
   /** Starts a new chat; the current one stays in History. */
   reset: () => void;
   threads: Thread[];
@@ -52,7 +52,7 @@ const titleOf = (turns: Turn[]) => {
   const t = first.about ?? first.text;
   return t.length > 48 ? `${t.slice(0, 47).trimEnd()}…` : t;
 };
-const wire = (t: Turn) => (t.role === "user" && t.about ? `[About: ${t.about}] ${t.text}` : t.text);
+const wire = (t: Turn) => (t.role === "user" && t.about ? `[About: ${t.about}] ${t.text}` : [t.text, ...Object.values(t.receipts ?? {})].join("\n"));
 
 export function ConciergeProvider({ studioId, inline, children }: { studioId: string; inline: boolean; children: ReactNode }) {
   const [threads, setThreads] = useState<Thread[]>([]);
@@ -84,9 +84,11 @@ export function ConciergeProvider({ studioId, inline, children }: { studioId: st
     try { localStorage.setItem(storeKey, JSON.stringify(threads.filter((t) => t.turns.length).slice(0, 30).map((t) => ({ ...t, turns: t.turns.slice(-40) })))); } catch { /* storage full or unavailable */ }
   }, [threads, storeKey]);
   const busyRef = useRef(false);
+  const removed = useRef(new Set<string>());
 
   const write = useCallback((id: string, f: (turns: Turn[]) => Turn[]) => {
     setThreads((all) => {
+      if (removed.current.has(id)) return all;
       const cur = all.find((t) => t.id === id);
       const turns = f(cur?.turns ?? []);
       const next: Thread = { id, title: titleOf(turns), updatedAt: Date.now(), turns };
@@ -111,17 +113,28 @@ export function ConciergeProvider({ studioId, inline, children }: { studioId: st
         body: JSON.stringify({ messages: next.filter((t) => !t.err).map((t) => ({ role: t.role, text: wire(t) })) }),
       });
       const j = await r.json();
-      write(id, (t) => [...t, r.ok ? { role: "assistant", text: j.reply, blocks: j.blocks, by: j.by } : { role: "assistant", text: j.error ?? "Something went wrong.", err: true }]);
+      write(id, (t) => [...t, r.ok ? { id: newId(), role: "assistant", text: j.reply, blocks: j.blocks, chips: j.chips, by: j.by } : { role: "assistant", text: j.error ?? "Something went wrong.", err: true }]);
     } catch {
       write(id, (t) => [...t, { role: "assistant", text: "Couldn't reach the server. Try again.", err: true }]);
     }
     busyRef.current = false; setBusy(false);
   }, [studioId, write]);
 
-  const note = useCallback((text: string) => write(activeRef.current, (t) => [...t, { role: "assistant", text }]), [write]);
+  const decide = useCallback((turn: Turn, block: number, text?: string) => {
+    // Keep receipts with the original proposal even if another question arrived while saving.
+    write(activeId, turns => turns.map((t): Turn => {
+      if (turn.id ? t.id !== turn.id : t !== turn) return t;
+      return {
+        ...t, decisions: { ...t.decisions, [block]: text ? "done" : "dismissed" },
+        ...(text ? { receipts: { ...t.receipts, [block]: text } } : {}),
+      };
+    }));
+    if (text) window.dispatchEvent(new Event("partner:data-changed"));
+  }, [activeId, write]);
   const reset = useCallback(() => { const id = newId(); activeRef.current = id; setActiveId(id); setContext(null); }, []);
   const selectThread = useCallback((id: string) => { activeRef.current = id; setActiveId(id); setContext(null); }, []);
   const deleteThread = useCallback((id: string) => {
+    removed.current.add(id);
     setThreads((all) => all.filter((t) => t.id !== id));
     if (activeRef.current === id) { const nid = newId(); activeRef.current = nid; setActiveId(nid); }
   }, []);
@@ -129,9 +142,9 @@ export function ConciergeProvider({ studioId, inline, children }: { studioId: st
   const turns = threads.find((t) => t.id === activeId)?.turns ?? NO_TURNS;
 
   const value = useMemo<Ctx>(() => ({
-    studioId, turns, busy, ask: (t, a) => void ask(t, a === undefined ? context ?? undefined : a ?? undefined), note, reset, threads: threads.filter((t) => t.turns.length), activeId, selectThread, deleteThread,
+    studioId, turns, busy, ask: (t, a) => void ask(t, a === undefined ? context ?? undefined : a ?? undefined), decide, reset, threads: threads.filter((t) => t.turns.length), activeId, selectThread, deleteThread,
     context, setContext, onScreen, setOnScreen, open: open && !inline, setOpen, inline,
-  }), [studioId, turns, busy, ask, note, reset, threads, activeId, selectThread, deleteThread, context, onScreen, open, inline, setOpen]);
+  }), [studioId, turns, busy, ask, decide, reset, threads, activeId, selectThread, deleteThread, context, onScreen, open, inline, setOpen]);
   return <ConciergeCtx.Provider value={value}>{children}</ConciergeCtx.Provider>;
 }
 

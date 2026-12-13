@@ -12,6 +12,7 @@ const AvailabilitySlot = Schema.String.check(
 )
 
 export const MemberPreferences = Schema.Struct({
+  workNeighborhood: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(160))),
   availability: Schema.Array(AvailabilitySlot).check(Schema.isMaxLength(28), Schema.isUnique()),
   partySize: Schema.Literals([1, 2]),
   budgetDollars: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 10, maximum: 145 }), Schema.isMultipleOf(5))),

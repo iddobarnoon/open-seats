@@ -101,7 +101,7 @@ const ZOOMED = 13.3
 
 const priceLabel = (l: Listing) => l.openSeatPriceCents ? dollars(l.openSeatPriceCents).replace(/\.00$/, "") : "Free"
 
-function PinMap({ listings, origin, me, home, activeId, focusId, onPick, onHover }: {
+export function PinMap({ listings, origin, me, home, activeId, focusId, onPick, onHover }: {
   listings: readonly Listing[]; origin: Coordinates | null; me: Coordinates | null; home: Coordinates | null; activeId: string | null; focusId: string | null
   onPick: (id: string | null) => void; onHover: (id: string | null) => void
 }) {

@@ -1,6 +1,6 @@
 import { DATE_NIGHT_PROMPT } from "@open-seats/domain/Discovery"
 import { listingContextMarker } from "@open-seats/domain/Alternatives"
-import { ListingId } from "@open-seats/domain"
+import { ListingId, type WatchId, type OrderId } from "@open-seats/domain"
 import { Option, Schema } from "effect"
 import type { ChatMessage, ConciergeReply, Listing } from "../api/types.ts"
 
@@ -30,7 +30,7 @@ export function chatEntry(search: string, state: unknown) {
 }
 
 export type Question = { text: string; context: Pick<Listing, "id" | "title"> | null }
-export type Turn = { question: Question; reply: ConciergeReply }
+export type Turn = { previous?: readonly OrderId[]; watchId?: WatchId; orderId?: OrderId; question: Question; reply: ConciergeReply }
 export type Thread = { id: string; turns: ReadonlyArray<Turn>; updatedAt: number }
 
 function message({ text, context }: Question): ChatMessage {

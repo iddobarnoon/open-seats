@@ -114,7 +114,7 @@ function ContextNode() {
 }
 
 function ConciergeChat({ hasNos, compact }: { hasNos: boolean; compact?: boolean }) {
-  const { studioId, turns, busy, ask, note, context } = useConcierge();
+  const { studioId, turns, busy, ask, decide, context, activeId } = useConcierge();
   const suggestions = (hasNos ? SUGGESTIONS : SUGGESTIONS.filter((x) => !x.nos)).slice(0, 3);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [turns, busy]);
@@ -143,10 +143,18 @@ function ConciergeChat({ hasNos, compact }: { hasNos: boolean; compact?: boolean
               <p className="rounded-[16px] bg-primary px-5 py-3 text-[16px] leading-[1.45] text-on-primary">{t.text}</p>
             </div>
           ) : (
-            <div key={i} className="mo-slide-up flex flex-col gap-4">
+            <div key={activeId + i} className="mo-slide-up flex flex-col gap-4">
               <p className={`text-[16px] leading-[1.55] ${t.err ? "text-warning" : "text-ink"}`}>{t.text}</p>
-              {t.blocks?.map((b, k) => <BlockView key={k} b={b} studioId={studioId} onDone={note} />)}
-              {t.by === "rules" && <span className="t-label text-muted">Answered by rules (no ANTHROPIC_API_KEY set)</span>}
+              {t.blocks?.map((b, k) => t.decisions?.[k]
+                ? <div key={k}>
+                    <Badge tone={t.decisions[k] === "done" ? "positive" : "dark"}>{t.decisions[k] === "done" ? "Confirmed" : "Dismissed"}</Badge>
+                    {t.receipts?.[k] && <p className="mt-2 text-[16px] text-ink">{t.receipts[k]}</p>}
+                  </div>
+                : <BlockView key={k} b={b} studioId={studioId} onDone={text => decide(t, k, text)} />)}
+              {i === turns.length - 1 && !busy && !!t.chips?.length && <div className="flex flex-wrap gap-2">
+                {t.chips.map(chip => <button key={chip} className="rounded-full border border-hairline px-3.5 py-2 text-left text-[14px] font-medium text-ink hover:bg-secondary" onClick={() => ask(chip)}>{chip}</button>)}
+              </div>}
+              {t.by === "rules" && <span className="t-label text-muted">Based on your studio data · Guided response</span>}
             </div>
           ))}
           {busy && <p className="os-shimmer flex items-center gap-2 t-body">Looking that up…</p>}
@@ -364,18 +372,20 @@ function Proposal({ b, studioId, onDone }: { b: Extract<Block, { kind: "proposeR
 
   async function confirm() {
     setState("busy"); setErr(null);
-    const r = b.kind === "proposeRec"
-      ? await fetch(`/api/partner/recommendations/${b.recId}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b.action === "skip" ? { action: "skip", via: "chat" } : { action: "approve", seats: b.seats, pointsPrice: b.pointsPrice, via: "chat" }) })
-      : b.kind === "proposeRules"
-      ? await fetch(`/api/partner/${studioId}/rules`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(b.changes) })
-      : await fetch(`/api/partner/${studioId}/automations/${b.automationId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(b.changes) });
-    const j = await r.json();
-    if (!r.ok) { setErr(j.error ?? "Failed"); setState("open"); return; }
-    setState("done");
-    onDone(b.kind === "proposeRec"
-      ? (b.action === "skip" ? "Skipped. It won't be posted." : `Done. ${b.seats} seats are live at ${b.pointsPrice.toLocaleString()} pts, price locked until class time.`)
-      : b.kind === "proposeRules" ? "Saved. Your offering rules are updated and empty seats are repriced."
-      : `Saved. “${b.name}” is updated.`);
+    try {
+      const r = b.kind === "proposeRec"
+        ? await fetch(`/api/partner/recommendations/${b.recId}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b.action === "skip" ? { action: "skip", via: "chat" } : { action: "approve", seats: b.seats, pointsPrice: b.pointsPrice, via: "chat" }) })
+        : b.kind === "proposeRules"
+        ? await fetch(`/api/partner/${studioId}/rules`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(b.changes) })
+        : await fetch(`/api/partner/${studioId}/automations/${b.automationId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(b.changes) });
+      const j = await r.json();
+      if (!r.ok) { setErr(j.error ?? "Failed"); setState("open"); return; }
+      setState("done");
+      onDone(b.kind === "proposeRec"
+        ? (b.action === "skip" ? "Skipped. It won't be posted." : `Done. ${b.seats} seats are live at ${b.pointsPrice.toLocaleString()} pts, price locked until class time.`)
+        : b.kind === "proposeRules" ? "Saved. Your offering rules are updated and empty seats are repriced."
+        : `Saved. “${b.name}” is updated.`);
+    } catch { setErr("Couldn’t verify this change. Check the studio before retrying."); setState("open"); }
   }
 
   const rows: [string, string, string][] = b.kind === "proposeRec" ? [] : b.kind === "proposeRules"
@@ -420,7 +430,7 @@ function Proposal({ b, studioId, onDone }: { b: Extract<Block, { kind: "proposeR
         {state === "done" ? <Badge tone="positive">Confirmed</Badge> : state === "dismissed" ? <Badge>Dismissed</Badge> : (
           <>
             <Button size="lg" disabled={state === "busy"} onClick={confirm}>Confirm</Button>
-            <Button size="lg" variant="secondary" disabled={state === "busy"} onClick={() => setState("dismissed")}>Not now</Button>
+            <Button size="lg" variant="secondary" disabled={state === "busy"} onClick={() => { setState("dismissed"); onDone(""); }}>Not now</Button>
           </>
         )}
       </div>
@@ -434,13 +444,15 @@ function RuleSetProposal({ b, studioId, onDone }: { b: Extract<Block, { kind: "p
   const [err, setErr] = useState<string | null>(null);
   async function confirm() {
     setState("busy"); setErr(null);
-    const r = await fetch(`/api/partner/${studioId}/rule-sets`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: b.name, keys: b.classes.map((x) => x.key), rules: b.rules }) });
-    const j = await r.json();
-    if (!r.ok) { setErr(j.error ?? "Failed"); setState("open"); return; }
-    setState("done");
-    // The Open Seats page reloads its rule sets when this fires.
-    window.dispatchEvent(new Event("open-seats:changed"));
-    onDone(`Saved. ${b.classes.length} class${b.classes.length === 1 ? "" : "es"} now follow “${b.name}”, and their empty seats are repriced.`);
+    try {
+      const r = await fetch(`/api/partner/${studioId}/rule-sets`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: b.name, keys: b.classes.map((x) => x.key), rules: b.rules }) });
+      const j = await r.json();
+      if (!r.ok) { setErr(j.error ?? "Failed"); setState("open"); return; }
+      setState("done");
+      // The Open Seats page reloads its rule sets when this fires.
+      window.dispatchEvent(new Event("open-seats:changed"));
+      onDone(`Saved. ${b.classes.length} class${b.classes.length === 1 ? "" : "es"} now follow “${b.name}”, and their empty seats are repriced.`);
+    } catch { setErr("Couldn’t verify this change. Check the studio before retrying."); setState("open"); }
   }
   const keys = ["releaseWindowHours", "maxSeats", "floorPoints", "releaseBelowPct"] as const;
   const rows = keys.map((k) => [RULE_LABEL[k], fmtRule(k, b.standard[k]), fmtRule(k, b.rules[k]), b.standard[k] !== b.rules[k]] as const);
@@ -469,7 +481,7 @@ function RuleSetProposal({ b, studioId, onDone }: { b: Extract<Block, { kind: "p
         {state === "done" ? <Badge tone="positive">Confirmed</Badge> : state === "dismissed" ? <Badge>Dismissed</Badge> : (
           <>
             <Button size="lg" disabled={state === "busy"} onClick={confirm}>Confirm</Button>
-            <Button size="lg" variant="secondary" disabled={state === "busy"} onClick={() => setState("dismissed")}>Not now</Button>
+            <Button size="lg" variant="secondary" disabled={state === "busy"} onClick={() => { setState("dismissed"); onDone(""); }}>Not now</Button>
           </>
         )}
       </div>

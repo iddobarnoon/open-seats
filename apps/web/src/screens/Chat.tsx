@@ -1,115 +1,17 @@
-import type { ListingId, OrderId } from "@open-seats/domain"
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router"
 import { useApi } from "../api/context.tsx"
 import { errorMessage } from "../api/errors.ts"
-import { keys, useListing, useMe, useOrderCache, useOrders, useTimeZone } from "../api/queries.ts"
-import type { ConciergeReply, Member, OrderView } from "../api/types.ts"
+import { keys, useMe, useTimeZone } from "../api/queries.ts"
+import type { Member } from "../api/types.ts"
 import { Composer, Icon, RoundBtn, Wordmark } from "../components/Shell.tsx"
 import { chatEntry, messages, suggestions, type Question, type Thread } from "../concierge/conversation.ts"
+import { checkoutThread } from "../concierge/checkout.ts"
+import { Answer } from "../concierge/Answer.tsx"
 import { nowMs, useNow } from "../lib/clock.ts"
 import { listingImage } from "../lib/discovery.ts"
-import { dollars, points, seatsLeft } from "../lib/format.ts"
-import { formatDate, formatTime, relativeTime, toMillis } from "../lib/time.ts"
-import { Art, Notice } from "../shared.tsx"
-
-import { WatchPill } from "../concierge/WatchPill.tsx"
-import { AskSummary, Feedback } from "../concierge/Replies.tsx"
-import { HeldBar } from "../concierge/HeldBar.tsx"
-import { OrderPage } from "./Orders.tsx"
-
-type Selection = {
-  contextId: ListingId | null
-  onSelect(id: ListingId | null): void
-  onReview(id: OrderId): void
-  onDraft(text: string): void
-  onWatch(context: Question["context"]): void
-  holds: readonly OrderView[]
-  quantity: number
-}
-
-function SeatCard({ id, contextId, onSelect, onReview, onDraft, onWatch, holds, quantity }: Selection & { id: ListingId }) {
-  const { data: listing, error } = useListing(id)
-  const zone = useTimeZone()
-  const selected = id === contextId
-  const api = useApi()
-  const update = useOrderCache()
-  const held = holds.find((v) => v.listing.id === id)
-  const hold = useMutation({ mutationFn: () => api.orders.hold({ listingId: id, quantity }), onSuccess: update })
-  const [why, setWhy] = useState(false)
-  if (error) return <p role="alert" className="text-sm text-red-800">{errorMessage(error)}</p>
-  if (!listing) return <p role="status" className="text-sm text-[#6b6b6b]">Loading seat…</p>
-  return (
-    <article className="flex h-full flex-col overflow-hidden rounded-[16px] border border-[#e1e3e4] bg-white">
-      <div className="relative h-[128px] shrink-0">
-        <Art listing={listing} />
-        <span className="absolute top-3 left-3 rounded-full bg-white px-2.5 py-1 text-[11.5px] font-medium text-gold">
-          {listing.neighborhood}
-        </span>
-      </div>
-      <div className="flex flex-1 flex-col p-4">
-        <h3 className="line-clamp-2 text-[16px] leading-[1.25] font-medium"><Link to={`/listing/${id}`}>{listing.title}</Link></h3>
-        <p className="mt-1 truncate text-[12.5px] text-[#6b6b6b]">{listing.merchantName} · {listing.neighborhood} · {formatDate(toMillis(listing.startsAt), zone)}</p>
-        {!held && <p className="mt-2.5 line-clamp-2 font-serif text-[14px] leading-snug italic">{listing.description}</p>}
-        <div className="mt-auto flex flex-col gap-3 pt-4">
-          <div className="flex flex-col gap-1">
-            <span className="text-[12.5px] text-[#6b6b6b]">
-              {listing.status !== "open" ? listing.status.replaceAll("_", " ") : listing.seatsLeft !== null && seatsLeft(listing.seatsLeft)}
-            </span>
-            <p className="text-[15px] font-medium">
-              {listing.openSeatPriceCents === 0 ? "Free" : <>{points(listing.pointsPrice)} <span className="font-normal text-[#6b6b6b]">or {dollars(listing.openSeatPriceCents)}</span></>}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button onClick={() => onSelect(selected ? null : id)} aria-label={`Ask about ${listing.title}`} aria-pressed={selected}
-              className={`grid size-10 shrink-0 place-items-center rounded-full ${selected ? "bg-[#99d5ff]" : "bg-[#f0f0f0] hover:bg-[#e6e6e6]"}`}>
-              <Icon name="bell" size={18} />
-            </button>
-            {held ? <button className="h-10 flex-1 rounded-full bg-ink px-2 text-sm font-medium text-white" onClick={() => onReview(held.order.id)}>Review held order</button> :
-              <button className="h-10 flex-1 rounded-full bg-ink px-4 text-[14px] font-medium text-white disabled:opacity-50"
-                disabled={hold.isPending || listing.status !== "open"} onClick={() => hold.mutate()}
-                title={`Hold ${quantity} seat(s)`} aria-label={`Hold ${quantity} seat(s) at ${formatTime(toMillis(listing.startsAt), zone)}`}>
-                {hold.isPending ? "Holding…" : formatTime(toMillis(listing.startsAt), zone)}
-              </button>}
-          </div>
-          <Notice error={hold.error} />
-          {!held && <div className="flex items-center gap-2 border-t border-[#f0f0f0] pt-3 text-[12px] text-[#6b6b6b]">
-            <button onClick={() => setWhy(!why)} aria-expanded={why} className="mr-auto flex items-center gap-1.5"><span className="grid size-4 place-items-center rounded-full border text-[10px]">i</span>Why this</button>
-            <button title={`Watch for seats like ${listing.title}`} onClick={() => onWatch({ id, title: listing.title })}>+ Watch</button>
-            <button aria-label="Not for me" onClick={() => { onSelect(id); onDraft("This isn’t for me. What else is open?") }}><Icon name="thumbDown" size={15} /></button>
-          </div>}
-          {why && <p className="text-xs text-ink-2">{listing.category} · {listing.neighborhood} · {listing.sourceName}</p>}
-        </div>
-      </div>
-    </article>
-  )
-}
-
-function Answer({ reply, question, ...selection }: Selection & { reply: ConciergeReply; question: Question }) {
-  const [quantity, setQuantity] = useState(selection.quantity)
-  const listingIds = [...new Set(reply.actions.flatMap((a) => a.listingIds))]
-  const orders = [...new Set(reply.actions.flatMap((a) => a.orderId ? [a.orderId] : []))]
-  const watches = [...new Set(reply.actions.flatMap((a) => a.watchId ? [a.watchId] : []))]
-  return (
-    <div className="os-reveal flex flex-col gap-[15px]">
-      {listingIds.length > 0 && <AskSummary text={question.text} quantity={quantity} onQuantity={setQuantity} onDraft={selection.onDraft} />}
-      <p className="text-[15px] leading-[22px] whitespace-pre-wrap">{reply.reply}</p>
-      {orders.filter((id) => !selection.holds.some((v) => v.order.id === id)).map((id) => (
-        <Link key={id} to={`/orders/${id}`} className="flex items-center justify-between rounded-[16px] bg-[#000a14] px-4 py-3 text-[14px] font-medium text-white">
-          Review order <span className="grid size-9 place-items-center rounded-full bg-[#99d5ff] text-[#000a14]"><Icon name="right" /></span>
-        </Link>
-      ))}
-      {watches.map((id) => <WatchPill key={id} id={id} />)}
-      {listingIds.length > 0 && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {listingIds.map((id) => <SeatCard key={id} id={id} {...selection} quantity={quantity} />)}
-        </div>
-      )}
-      <Feedback onDraft={selection.onDraft} />
-    </div>
-  )
-}
+import { relativeTime } from "../lib/time.ts"
 
 function Bubble({ question }: { question: Question }) {
   return (
@@ -138,19 +40,13 @@ function Conversation({ member }: { member: Member }) {
   const [contextId, setContextId] = useState(entry.contextId)
   const [sidebar, setSidebar] = useState(() => window.innerWidth >= 900)
   const end = useRef<HTMLDivElement>(null)
+  const [restored] = useState(() => checkoutThread(member.id, new URLSearchParams(location.search).get("order") ?? ""))
   const historyKey = ["chat", member.id]
   const { data: history = [] } = useQuery<ReadonlyArray<Thread>>({
-    queryKey: historyKey, queryFn: skipToken, initialData: [], gcTime: 30 * 60_000
+    queryKey: historyKey, queryFn: skipToken, initialData: restored ? [restored] : [], gcTime: 30 * 60_000
   })
   const [active, setActive] = useState(() => entry.draft || entry.contextId ? null : history[0]?.id ?? null)
   const turns = history.find((thread) => thread.id === active)?.turns ?? []
-  const [review, setReview] = useState<OrderId | null>(null)
-  const orders = useOrders()
-  const actions = turns.flatMap((t) => t.reply.actions)
-  const holds = (orders.data ?? []).filter(({ order }) =>
-    (order.status === "held" || order.status === "checkout_open") && toMillis(order.holdExpiresAt) > now &&
-    actions.some((a) => a.orderId === order.id || a.listingIds.includes(order.listingId) || (order.watchId && order.watchId === a.watchId))
-  )
   const context = useQuery({
     queryKey: contextId ? keys.listing(contextId) : ["listing", null],
     queryFn: contextId ? () => api.listings.get(contextId) : skipToken
@@ -160,9 +56,8 @@ function Conversation({ member }: { member: Member }) {
   const send = useMutation({
     mutationFn: ({ question }: { id: string; question: Question }) => api.agent.chat(messages(turns, question)),
     onSuccess: (reply, { id, question }) => {
-      const thread = { id, turns: [...turns, { question, reply }], updatedAt: nowMs() }
       client.setQueryData<ReadonlyArray<Thread>>(historyKey, (current) => [
-        thread, ...(current ?? []).filter((t) => t.id !== id)
+        { id, turns: [...(current?.find(t => t.id === id)?.turns ?? []), { question, reply }], updatedAt: nowMs() }, ...(current ?? []).filter((t) => t.id !== id)
       ])
       setActive(id)
       void client.invalidateQueries({ queryKey: keys.watches })
@@ -248,7 +143,7 @@ function Conversation({ member }: { member: Member }) {
               <p className="mt-1.5 text-[13px] text-[#6b6b6b]">Your concierge handles payments, reservations, and trips around your home.</p>
               {!contextId && <div className="mt-6 flex flex-wrap justify-center gap-2">
                 {suggestions.map((idea) => (
-                  <button key={idea} onClick={() => submit(idea)} className="min-h-[34px] rounded-full bg-[#f0f0f0] px-4 text-[13px]">{idea}</button>
+                  <button key={idea} onClick={() => submit(idea)} className="h-9 rounded-full border border-line bg-white px-3.5 text-[14px] font-medium hover:border-ink-3">{idea}</button>
                 ))}
               </div>}
             </div>
@@ -257,12 +152,11 @@ function Conversation({ member }: { member: Member }) {
               {turns.map((turn, i) => (
                 <div key={`${active}-${i}`} className="flex flex-col gap-5">
                   <Bubble question={turn.question} />
-                  <Answer reply={turn.reply} question={turn.question} contextId={contextId} onSelect={setContextId}
-                    onReview={setReview} onDraft={setDraft} holds={holds}
-                    onWatch={(target) => {
-                      setContextId(target?.id ?? null)
-                      submit("Watch for another seat like this and just tell me when one opens.", target)
-                    }}
+                  <Answer turn={turn} pending={send.isPending} contextId={contextId} select={setContextId}
+                    onDraft={setDraft} send={value => submit(value)}
+                    remember={update => client.setQueryData<readonly Thread[]>(historyKey, prev => prev?.map(t => t.id !== active ? t : {
+                      ...t, turns: t.turns.map((v, n) => n === i ? { ...v, ...update } : v)
+                    }))}
                     quantity={Number(turn.question.text.match(/\b([1-9]) seats?\b/i)?.[1] ?? (/date night|for two/i.test(turn.question.text) ? 2 : member.preferences?.partySize ?? 1))} />
                 </div>
               ))}
@@ -280,7 +174,6 @@ function Conversation({ member }: { member: Member }) {
           )}
         </div>
         <div className="flex flex-col items-center gap-2 px-3.5">
-          {holds[0] && <HeldBar view={holds[0]} onReview={setReview} />}
           {send.error && <p role="alert" className="text-sm text-red-800">{errorMessage(send.error)}</p>}
           {contextId && !selected && (
             <div className="flex items-center gap-3 text-sm">
@@ -291,22 +184,17 @@ function Conversation({ member }: { member: Member }) {
           {selected && !send.isPending && (
             <div className="flex w-full max-w-[760px] flex-wrap gap-2">
               {["Hold 2 seats", "Anything similar but cheaper?", "Watch for this next week", "What’s it like?"].map((q) => (
-                <button key={q} onClick={() => submit(q)} className="min-h-[34px] rounded-full bg-[#f0f0f0] px-4 text-[13px]">{q}</button>
+                <button key={q} onClick={() => submit(q)} className="h-9 rounded-full border border-line bg-white px-3.5 text-[14px] font-medium hover:border-ink-3">{q}</button>
               ))}
             </div>
           )}
-          <fieldset disabled={send.isPending} className="w-full max-w-[760px] min-w-0">
+          <fieldset disabled={send.isPending || (!!contextId && !selected)} className="w-full max-w-[760px] min-w-0">
             <Composer value={draft} onChange={setDraft} onSend={submit} width="100%"
               context={selected ? { title: selected.title, place: selected.merchantName, ...(image && { img: image }) } : null}
               onClearContext={() => setContextId(null)} />
           </fieldset>
         </div>
       </main>
-      {review && <dialog ref={(node) => { if (node && !node.open) node.showModal() }} aria-label="Review held order" onCancel={() => setReview(null)}
-        className="fixed inset-0 z-40 m-0 grid h-dvh max-h-none w-screen max-w-none place-items-center overflow-y-auto bg-black/25 backdrop:bg-transparent"
-        onClick={(event) => { if (event.target === event.currentTarget) setReview(null) }}>
-        <OrderPage id={review} onClose={() => setReview(null)} />
-      </dialog>}
     </div>
   )
 }

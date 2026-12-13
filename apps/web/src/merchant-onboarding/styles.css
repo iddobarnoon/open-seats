@@ -1,0 +1,301 @@
+@import "tailwindcss" source("./");
+
+/* Canela Trial is for prototype evaluation only. */
+
+@font-face {
+  font-family: "Canela";
+  src: url("../../../../prototypes/merchant-onboarding/src/fonts/Canela-Light-Trial.otf") format("opentype");
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Canela";
+  src: url("../../../../prototypes/merchant-onboarding/src/fonts/Canela-LightItalic-Trial.otf") format("opentype");
+  font-weight: 300;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Canela";
+  src: url("../../../../prototypes/merchant-onboarding/src/fonts/Canela-Regular-Trial.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Canela";
+  src: url("../../../../prototypes/merchant-onboarding/src/fonts/Canela-RegularItalic-Trial.otf") format("opentype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Canela";
+  src: url("../../../../prototypes/merchant-onboarding/src/fonts/Canela-Medium-Trial.otf") format("opentype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-canela: "Canela", Georgia, serif;
+  /* SF Pro is the system font on macOS and iOS; other platforms fall back */
+  --font-sf: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --background: #ffffff;
+  --foreground: #0a0a0b;
+  --ink: #0a0a0b;
+  --ink-soft: #555555;
+  --label: #8a8a8a;
+  --line: #e6e7e9;
+  --surface: #f4f4f5;
+  --surface-2: #f0f2f4;
+  --surface-active: #ced0d2;
+  --eyebrow: #346da0;
+  --blue: #99d5ff;
+  --accent: #3fc27c;
+  --accent-soft: #e4f6ec;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-label: var(--label);
+  --color-line: var(--line);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-active: var(--surface-active);
+  --color-eyebrow: var(--eyebrow);
+  --color-blue: var(--blue);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --font-sans: var(--font-sf);
+  --font-serif: var(--font-canela);
+  --radius-media: 16px;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sf);
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Bilt-style type */
+.display {
+  font-family: var(--font-sf);
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+.eyebrow {
+  font-family: var(--font-sf);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--eyebrow);
+}
+.eyebrow-light {
+  color: rgba(255, 255, 255, 0.6);
+}
+.serif-italic {
+  font-family: var(--font-canela), Georgia, serif;
+  font-style: italic;
+  font-weight: 300;
+  letter-spacing: -0.01em;
+}
+
+/* Pills */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  padding: 14px 24px;
+  transition: background-color 150ms ease, color 150ms ease, opacity 150ms ease, transform 150ms ease;
+  white-space: nowrap;
+}
+.btn:active { transform: translateY(1px); }
+.btn-primary { background: var(--ink); color: #fff; }
+.btn-lg { font-size: 17px; padding: 18px 40px; }
+.btn-nav { font-size: 15px; }
+.btn-primary:hover { background: #262628; }
+.btn-primary:disabled { background: var(--surface-active); color: #fff; cursor: not-allowed; }
+.btn-secondary { background: var(--surface-2); color: var(--ink); }
+.btn-secondary:hover { background: #e4e6e8; }
+.btn-blue { background: var(--blue); color: var(--ink); }
+.btn-blue:hover { background: #80caff; }
+.btn-ghost { background: transparent; color: var(--ink); }
+.btn-ghost:hover { background: var(--surface-2); }
+
+/* Inputs */
+.field {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 15px;
+  background: #fff;
+  color: var(--ink);
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.field:focus { border-color: var(--ink); box-shadow: 0 0 0 3px rgba(10, 10, 11, 0.06); }
+/* Dropdowns: our own chevron, inset from the edge instead of the browser's flush arrow */
+select.field {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 44px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%230a0a0b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 16px center;
+  background-size: 12px;
+  cursor: pointer;
+}
+.field-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-soft);
+  margin-bottom: 6px;
+}
+
+/* Range slider, Airbnb-style */
+input[type="range"].slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--ink) 0%, var(--ink) var(--pct, 0%), var(--line) var(--pct, 0%), var(--line) 100%);
+  outline: none;
+}
+input[type="range"].slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+  cursor: grab;
+}
+input[type="range"].slider::-moz-range-thumb {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+  cursor: grab;
+}
+
+/* Crossfade helpers */
+.fade-enter { animation: fadeUp 500ms ease both; }
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes floatIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.float-in { animation: floatIn 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+
+/* Onboarding chrome (Airbnb host-flow style) */
+.pill-outline {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 9px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  background: #fff;
+  transition: border-color 150ms ease;
+}
+.pill-outline:hover { border-color: var(--ink); }
+.btn-next {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px; /* Bilt pill, same as .btn */
+  background: var(--ink);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  padding: 14px 30px;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+.btn-next:hover { background: #262628; }
+.btn-next:active { transform: scale(0.98); }
+.btn-next:disabled { background: #dddddd; color: #fff; cursor: not-allowed; }
+/* Same size as .btn-next, outlined: for the secondary action beside it */
+.btn-next-outline { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.btn-next-outline:hover { background: #fff; box-shadow: inset 0 0 0 1px var(--ink); }
+.option-card {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  padding: 22px 24px;
+  text-align: left;
+  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+}
+.option-card:hover { border-color: var(--ink); }
+.option-card[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: #f7f7f7;
+}
+.option-card:disabled { opacity: 0.4; cursor: not-allowed; }
+.option-card:disabled:hover { border-color: var(--line); }
+
+/* Apple-style Liquid Glass: see-through, blurred and saturated, with a bright rim and soft depth. */
+.glass {
+  position: absolute;
+  isolation: isolate;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.06)),
+    rgba(28, 28, 30, 0.16);
+  -webkit-backdrop-filter: blur(22px) saturate(180%) brightness(0.92);
+  backdrop-filter: blur(22px) saturate(180%) brightness(0.92);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12),
+    0 8px 32px rgba(0, 0, 0, 0.18);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+/* Specular sheen across the top edge */
+.glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 55%);
+  pointer-events: none;
+}
+.glass-pill {
+  background: rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}

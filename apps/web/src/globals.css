@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source not "./merchant-onboarding";
 
 /* Bilt's design system, read off bilt.com/rewards on Dec 12 (Kaya: "can we please do it like according to like
    Bilt's design system already"). Type: SF Pro everywhere (sans, the italic one-line

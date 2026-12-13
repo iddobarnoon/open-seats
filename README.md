@@ -15,12 +15,18 @@ The pnpm web app uses the desktop designs from PR #2. Open `/` to start the laun
 
 The merged `design/` directory remains the reference for the original screens and variants. It is outside the runtime workspace.
 
+## Merchant onboarding
+
+Open [the merchant landing page](http://localhost:5173/merchant-onboarding) on the same site as the member app. **Get Started** opens `/merchant-onboarding/setup`. The merchant draft lives in this browser, and **Done** opens the existing `/merchant` demo dashboard. The setup flow simulates its first release. Use **Manage inventory** in the dashboard to publish to the member feed.
+
+The web build uses the photos and trial fonts in `prototypes/merchant-onboarding` directly. The [prototype notes](prototypes/merchant-onboarding/README.md) cover demo data and licensing before public use.
+
 ## Run locally
 
 Install Node 24 LTS and pnpm 10.17.1. The server uses Node’s built-in SQLite driver. From PowerShell, Windows Command Prompt or a macOS or Linux terminal, run:
 
 ```bash
-git clone --branch feat/consumer-integration https://github.com/iddobarnoon/open-seats.git
+git clone https://github.com/iddobarnoon/open-seats.git
 cd open-seats
 pnpm install --frozen-lockfile
 pnpm dev

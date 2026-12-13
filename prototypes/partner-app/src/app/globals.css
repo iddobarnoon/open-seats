@@ -1,0 +1,220 @@
+@import "tailwindcss";
+
+/* Tokens aligned with the onboarding flows on main (design/src/app/globals.css, Kaya's Figma "Colors" 5:84),
+   per the 2026-12-13 review: ink #000a14, one grey, cool off-white surfaces, a sky accent, SF Pro type. */
+:root {
+  --surface: #ffffff;            /* page background */
+  --white: #ffffff;              /* cards, nav pill */
+  --ink: #000a14;                /* headings */
+  --ink-body: #000a14;           /* nav links, card titles, UI text */
+  --ink-muted: #6b6b6b;          /* body copy */
+  --ink-subtle: #8f9294;         /* legal, footnotes */
+  --divider: #e1e4e6;
+  --action-primary: #000a14;
+  --action-primary-hover: #1b2530;
+  --action-primary-active: #2a343e;
+  --on-primary: #ffffff;
+  --action-secondary: #f0f0f0;
+  --action-secondary-hover: #e6e6e6;
+  --action-secondary-active: #d9d9d9;
+  --on-secondary: #000a14;
+  --subtle-bg: #f8f8f8;
+  /* Sky: the one accent (onboarding). Suggestions from the concierge use it, nothing else does. */
+  --sky: #99d5ff;
+  --sky-soft: #eef8ff;
+  --sky-tint: #e6f4ff;
+  --blue: #2f6aa3;
+  --font-ui-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Helvetica Neue", sans-serif;
+  --announce-bg: #0c2235;
+  --announce-ink: #a6d3ff;
+  --positive: #1f8a4c;
+  --warning: #9a5b00;
+  --shadow-nav: 0 2px 10px -3px rgba(0, 0, 0, 0.07);
+  --shadow-card: 0 16px 56px 0 rgba(0, 0, 0, 0.16);
+  --shadow-photo: 0 0 0 1px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 32px rgba(0, 0, 0, 0.1);
+  --shadow-md: 0 4px 12px 0 rgba(0, 0, 0, 0.18);
+  --shadow-arrow: 0 8px 24px -6px rgba(0, 0, 0, 0.45);   /* round arrow buttons on photos */
+  --shadow-lift: 0 0 0 1px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.06), 0 16px 32px rgba(0, 0, 0, 0.1);
+
+  /* Motion (designlang extraction): durations and easings bilt.com uses */
+  --duration-instant: 70ms;
+  --duration-sm: 200ms;
+  --duration-md: 300ms;
+  --duration-lg: 500ms;
+  --duration-xl: 800ms;
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+
+  /* Gradients (designlang extraction) */
+  --grad-sheen: linear-gradient(rgba(255, 255, 255, 0.21), rgba(255, 255, 255, 0) 64%);
+  --grad-fade-up: linear-gradient(to top, #fff 0%, rgba(255, 255, 255, 0.9) 22%, rgba(255, 255, 255, 0.55) 50%, rgba(255, 255, 255, 0) 100%);
+  --grad-scrim: linear-gradient(rgba(0, 0, 0, 0) 54%, rgba(0, 0, 0, 0.18) 68%, rgba(0, 0, 0, 0.36) 80%, rgba(0, 0, 0, 0.55) 90%, rgba(0, 0, 0, 0.62) 100%);
+
+  /* Tile colors for class "photos": steps from the extracted blue and neutral ramps */
+  --tile-pottery: #0c2235;
+  --tile-fitness: #1f1f1f;
+  --tile-printmaking: #365a7b;
+  --tile-tufting: #5c86af;
+  --tile-other: #586f85;
+  --tile-cooking: #4a4036;
+  /* Member app map pins: the only category color in the UI (DESIGN.md). */
+  --pin-fitness: #1f7a4d;
+  --pin-pottery: #a65b2a;
+  --pin-printmaking: #3f6b8a;
+  --pin-tufting: #c4475a;
+  --pin-cooking: #8a6d1f;
+  --map-land: #eef0f1;
+  --map-park: #dcebd8;
+  --map-water: #cfe0ec;
+}
+
+@theme inline {
+  --color-surface: var(--white);
+  --color-page: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-body: var(--ink-body);
+  --color-muted: var(--ink-muted);
+  --color-subtle: var(--ink-subtle);
+  --color-hairline: var(--divider);
+  --color-primary: var(--action-primary);
+  --color-primary-hover: var(--action-primary-hover);
+  --color-primary-active: var(--action-primary-active);
+  --color-on-primary: var(--on-primary);
+  --color-secondary: var(--action-secondary);
+  --color-secondary-hover: var(--action-secondary-hover);
+  --color-secondary-active: var(--action-secondary-active);
+  --color-on-secondary: var(--on-secondary);
+  --color-announce: var(--announce-bg);
+  --color-announce-ink: var(--announce-ink);
+  --color-positive: var(--positive);
+  --color-sky: var(--sky);
+  --color-sky-soft: var(--sky-soft);
+  --color-sky-tint: var(--sky-tint);
+  --color-blue: var(--blue);
+  --color-subtle-bg: var(--subtle-bg);
+  --color-warning: var(--warning);
+  --font-sans: var(--font-ui-sans);
+  --font-serif: var(--font-ui-sans);
+  --radius-media: 16px;
+  --radius-inset: 24px;  /* panels inside cards */
+  --radius-tile: 32px;   /* class photo tiles */
+  --radius-card: 24px;   /* flat UI: banners, stat cards, panels */
+  --radius-panel: 24px;
+  --radius-hero: 56px;   /* hero cards, phone */
+  --radius-phone: 56px;
+  --shadow-nav: var(--shadow-nav);
+  --shadow-float: var(--shadow-card);
+  --shadow-photo: var(--shadow-photo);
+  --shadow-md: var(--shadow-md);
+  --shadow-arrow: var(--shadow-arrow);
+  --shadow-lift: var(--shadow-lift);
+  --ease-out-expo: var(--ease-out-expo);
+  --ease-spring: var(--ease-spring);
+  --ease-standard: var(--ease-standard);
+}
+
+body {
+  background: var(--surface);
+  color: var(--ink-body);
+  font-family: var(--font-ui-sans);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
+  font-weight: 400;
+  letter-spacing: -0.005em;
+  -webkit-font-smoothing: antialiased;
+}
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+
+/* Type scale, matched to the onboarding screens: medium (500) headings with tight tracking. */
+.t-display { font-size: 40px; line-height: 1.1; letter-spacing: -0.02em; font-weight: 500; }
+.t-h1 { font-size: 34px; line-height: 1.15; letter-spacing: -0.02em; font-weight: 500; }
+.t-h2 { font-size: 24px; line-height: 1.2; letter-spacing: -0.02em; font-weight: 500; }
+.t-h3 { font-size: 18px; line-height: 1.33; letter-spacing: -0.01em; font-weight: 500; }
+.t-lead { font-size: 15px; line-height: 22px; color: var(--ink-muted); }
+.t-body { font-size: 16px; line-height: 1.5; }
+.t-small { font-size: 14px; line-height: 1.43; }
+.t-label { font-size: 13px; line-height: 1.23; font-weight: 400; }
+.t-legal { font-size: 12px; line-height: 16px; color: var(--ink-subtle); }
+.t-mono { font-variant-numeric: tabular-nums; }
+.t-num-xl { font-size: 48px; line-height: 1; letter-spacing: -1.92px; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 640px) {
+  .t-display { font-size: 30px; letter-spacing: -0.6px; }
+  .t-h1 { font-size: 24px; letter-spacing: -0.48px; }
+}
+
+/* ---------- Motion ---------- */
+@keyframes slide-up { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hero-cards-landing { from { transform: translateY(128px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes hero-card-drift {
+  from { transform: rotate(var(--drift-from, -0.6deg)) translateY(0); }
+  to { transform: rotate(var(--drift-to, 0.6deg)) translateY(-6px); }
+}
+
+/* Staggered entrance; set style={{ "--i": n }} for the delay step. */
+.mo-slide-up {
+  animation: slide-up var(--duration-lg) var(--ease-out-expo) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+/* Bars that grow in from their baseline; --i staggers them. */
+@keyframes grow-y { from { transform: scaleY(0); } to { transform: none; } }
+@keyframes grow-x { from { transform: scaleX(0); } to { transform: none; } }
+.mo-grow-y { transform-origin: bottom; animation: grow-y var(--duration-lg) var(--ease-out-expo) both; animation-delay: calc(var(--i, 0) * 30ms); }
+.mo-grow-x { transform-origin: left; animation: grow-x var(--duration-lg) var(--ease-out-expo) both; animation-delay: calc(var(--i, 0) * 90ms); }
+/* A value that just changed: a green ring that fades, so the eye finds it. */
+@keyframes changed-ring { from { box-shadow: 0 0 0 6px color-mix(in srgb, var(--positive) 35%, transparent); } to { box-shadow: 0 0 0 0 transparent; } }
+.mo-changed { animation: changed-ring 1.2s var(--ease-out-expo) both; }
+.mo-fade-in { animation: fade-in var(--duration-xl) var(--ease-standard) both; }
+.mo-landing {
+  animation: hero-cards-landing var(--duration-xl) var(--ease-out-expo) both;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+.mo-drift { animation: hero-card-drift 6s var(--ease-standard) infinite alternate; }
+
+/* Interactive cards lift on hover, as bilt.com's photo cards do. */
+.lift {
+  transition: transform var(--duration-md) var(--ease-out), box-shadow var(--duration-md) var(--ease-out);
+}
+.lift:hover { transform: translateY(-4px); box-shadow: var(--shadow-lift); }
+
+/* ---------- Surfaces ---------- */
+/* Faint street-grid "map" behind heroes, fading out at the bottom (bilt.com hero). */
+.map-bg { position: relative; isolation: isolate; }
+.map-bg::before {
+  content: ""; position: absolute; inset: 0; z-index: -2;
+  background-image:
+    linear-gradient(rgba(12, 34, 53, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(12, 34, 53, 0.05) 1px, transparent 1px),
+    linear-gradient(28deg, transparent 49.6%, rgba(12, 34, 53, 0.06) 50%, transparent 50.4%);
+  background-size: 48px 48px, 48px 48px, 320px 320px;
+}
+.map-bg::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--grad-fade-up); }
+
+.scrim { background-image: var(--grad-scrim); }
+.sheen { background-image: var(--grad-sheen); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Blurb on list items: plain SF, one font everywhere (2026-12-13 review). */
+.t-blurb { font-family: var(--font-ui-sans); font-size: 16px; line-height: 1.45; color: var(--ink); }
+
+/* Concierge working state (from the onboarding screens): the line sweeps with a soft gradient. */
+@keyframes os-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.os-shimmer {
+  background: linear-gradient(90deg, #9aa0a6 0%, #9aa0a6 35%, #000a14 50%, #9aa0a6 65%, #9aa0a6 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: os-shimmer 1.8s linear infinite;
+}
+@keyframes os-pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
+.os-pop { animation: os-pop .25s cubic-bezier(.2,.8,.2,1) both; transform-origin: top left; }

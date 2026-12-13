@@ -91,7 +91,7 @@ export default function RentDay({ name, rent, onContinue }: { name: string; rent
                 <path d="M2.5 6.2 L5 8.5 L9.5 3.5" fill="none" stroke="#ffffff" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </span>
-            Rent paid
+            <span className="tabular-nums">{money(rent)}</span>
           </span>
         </div>
         <div data-token className="absolute top-[57%] right-[26%] w-[112px]">

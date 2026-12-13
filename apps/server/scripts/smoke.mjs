@@ -1,5 +1,8 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
+import { randomBytes } from "node:crypto"
+import { Client } from "@modelcontextprotocol/sdk/client/index.js"
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
 import { once } from "node:events"
 import { mkdtemp, rm } from "node:fs/promises"
 import { createServer } from "node:net"
@@ -8,17 +11,24 @@ import { join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 
-const listener = createServer().listen(0, "127.0.0.1")
-await once(listener, "listening")
+async function reservePort() {
+  const listener = createServer().listen(0, "127.0.0.1")
+  await once(listener, "listening")
+  return listener
+}
+const listener = await reservePort()
+const connectorListener = await reservePort()
 const port = listener.address().port
-await new Promise(resolve => listener.close(resolve))
+const connectorPort = connectorListener.address().port
+const token = randomBytes(32).toString("base64url")
+await Promise.all([listener, connectorListener].map(s => new Promise(resolve => s.close(resolve))))
 const origin = `http://127.0.0.1:${port}`
 const dataDir = await mkdtemp(join(tmpdir(), "open-seats-"))
 const server = spawn(process.execPath, ["--import=tsx", "src/main.ts", "--serve-web"], {
   cwd: fileURLToPath(new URL("../", import.meta.url)),
   stdio: "inherit",
   env: {
-    ...process.env, PORT: String(port), DATA_DIR: dataDir, WEB_ORIGIN: origin,
+    ...process.env, AGENT_MCP_TOKEN: token, AGENT_MCP_PORT: String(connectorPort), PORT: String(port), DATA_DIR: dataDir, WEB_ORIGIN: origin,
     ANTHROPIC_API_KEY: "", STRING_API_KEY: "", BILT_CHECKOUT_CLIENT_SECRET: "",
     BILT_MEMBER_STORAGE_KEY: "", BOOKER_MODE: "dry-run", SCAN_INTERVAL_MINUTES: "0"
   }
@@ -101,6 +111,44 @@ try {
   const cancelled = await json(`/api/orders/${order.id}/cancel`, { method: "POST" })
   assert.equal(cancelled.order.status, "cancelled")
   assert.equal((await json(`/api/listings/${listing.id}`)).seatsLeft, listing.seatsLeft)
+  const connector = new URL(`http://127.0.0.1:${connectorPort}/mcp`)
+  for (const method of ["GET", "POST", "DELETE"]) {
+    const denied = await fetch(connector, { method })
+    assert.equal(denied.status, 401)
+    assert.equal(denied.headers.get("www-authenticate"), "Bearer")
+  }
+  const headers = { authorization: "Bearer " + token }
+  assert.equal((await fetch(connector, { headers: { authorization: "Bearer invalid" } })).status, 401)
+  assert.equal((await fetch(new URL("/api/orders", connector), { headers })).status, 404)
+
+  const agent = new Client({ name: "external-assistant-smoke", version: "1" })
+  const local = new Client({ name: "local-assistant-smoke", version: "1" })
+  try {
+    await local.connect(new StreamableHTTPClientTransport(new URL("/mcp", origin)))
+    assert.ok((await local.listTools()).tools.some(tool => tool.name === "list_orders"))
+    await agent.connect(new StreamableHTTPClientTransport(connector, { requestInit: { headers } }))
+    assert.deepEqual((await agent.listTools()).tools.map(tool => tool.name).sort(),
+      ["get_listing", "hold_seat", "search_open_seats"])
+    await assert.rejects(agent.callTool({ name: "list_orders", arguments: {} }), /list_orders/i)
+    const search = await agent.callTool({ name: "search_open_seats", arguments: { q: "Smoke pottery" } })
+    const selected = search.structuredContent.listings.find(item => item.id === receipt.listingId)
+    assert.ok(selected)
+    const detail = await agent.callTool({ name: "get_listing", arguments: { id: selected.id } })
+    assert.equal(detail.structuredContent.seatsLeft, 3)
+    const held = await agent.callTool({ name: "hold_seat", arguments: { listingId: selected.id, quantity: 2 } })
+    const { order: agentOrder, payUrl } = held.structuredContent
+    assert.equal(agentOrder.quantity, 2)
+    assert.equal(agentOrder.status, "held")
+    assert.equal(payUrl, origin + "/pay/" + agentOrder.id)
+    assert.match(await (await fetch(payUrl)).text(), /id="root"/)
+    assert.equal((await json("/api/listings/" + selected.id)).seatsLeft, 1)
+    assert.equal((await json("/api/orders/" + agentOrder.id)).order.amountCents, selected.openSeatsPriceCents * 2)
+    await json("/api/orders/" + agentOrder.id + "/cancel", { method: "POST" })
+    assert.equal((await json("/api/listings/" + selected.id)).seatsLeft, 3)
+  } finally {
+    await Promise.all([agent.close(), local.close()])
+  }
+  console.log("External connector authenticated, searched and held two seats, and returned the member checkout link.")
   console.log("Built site served, API reachable, seat held and cancelled, inventory restored.")
 } finally {
   if (server.exitCode === null) server.kill()

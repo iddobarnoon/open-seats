@@ -10,10 +10,13 @@ import type {
   WatchNotFound
 } from "@open-seats/domain"
 import { DateTime, Effect, Layer } from "effect"
-import { McpProtocol, McpServer } from "effect/ai"
+import { McpProtocol, McpServer, Toolkit } from "effect/ai"
 import { AppConfig } from "../AppConfig.ts"
 import { Marketplace, type OrderWithListing } from "../core/Marketplace.ts"
 import {
+  GetListing,
+  HoldSeat,
+  SearchOpenSeats,
   type HoldResult,
   type ListingDetail,
   type ListingView,
@@ -45,7 +48,7 @@ const dollars = (cents: number): string => `$${(cents / 100).toFixed(2)}`
 const priceLine = (listing: Listing): string =>
   listing.listPriceCents <= 0
     ? "Free"
-    : `${dollars(listing.openSeatPriceCents)} or ${listing.pointsPrice.toLocaleString("en-US")} Bilt points ` +
+    : `${dollars(listing.openSeatPriceCents)}, estimated ${listing.pointsPrice.toLocaleString("en-US")} Bilt points ` +
       `(${listing.discountPct}% off the ${dollars(listing.listPriceCents)} list price)`
 
 type ToolFailure =
@@ -157,13 +160,14 @@ const ToolHandlersLive = OpenSeatsToolkit.toLayer(Effect.gen(function*() {
   const holdResult = (held: OrderWithListing): HoldResult => {
     const order = orderView(held)
     const url = payUrl(held.order.id)
+    const action = order.amountCents === 0 ? "confirm the free seat" : "continue to Bilt staging checkout"
     return {
       order,
       holdExpiresAt: order.holdExpiresAt,
       holdExpiresAtLocal: order.holdExpiresAtLocal,
       payUrl: url,
       nextStep: `The seat is held until ${order.holdExpiresAtLocal} and nothing has been charged. ` +
-        `Ask the member to open this link to pay with Bilt Checkout: ${url}`
+        `Ask the member to open this link to ${action}: ${url}`
     }
   }
 
@@ -210,12 +214,24 @@ const ToolHandlersLive = OpenSeatsToolkit.toLayer(Effect.gen(function*() {
 
 export const OpenSeatsMcpTools = McpServer.toolkit(OpenSeatsToolkit).pipe(Layer.provide(ToolHandlersLive))
 
-const McpServerHttp = Layer.unwrap(Effect.gen(function*() {
+const bookingTools = McpServer.toolkit(Toolkit.make(SearchOpenSeats, GetListing, HoldSeat)).pipe(
+  Layer.provide(ToolHandlersLive)
+)
+
+const connectorInstructions = [
+  "Search NYC experiences with search_open_seats and inspect a result with get_listing.",
+  "Only call hold_seat when the member asks to hold a particular listing and quantity.",
+  "A hold reserves Open Seats inventory until the deadline. Give the member the returned payUrl.",
+  "The member opens that link to continue to hosted staging checkout or confirm a free seat.",
+  "A hold is not a merchant ticket. Prices are in US cents and points are estimates."
+].join(" ")
+
+const routes = (audience: "local" | "connector") => Layer.unwrap(Effect.gen(function*() {
   const config = yield* AppConfig
   return McpServer.layerHttp({
     name: mcpServerName,
     version: mcpServerVersion,
-    instructions,
+    instructions: audience === "connector" ? connectorInstructions : instructions,
     path: mcpPath,
     protocols: [
       McpProtocol.v2026_07_28,
@@ -224,15 +240,14 @@ const McpServerHttp = Layer.unwrap(Effect.gen(function*() {
       McpProtocol.v2025_03_26,
       McpProtocol.v2024_11_05
     ],
-    allowedOrigins: [
+    allowedOrigins: audience === "connector" ? [] : [
       config.webOrigin,
       `http://localhost:${config.port}`,
       `http://127.0.0.1:${config.port}`
     ],
-    registrations: OpenSeatsMcpTools
+    registrations: audience === "connector" ? bookingTools : OpenSeatsMcpTools
   })
-}))
+})).pipe(Layer.orDie, (server) => Layer.provide(Layer.empty, server))
 
-export const McpLive = Layer.effectDiscard(Effect.void).pipe(
-  Layer.provide(Layer.orDie(McpServerHttp))
-)
+export const McpLive = routes("local")
+export const ConnectorMcpRoutes = routes("connector")

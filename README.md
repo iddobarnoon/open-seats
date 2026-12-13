@@ -50,6 +50,8 @@ Open <http://localhost:5173>. The API and Bilt callback use port 45454. The loca
 
 The API reference is at <http://localhost:45454/api/docs> and the local Streamable HTTP MCP endpoint is <http://localhost:45454/mcp>.
 
+To connect Grok Bot or try another cloud assistant, use the [private agent connector](docs/agent-connectors.md). It exposes search, listing details and holds on a dedicated, authenticated port.
+
 See [the recovery plan](docs/plans/README.md) for verified flows, pending vendor checks and the per-module plans.
 
 ## Private Netlify demo

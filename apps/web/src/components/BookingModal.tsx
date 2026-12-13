@@ -28,6 +28,9 @@ export function BookingModal({ listing: l, onClose }: { listing: Listing; onClos
   const rating = ratingFor(l)
   const max = l.seatsLeft ?? 8
   const [qty, setQty] = useState(1)
+  // The session's own page, when we found it on the web. Only real web links are shown.
+  const link = l.sourceUrl ?? l.bookingUrl
+  const page = link && /^https?:\/\//.test(link) ? link : null
   const pts = l.pointsPrice * qty
   const cents = l.openSeatPriceCents * qty
   const free = cents === 0
@@ -97,6 +100,8 @@ export function BookingModal({ listing: l, onClose }: { listing: Listing; onClos
                 <p className="text-[18px] font-medium leading-[24px]">{l.title}</p>
                 <p className="mt-1 text-[14px] text-[#6b6b6b]">{l.merchantName} · {l.neighborhood}</p>
                 {rating && <p className="mt-1 text-[13px] text-[#6b6b6b]"><span className="font-medium text-[#000a14]">★ {rating.score.toFixed(1)}</span> ({rating.count} reviews)</p>}
+                {l.description && <p className="mx-auto mt-3 line-clamp-3 max-w-[400px] text-[14px] leading-[20px] text-[#6b6b6b]">{l.description}</p>}
+                {page && <a href={page} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-[13px] font-medium text-[#2f6aa3] underline-offset-4 hover:underline">View on {l.merchantName}’s site<svg viewBox="0 0 20 20" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M8 5h7v7M15 5 6 14" /></svg></a>}
                 <p className="mt-5 text-[22px] leading-[28px]">{formatLongDate(start, zone)}</p>
                 <p className="text-[22px] leading-[28px]">{formatTime(start, zone)}{end ? ` – ${formatTime(end, zone)}` : ""}</p>
               </div>

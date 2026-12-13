@@ -268,10 +268,14 @@ export function MapSplit({ listings, origin, me, home, onLocate, onBook }: {
   const [picked, setPicked] = useState<string | null>(null)
   const [locating, setLocating] = useState<string | null>(null)
   const active = hover ?? picked
+  // Clicking a pin highlights its row and opens that session's details and booking.
+  const open = useRef<(id: string) => void>(() => {})
+  open.current = id => { const l = listings.find(x => x.id === id); if (l) onBook(l) }
   const onPick = useRef((id: string | null) => {
     setPicked(id)
     if (!id) return
     document.getElementById(`map-row-${id}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+    open.current(id)
   }).current
   const onHover = useRef((id: string | null) => setHover(id)).current
   const offMap = listings.filter(l => !pinFor(l)).length

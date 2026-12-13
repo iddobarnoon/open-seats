@@ -8,6 +8,7 @@ import { CATS, CategoryTabs, ExperienceFeed } from "../components/ExperienceFeed
 import { LocationPicker, type Place } from "../components/LocationPicker.tsx"
 import { Result } from "../shared.tsx"
 import { ACTIVITIES, activitiesFor, NO_FILTERS, WhenField, whenLabel, type FilterState } from "../components/Filters.tsx"
+import { SearchSuggest, suggest, type Suggestion } from "../components/SearchSuggest.tsx"
 import { useNow } from "../lib/clock.ts"
 import { expiringCashFor } from "../lib/demo.ts"
 import { dollars, points } from "../lib/format.ts"
@@ -32,7 +33,12 @@ export function Dashboard() {
   const areas = Array.from(new Set(listings.data?.map(l => l.neighborhood))).sort()
   const near = place.id === "home" ? "home" : place.id === "now" ? "you" : place.short
   const [draft, setDraft] = useState("")
+  // `text` is what is typed in the What field; `query` is what was last searched (Enter, the search
+  // button or a suggestion). Typing alone never changes the results.
+  const [text, setText] = useState("")
   const [query, setQuery] = useState("")
+  const [suggesting, setSuggesting] = useState(false)
+  const [hint, setHint] = useState(-1)
   const [filters, setFilters] = useState<FilterState>(NO_FILTERS)
   const [cat, setCat] = useState<string | null>(null)
   // Two views. Explore (the default) is curated card rows. Results is every match as a list next to a
@@ -47,6 +53,7 @@ export function Dashboard() {
     setMapOn(true)
   }
   const startOver = () => {
+    setText("")
     setQuery("")
     setCat(null)
     setFilters(NO_FILTERS)
@@ -118,6 +125,35 @@ export function Dashboard() {
   const now = useNow()
   const expiring = expiringCashFor(cash, now, zone)
   const pickedWhen = whenLabel(filters, now, zone)
+  const hints = suggesting ? suggest(text, listings.data ?? [], now, zone) : []
+  const search = (value: string) => {
+    setText(value.trim())
+    setQuery(value.trim())
+    setSuggesting(false)
+    setHint(-1)
+    searchRef.current?.blur()
+    showResults()
+  }
+  const pickHint = (item: Suggestion) => {
+    if (item.kind === "category" || item.kind === "activity") {
+      setText("")
+      setQuery("")
+      setCat(item.cat)
+      setFilters(f => ({ ...f, activities: item.kind === "activity" ? [item.activity] : [] }))
+      setSuggesting(false)
+      setHint(-1)
+      searchRef.current?.blur()
+      showResults()
+    } else search(item.query)
+  }
+  const onSearchKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault()
+      setSuggesting(true)
+      if (hints.length) setHint(h => (h + (e.key === "ArrowDown" ? 1 : -1) + hints.length + (h < 0 && e.key === "ArrowUp" ? 1 : 0)) % hints.length)
+    }
+    if (e.key === "Escape") { setSuggesting(false); setHint(-1) }
+  }
   return (
     <AskProvider value={openAsk}>
         <main className="mx-auto w-full min-w-0 max-w-[1428px] flex-1 pb-16 px-4 md:pl-8 xl:pl-[60px] md:pr-6 pt-[30px]">
@@ -151,14 +187,17 @@ export function Dashboard() {
 
 
           <h1 className="sr-only">Book an Experience</h1>
-          <form ref={formRef} role="search" onSubmit={e => { e.preventDefault(); searchRef.current?.blur(); showResults() }} className="mx-auto flex h-[64px] max-w-[860px] items-center rounded-full border border-[#dddfe1] bg-white pl-1.5 pr-2 shadow-[0_2px_10px_rgba(0,10,20,0.07)] transition-shadow focus-within:shadow-[0_4px_18px_rgba(0,10,20,0.12)]">
-            <label className="flex min-w-0 flex-[1.15] basis-0 cursor-text flex-col rounded-full py-2 pl-6 pr-4 transition-colors hover:bg-[#f5f5f5] focus-within:bg-[#f5f5f5]">
+          <form ref={formRef} role="search" onSubmit={e => { e.preventDefault(); const item = hint >= 0 ? hints[hint] : undefined; if (item) pickHint(item); else search(text) }} className="mx-auto flex h-[64px] max-w-[860px] items-center rounded-full border border-[#dddfe1] bg-white pl-1.5 pr-2 shadow-[0_2px_10px_rgba(0,10,20,0.07)] transition-shadow focus-within:shadow-[0_4px_18px_rgba(0,10,20,0.12)]">
+            <div className="relative flex min-w-0 flex-[1.15] basis-0">
+            <label className="flex min-w-0 flex-1 cursor-text flex-col rounded-full py-2 pl-6 pr-4 transition-colors hover:bg-[#f5f5f5] focus-within:bg-[#f5f5f5]">
               <span className="text-[12px] font-medium">What</span>
               <span className="flex items-center gap-2">
-                <input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)} placeholder="Pottery, pilates, comedy, a studio…" className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[#8f9294]" />
-                {query && <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="grid size-6 shrink-0 place-items-center rounded-full bg-[#f0f0f0] text-[#6b6b6b] hover:bg-[#e6e6e6]"><svg viewBox="0 0 20 20" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M5 5l10 10M15 5 5 15" /></svg></button>}
+                <input ref={searchRef} value={text} onChange={e => { setText(e.target.value); setSuggesting(true); setHint(-1) }} onFocus={() => setSuggesting(true)} onBlur={() => setSuggesting(false)} onKeyDown={onSearchKey} role="combobox" aria-expanded={suggesting && hints.length > 0} aria-autocomplete="list" autoComplete="off" placeholder="Pottery, pilates, comedy, a studio…" className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[#8f9294]" />
+                {(text || query) && <button type="button" aria-label="Clear search" onMouseDown={e => e.preventDefault()} onClick={() => { setText(""); setQuery(""); setHint(-1); searchRef.current?.focus() }} className="grid size-6 shrink-0 place-items-center rounded-full bg-[#f0f0f0] text-[#6b6b6b] hover:bg-[#e6e6e6]"><svg viewBox="0 0 20 20" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M5 5l10 10M15 5 5 15" /></svg></button>}
               </span>
             </label>
+            {suggesting && hints.length > 0 && <SearchSuggest items={hints} active={hint} heading={text.trim() ? null : "Popular near you"} onPick={pickHint} />}
+            </div>
             <span className="h-9 w-px shrink-0 bg-[#e6e8ea]" />
             <div id="location" className="relative min-w-0 flex-1 basis-0">
               <button type="button" onClick={() => setPicking(!picking)} aria-expanded={picking} className={`flex w-full items-center gap-2.5 rounded-full py-2 pl-6 pr-4 text-left outline-none transition-colors hover:bg-[#f5f5f5] focus:outline-none ${picking ? "bg-[#f5f5f5]" : ""}`}>
@@ -178,7 +217,7 @@ export function Dashboard() {
           </form>
 
           <section className="mt-6">
-            <Result query={listings}>{rows => <ExperienceFeed near={near} listings={rows} place={place} radius={radius} query={query} onClearQuery={() => setQuery("")} filters={filters} onFilters={setFilters} cat={cat} mapOn={mapOn} onMapOn={setMapOn} results={results} onResults={showResults} onLocate={at => setPlace({ id: "now", label: "Near me now", area: "Current location", short: "you", icon: "pin", coords: at })} />}</Result>
+            <Result query={listings}>{rows => <ExperienceFeed near={near} listings={rows} place={place} radius={radius} query={query} onClearQuery={() => { setText(""); setQuery("") }} filters={filters} onFilters={setFilters} cat={cat} mapOn={mapOn} onMapOn={setMapOn} results={results} onResults={showResults} onLocate={at => setPlace({ id: "now", label: "Near me now", area: "Current location", short: "you", icon: "pin", coords: at })} />}</Result>
           </section>
         </main>
 

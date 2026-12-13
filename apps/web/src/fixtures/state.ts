@@ -42,7 +42,7 @@ export const FixtureState = Schema.Struct({
 })
 export type FixtureState = typeof FixtureState.Type
 
-export const STATE_VERSION = 4
+export const STATE_VERSION = 5
 const STORAGE_KEY = "open-seats.fixtures"
 const MAX_AGE_MS = 4 * 60 * 60 * 1000
 

@@ -1,0 +1,143 @@
+@import "tailwindcss";
+
+/* Bilt's design system, read off bilt.com/rewards on Dec 12 (Kaya: "can we please do it like according to like
+   Bilt's design system already"). Type: GT America (variable; Bilt uses weights ~385 and ~460), with IBM Plex Serif
+   italic for one-line descriptions. GT America is a paid font, so the stack falls back to SF / Geist until Bilt's
+   files are available. Colors are Bilt's oklch values converted to hex: near-black ink, one gray for secondary text,
+   cool off-white surfaces, and a gold accent used for Bilt exclusive. Radii: 12px cards, full pills, 32px sheets. */
+:root {
+  /* Core palette from Kaya's Figma (Colors, 5:84) overrides the values read off bilt.com where they differ. */
+  --bg: #ffffff;
+  --ink: #000a14;
+  --ink-2: #6a6a6a;
+  --ink-3: #8f9294;
+  --line: #e1e4e6;
+  --soft: #f0f0f0;
+  --subtle: #f8f8f8;
+  --gold: #8d6100;
+  --gold-line: #e0ccac;
+  --good: #1f8a4c;
+  /* Bilt's dark marketing surfaces (card offers): navy panel, light-blue pill CTA. Read from a bilt.com screenshot
+     Kaya shared, Dec 12; values sampled by eye. */
+  /* From the Wallet screen Kaya shared, Dec 12: a blue for the number that matters in a headline ("1.25X points"),
+     a pale-blue callout with a sparkle and the key figure in bold, and green for reassurance under a primary button. */
+  --blue: #2f6aa3;
+  --info: #f0f7fe;
+  --navy: #000a14;
+  --sky: #99d5ff;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-soft: var(--soft);
+  --color-subtle: var(--subtle);
+  --color-gold: var(--gold);
+  --color-gold-line: var(--gold-line);
+  --color-good: var(--good);
+  --color-blue: var(--blue);
+  --color-info: var(--info);
+  --color-navy: var(--navy);
+  --color-sky: var(--sky);
+  --font-sans: "GT America VF", "GT America", -apple-system, "SF Pro Text", "Geist Variable", system-ui, sans-serif;
+  --font-serif: "IBM Plex Serif", Georgia, serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "GT America VF", "GT America", -apple-system, "SF Pro Text", "Geist Variable", system-ui, sans-serif;
+  letter-spacing: -0.005em;
+}
+
+button { cursor: pointer; }
+@layer base {
+  /* In the base layer so a component's own focus style wins. Keyboard only, soft sky ring. */
+  :focus-visible { outline: 2px solid #99d5ff; outline-offset: 2px; }
+  /* Text fields never get a box while typing (Kaya, Dec 12); their container shows focus instead. */
+  input:focus, input:focus-visible, textarea:focus, textarea:focus-visible, select:focus, select:focus-visible, [contenteditable]:focus { outline: none; }
+}
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Agent working state (Kaya, Dec 12: "like in ChatGPT how it has thinking and then there's kind of like this gradient
+   effect"): the current step's text sweeps with a soft gradient while the concierge works. */
+@keyframes os-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.os-shimmer {
+  background: linear-gradient(90deg, #9aa0a6 0%, #9aa0a6 35%, #000a14 50%, #9aa0a6 65%, #9aa0a6 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: os-shimmer 1.8s linear infinite;
+}
+@keyframes os-fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.os-reveal { animation: os-fade-up 0.35s cubic-bezier(.2,.8,.2,1) both; }
+
+/* Launch intro (Kaya, Dec 12: "a cool beginning loading thing ... almost like a launch video"). */
+@keyframes os-rise { from { opacity: 0; transform: translateY(18px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes os-zoom { from { transform: scale(1.12); } to { transform: scale(1); } }
+@keyframes os-drop { 0% { opacity: 0; transform: translateY(-40px) scale(.6); } 70% { opacity: 1; transform: translateY(4px) scale(1.05); } 100% { transform: none; } }
+@keyframes os-light { from { background: #e1e4e6; transform: scale(.7); } to { background: #99d5ff; transform: scale(1); } }
+@keyframes os-bar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes os-slide { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: none; } }
+.os-rise { animation: os-rise .8s cubic-bezier(.2,.8,.2,1) both; }
+.os-zoom { animation: os-zoom 4s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes os-pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
+.os-pop { animation: os-pop .45s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes os-ping { 0% { opacity: 0; transform: translateY(-36px) scale(.94); } 60% { opacity: 1; transform: translateY(3px) scale(1.01); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+.os-ping { animation: os-ping .7s cubic-bezier(.2,.8,.2,1) .9s both; }
+.os-drop { animation: os-drop .6s cubic-bezier(.2,.8,.2,1) both; }
+.os-light { animation: os-light .35s ease-out both; }
+.os-slide { animation: os-slide .6s cubic-bezier(.2,.8,.2,1) both; }
+.os-bar { transform-origin: left; animation: os-bar linear both; }
+@media (prefers-reduced-motion: reduce) { .os-rise, .os-zoom, .os-pop, .os-ping, .os-drop, .os-light, .os-slide, .os-bar { animation-duration: 1ms !important; } }
+
+/* Spend slider: Bilt sky fill, white thumb (Kaya, Dec 12) */
+.os-range { -webkit-appearance: none; appearance: none; height: 8px; border-radius: 999px; background: linear-gradient(to right, #99d5ff var(--p), #e1e4e6 var(--p)); outline: none; cursor: pointer; }
+.os-range::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 999px; background: #fff; border: 2px solid #99d5ff; box-shadow: 0 2px 8px rgba(0,10,20,0.15); transition: transform .15s; }
+.os-range::-moz-range-thumb { width: 22px; height: 22px; border-radius: 999px; background: #fff; border: 2px solid #99d5ff; box-shadow: 0 2px 8px rgba(0,10,20,0.15); }
+.os-range:active::-webkit-slider-thumb { transform: scale(1.1); }
+.os-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(153,213,255,0.5); }
+@keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.3); } 100% { transform: scale(1); } }
+@keyframes os-ask-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes os-ring { 0% { box-shadow: 0 0 0 0 rgba(153,213,255,.9); } 100% { box-shadow: 0 0 0 14px rgba(153,213,255,0); } }
+@keyframes os-deal { from { opacity: 0; transform: translate(calc(var(--x) * 0.3), 160px) rotate(calc(var(--r) * -2)) scale(.92); } 60% { opacity: 1; } to { opacity: 1; transform: translate(var(--x), 0) rotate(var(--r)); } }
+.os-deal { animation: os-deal .7s cubic-bezier(.2,.9,.25,1.05) both; }
+/* Value-scene explorations (onboarding/value) */
+.vx-strike::after { content: ""; position: absolute; left: -4%; top: 52%; height: 2px; width: 108%; background: currentColor; transform-origin: left; animation: os-bar .45s ease-out both; animation-delay: inherit; }
+.vx-strike { animation: os-rise .5s ease-out both; }
+@keyframes vx-type { from { max-width: 0; } to { max-width: 420px; } }
+.vx-type { animation: vx-type 1.3s steps(30, end) both; }
+@keyframes vx-fan { from { opacity: 0; transform: translate(-50%, 30px) scale(.85); } to { opacity: 1; transform: translate(calc(-50% + var(--x)), 0) rotate(var(--r)); } }
+.vx-fan { animation: vx-fan .7s cubic-bezier(.2,.9,.25,1.05) both; }
+@keyframes vx-reveal { from { opacity: 0; transform: scale(1.25); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
+.vx-reveal { animation: vx-reveal .7s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes vx-stack { from { opacity: 0; transform: translateY(28px) scale(1.05); } to { opacity: 1; transform: none; } }
+.vx-stack { animation: vx-stack .32s cubic-bezier(.2,.9,.3,1) both; }
+@keyframes vx-empty { 0% { background: #fff; transform: scale(1); } 50% { transform: scale(1.5); } 100% { background: transparent; border-color: #99d5ff; transform: scale(1); } }
+.vx-empty { background: #fff; animation: vx-empty .45s ease-out both; }
+@keyframes vx-bell { 0%,100% { transform: rotate(0); } 15% { transform: rotate(16deg); } 30% { transform: rotate(-14deg); } 45% { transform: rotate(10deg); } 60% { transform: rotate(-6deg); } 75% { transform: rotate(3deg); } }
+/* A seat: taken (white) → empties (outline) → filled by a Bilt member (sky). */
+@keyframes vx-seat {
+  0% { background: #fff; border-color: #fff; transform: scale(1); }
+  6% { transform: scale(1.45); }
+  12%, 66% { background: transparent; border-color: #fff; transform: scale(1); }
+  74% { background: #99d5ff; border-color: #99d5ff; transform: scale(1.45); }
+  100% { background: #99d5ff; border-color: #99d5ff; transform: scale(1); }
+}
+.vx-seat { background: #fff; border-color: #fff; animation: vx-seat 3s ease-out both; }
+
+/* Week scene: a filled day's label turns blue as its photo lands. */
+@keyframes vx-day { from { color: #989898; } to { color: #3d9fe6; } }
+.vx-day { animation: vx-day 0.5s ease-out both; }
+
+button:disabled { cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-delay: 0s !important; animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}

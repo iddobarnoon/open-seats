@@ -6,12 +6,12 @@ import { useTimeZone } from "./api/queries.ts"
 import type { Listing, Order } from "./api/types.ts"
 import { categoryLabel } from "./lib/category.ts"
 import { useNow } from "./lib/clock.ts"
-import { dollars, points } from "./lib/format.ts"
-import { formatWhen, relativeTime, startsIn, toMillis } from "./lib/time.ts"
+import { listingImage } from "./lib/discovery.ts"
+import { relativeTime, toMillis } from "./lib/time.ts"
 
 export const Notice = ({ error }: { error: unknown }) =>
   error ? (
-    <p className="notice" role="alert">
+    <p className="my-3 rounded-[12px] bg-[#fff6e5] px-4 py-3 text-[14px] text-[#7a5200]" role="alert">
       {errorMessage(error)}
     </p>
   ) : null
@@ -26,13 +26,13 @@ export function Result<T>({
   if (query.data !== undefined) return children(query.data)
   if (query.error)
     return (
-      <div className="empty">
+      <div className="p-8 text-center text-sm text-ink-2">
         <Notice error={query.error} />
-        <button onClick={() => void query.refetch()}>Try again</button>
+        <button className="rounded-full bg-soft px-4 py-2" onClick={() => void query.refetch()}>Try again</button>
       </div>
     )
   return (
-    <p role="status" className="empty">
+    <p role="status" className="p-8 text-center text-sm text-ink-2">
       Loading…
     </p>
   )
@@ -45,54 +45,21 @@ export const labelStatus = (order: Order) => {
   return order.status.replaceAll("_", " ")
 }
 
-export function Art({ listing }: { listing: Listing }) {
-  const [broken, setBroken] = useState("")
-  return (
-    <div className={"art art-" + listing.category} aria-hidden="true">
-      <span className="print">
-        <i />
-        <i />
-        <i />
-      </span>
-      {listing.imageUrl && broken !== listing.imageUrl && (
-        <img src={listing.imageUrl} alt="" loading="lazy" onError={() => setBroken(listing.imageUrl ?? "")} />
-      )}
-    </div>
-  )
+const tones = {
+  pottery: "#d9c3a8", tufting: "#c9cfe0", art: "#e3d2cf", craft: "#d6dcc8", cooking: "#e6d3b8", fitness: "#d0d8d8",
+  dance: "#e2cbd8", music: "#cdc8dc", comedy: "#e6dcb6", theater: "#d8c4c4", wellness: "#c8d8cc", social: "#dccfc2",
+  talk: "#cfd4da", other: "#dcdcdc"
 }
 
-export function ListingCard({ listing }: { listing: Listing }) {
-  const now = useNow()
-  const zone = useTimeZone()
-  return (
-    <Link className="listing-card" to={"/listing/" + listing.id}>
-      <div className="cover">
-        <Art listing={listing} />
-        <span className="paper-label">{categoryLabel(listing.category)}</span>
-        {listing.discountPct > 0 && <span className="discount">{listing.discountPct}% off</span>}
-      </div>
-      <div className="card-body">
-        <div className="eyebrow">
-          {formatWhen(toMillis(listing.startsAt), now, zone)} · {listing.neighborhood}
-        </div>
-        <h3>{listing.title}</h3>
-        <p>
-          {listing.merchantName} · {startsIn(toMillis(listing.startsAt), now)}
-        </p>
-        <div className="prices">
-          <strong>{listing.pointsPrice ? points(listing.pointsPrice) : "Free"}</strong>
-          {listing.openSeatPriceCents > 0 && (
-            <small>
-              {dollars(listing.openSeatPriceCents)} <s>{dollars(listing.listPriceCents)}</s>
-            </small>
-          )}
-        </div>
-        <div className="fine">
-          {listing.source === "partner" ? "Partner release" : "Scouted by String"}
-          {listing.seatsLeft !== null && " · " + listing.seatsLeft + " seats left"}
-        </div>
-      </div>
-    </Link>
+export function Art({ listing, small }: { listing: Listing; small?: boolean }) {
+  const [broken, setBroken] = useState("")
+  const image = listingImage(listing)
+  return image && image !== broken ? (
+    <img src={image} alt="" className="h-full w-full object-cover" loading="lazy" onError={() => setBroken(image)} />
+  ) : (
+    <span className="flex h-full w-full items-end p-4" style={{ background: tones[listing.category] }}>
+      {!small && <span className="text-[28px] font-semibold tracking-[-0.03em] text-black/25">{categoryLabel(listing.category)}</span>}
+    </span>
   )
 }
 
@@ -102,20 +69,20 @@ export function ActivityFeed({ merchant = false }: { merchant?: boolean }) {
   const zone = useTimeZone()
   const rows = feed.items.filter((a) => !merchant || a.kind === "scan" || a.kind === "listing").slice(0, 12)
   return (
-    <section className="panel">
-      <div className="row">
+    <section className="rounded-[24px] border border-[#e7e7e7] p-6 text-[14px]">
+      <div className="flex items-center justify-between text-[18px] font-medium">
         <h2>Activity</h2>
-        <small className="badge">{feed.status}</small>
+        <small className="rounded-full bg-soft px-3 py-1 text-[12px]">{feed.status}</small>
       </div>
       {rows.length === 0 && <p>{feed.loaded ? "No activity yet." : "Loading activity…"}</p>}
       {rows.map((a) => (
-        <div className="activity" key={a.id}>
-          <span className="eyebrow">
+        <div className="mt-3 border-t border-line pt-3" key={a.id}>
+          <span className="text-[12px] text-ink-2">
             {a.kind} · {relativeTime(toMillis(a.createdAt), now, zone)}
           </span>
           <p>{a.message}</p>
           {a.orderId && (
-            <Link to={(typeof a.data?.payUrl === "string" ? "/pay/" : "/orders/") + a.orderId}>
+            <Link className="underline underline-offset-4" to={(typeof a.data?.payUrl === "string" ? "/pay/" : "/orders/") + a.orderId}>
               {typeof a.data?.payUrl === "string" ? "Review checkout" : "View order"} →
             </Link>
           )}
@@ -125,11 +92,13 @@ export function ActivityFeed({ merchant = false }: { merchant?: boolean }) {
   )
 }
 
-export function PageHeading({ kicker, title, children }: { kicker: string; title: string; children?: ReactNode }) {
+export function PageHeading({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <header className="page-heading">
-      <span className="eyebrow">{kicker}</span>
-      <h1>{title}</h1>
+    <header className="mb-8 flex items-center gap-3">
+      <Link to="/" aria-label="Back to Neighborhood" className="grid size-10 shrink-0 place-items-center rounded-full bg-soft">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </Link>
+      <h1 className="text-[22px] font-semibold">{title}</h1>
       {children}
     </header>
   )

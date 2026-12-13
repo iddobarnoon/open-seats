@@ -4,12 +4,23 @@ Open Seats lets a Bilt member find discounted seats at local experiences in New 
 
 Partner listings represent demo inventory released through the merchant console. Scouted listings come from public event pages through String. Open Seats estimates their discount and points value. Bilt Checkout uses guest staging sessions and test cards. It does not spend the member’s points.
 
+## Consumer app
+
+The pnpm web app uses the desktop designs from PR #2. Open `/` to start the launch intro and onboarding. Choose **Start exploring** to save interests, availability, party size, budget and alert preference to the local Open Seats member. On later visits the dashboard opens directly. Skip leaves the profile unchanged.
+
+- `/desktop` opens Neighborhood directly. The bell carries a card into chat. The location filter estimates distances from neighborhood centers.
+- `/desktop/chat` uses the concierge API. Watches can notify or automatically hold a matching seat. Payment always requires a separate checkout. Chat history lives in the current browser session.
+- `/desktop/concierge` edits preferences and manages watches. Watch activity is real-time in the app. Alert frequency is saved, with no scheduled notification delivery.
+- `/merchant` opens Neighborhood OS. Class releases and **Manage inventory** use the API. Guest, campaign, analytics, merchant chat and demand examples are demo content. Hearts and pledge selections persist, but pledge counts are examples and do not schedule classes.
+
+The merged `design/` directory remains the reference for the original screens and variants. It is outside the runtime workspace.
+
 ## Run locally
 
 Install Node 24 LTS and pnpm 10.17.1. The server uses Node’s built-in SQLite driver. From PowerShell, Windows Command Prompt or a macOS or Linux terminal, run:
 
 ```bash
-git clone --branch wip/first-build https://github.com/iddobarnoon/open-seats.git
+git clone --branch feat/consumer-integration https://github.com/iddobarnoon/open-seats.git
 cd open-seats
 pnpm install --frozen-lockfile
 pnpm dev

@@ -76,6 +76,23 @@ const add = Effect.gen(function*() {
 })
 
 describe("SQLite marketplace", () => {
+  it.effect("persists and clears member preferences independently of other profile fields", () =>
+    Effect.gen(function*() {
+      const market = yield* Marketplace
+      assert.isNull((yield* market.currentMember).preferences)
+      const preferences = { availability: [], partySize: 1, budgetDollars: null, alerts: "daily" } as const
+      yield* market.updateMember({ interests: ["Live music"], preferences })
+      const saved = { listings: [], pledges: ["Thursday wheel throwing"] }
+      yield* market.updateMember({ saved })
+      yield* market.updateMember({ homeNeighborhood: "SoHo" })
+      assert.deepStrictEqual((yield* market.currentMember).preferences, preferences)
+      yield* market.updateMember({ preferences: null })
+      const member = yield* market.currentMember
+      assert.isNull(member.preferences)
+      assert.deepStrictEqual(member.saved, saved)
+      assert.deepStrictEqual(member.interests, ["Live music"])
+    }).pipe(Effect.provide(world().layer)))
+
   it.effect("coalesces scans of a source and exposes its persisted result", () => {
     const test = world()
     return Effect.gen(function*() {
@@ -109,6 +126,25 @@ describe("SQLite marketplace", () => {
       assert.equal((yield* market.getListing(listing.id)).seatsLeft, 0)
     }).pipe(Effect.provide(test.layer))
   })
+
+  it.effect("switches one watch to automatic holds without duplicating it or resuming it", () =>
+    Effect.gen(function*() {
+      const { market } = yield* add
+      const watch = yield* market.createWatchFromRule("Tell me", { ...rule, autoHold: false })
+      yield* market.setWatchStatus(watch.id, "paused")
+      const paused = yield* market.setAutoHold(watch.id, true)
+      assert.equal(paused.status, "paused")
+      assert.equal(paused.rule.autoHold, true)
+      assert.equal((yield* market.listOrders).length, 0)
+      yield* market.setAutoHold(watch.id, false)
+      yield* market.setWatchStatus(watch.id, "active")
+      assert.equal((yield* market.listOrders).length, 0)
+      const held = yield* market.setAutoHold(watch.id, true)
+      assert.equal(held.status, "fulfilled")
+      yield* market.setAutoHold(watch.id, true)
+      assert.equal((yield* market.listOrders).length, 1)
+      assert.equal((yield* market.listWatches).length, 1)
+    }).pipe(Effect.provide(world().layer)))
 
   it.effect("deduplicates notify matches and never re-holds an expired match", () => {
     const test = world()

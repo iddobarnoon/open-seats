@@ -535,6 +535,8 @@ export const seedState = (): FixtureState => {
       phone: "+1 212 555 0142",
       homeNeighborhood: "Murray Hill",
       interests: ["pottery", "live music", "cooking"],
+      preferences: null,
+      saved: { listings: [], pledges: [] },
       createdAt: stamp(9 * 24 * 60),
       updatedAt: stamp(26 * 60)
     },

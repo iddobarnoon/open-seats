@@ -133,6 +133,8 @@ const makeMarketplace = () => {
       phone: null,
       homeNeighborhood: "New York",
       interests: ["pottery"],
+      preferences: null,
+      saved: { listings: [], pledges: [] },
       createdAt: now,
       updatedAt: now
     }),
@@ -199,7 +201,9 @@ const makeMarketplace = () => {
           ...(update.email !== undefined ? { email: update.email } : {}),
           ...(update.phone !== undefined ? { phone: update.phone } : {}),
           ...(update.homeNeighborhood !== undefined ? { homeNeighborhood: update.homeNeighborhood } : {}),
-          ...(update.interests !== undefined ? { interests: update.interests } : {})
+          ...(update.interests !== undefined ? { interests: update.interests } : {}),
+          saved: update.saved ?? state.member.saved,
+          ...(update.preferences !== undefined ? { preferences: update.preferences } : {})
         })
         return state.member
       }),
@@ -274,6 +278,12 @@ const makeMarketplace = () => {
       return storeWatch(text, thursdayEvening)
     }),
     createWatchFromRule: (prompt, rule) => Effect.sync(() => storeWatch(prompt, rule)),
+    setAutoHold: (id, autoHold) =>
+      Effect.map(findWatch(id), (watch) => {
+        const next = new Watch({ ...watch, rule: { ...watch.rule, autoHold } })
+        state.watches.set(id, next)
+        return next
+      }),
     setWatchStatus: (id, status) =>
       Effect.map(findWatch(id), (watch) => {
         const next = new Watch({ ...watch, status })

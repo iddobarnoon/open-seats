@@ -95,6 +95,8 @@ export const makeLiveApi = () => ({
   watches: {
     list: () => run((client) => client.watches.list()),
     create: (text: string) => run((client) => client.watches.create({ payload: { text } })),
+    setAutoHold: (id: WatchId, autoHold: boolean) =>
+      run((client) => client.watches.setAutoHold({ params: { id }, payload: { autoHold } })),
     pause: (id: WatchId) => run((client) => client.watches.pause({ params: { id } })),
     resume: (id: WatchId) => run((client) => client.watches.resume({ params: { id } })),
     cancel: (id: WatchId) => run((client) => client.watches.cancel({ params: { id } }))

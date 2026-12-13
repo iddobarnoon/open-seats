@@ -15,10 +15,6 @@ import { Concierge } from "./screens/Concierge.tsx"
 import { Orders, OrderPage } from "./screens/Orders.tsx"
 import { Account } from "./screens/Account.tsx"
 import { Result } from "./shared.tsx"
-import "@fontsource-variable/geist/wght.css"
-import "@fontsource-variable/geist-mono/wght.css"
-import "@fontsource/ibm-plex-serif/latin-400-italic.css"
-import "@fontsource/ibm-plex-serif/latin-500-italic.css"
 import "./globals.css"
 
 const Merchant = lazy(() => import("./screens/Merchant.tsx").then(m => ({ default: m.Merchant })))

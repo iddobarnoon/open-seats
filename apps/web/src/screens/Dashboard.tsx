@@ -1,17 +1,16 @@
 import { Link, useLocation, useNavigate } from "react-router"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useListings, useMe, useTimeZone } from "../api/queries.ts"
-import { Composer, Icon, RoundBtn } from "../components/Shell.tsx"
-import { AskBell, AskProvider, FadeRail, type AskCtx } from "../components/Ask.tsx"
-import { ExperienceFeed } from "../components/ExperienceFeed.tsx"
+import { Composer, Icon, RoundBtn, Wordmark } from "../components/Shell.tsx"
+import { AskProvider, type AskCtx } from "../components/Ask.tsx"
+import { CATS, CategoryTabs, ExperienceFeed } from "../components/ExperienceFeed.tsx"
 import { LocationPicker, type Place } from "../components/LocationPicker.tsx"
 import { Result } from "../shared.tsx"
-import { points, dollars } from "../lib/format.ts"
+import { ACTIVITIES, activitiesFor, NO_FILTERS, WhenField, whenLabel, type FilterState } from "../components/Filters.tsx"
+import { useNow } from "../lib/clock.ts"
+import { expiringCashFor } from "../lib/demo.ts"
+import { dollars, points } from "../lib/format.ts"
 
-const SERVICES = [
-  { kicker: "Dining", title: "Book a Reservation", img: "url(/img/supper.webp) center/cover", href: "/chat?q=Book+a+Reservation" },
-  { kicker: "Buy a Home", title: "Find the perfect home", img: "linear-gradient(135deg,#c9cfc2,#6f7a69)", href: "/chat?q=Find+the+perfect+home" },
-];
 const CHIPS = [
   { icon: "pharmacy", text: "Where's the closest Walgreens?" },
   { icon: "dumbbell", text: "Book a SoulCycle class" },
@@ -32,15 +31,71 @@ export function Dashboard() {
   const areas = Array.from(new Set(listings.data?.map(l => l.neighborhood))).sort()
   const near = place.id === "home" ? "home" : place.id === "now" ? "you" : place.short
   const [draft, setDraft] = useState("")
+  const [query, setQuery] = useState("")
+  const [filters, setFilters] = useState<FilterState>(NO_FILTERS)
+  const [cat, setCat] = useState<string | null>(null)
+  // Two views. Explore (the default) is curated card rows. Results is every match as a list next to a
+  // map, with sort. Searching, picking a category or setting a filter moves you into results;
+  // so does "See all on the map". "Book an Experience" in the breadcrumb brings you back to explore.
+  const [results, setResults] = useState(false)
+  const [mapOn, setMapOn] = useState(true)
+  const narrowed = query.trim() !== "" || cat !== null || filters.activities.length > 0 || filters.times.length > 0 || filters.day !== null
+  useEffect(() => { if (narrowed) setResults(true) }, [narrowed])
+  const showResults = () => {
+    setResults(true)
+    setMapOn(true)
+  }
+  const startOver = () => {
+    setQuery("")
+    setCat(null)
+    setFilters(NO_FILTERS)
+    setResults(false)
+    setMapOn(true)
+    window.scrollTo({ top: 0, behavior: "smooth" })
+  }
+  const pickCat = (next: string | null) => {
+    setCat(next)
+    const allowed = activitiesFor(next)
+    setFilters(f => ({ ...f, activities: f.activities.filter(a => allowed.includes(a)) }))
+  }
+  const [chatOpen, setChatOpen] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
+  const [compact, setCompact] = useState(false)
+  const formRef = useRef<HTMLFormElement>(null)
+  // The compact bar takes over once the big search bar has scrolled out of view.
+  useEffect(() => {
+    const form = formRef.current
+    if (!form) return
+    const io = new IntersectionObserver(([e]) => setCompact(e !== undefined && !e.isIntersecting && e.boundingClientRect.top < 0))
+    io.observe(form)
+    return () => io.disconnect()
+  }, [])
+  // What the compact bar shows: the member's own inputs, or a gray placeholder when there are none.
+  const acts = filters.activities.flatMap(k => ACTIVITIES.find(a => a.key === k)?.label ?? [])
+  const catLabel = CATS.find(c => c.key === cat)?.label
+  const pickedWhat = query.trim()
+    ? `“${query.trim()}”`
+    : [catLabel, acts.length ? `${acts[0]}${acts.length > 1 ? ` +${acts.length - 1}` : ""}` : undefined].filter(Boolean).join(" · ")
+  const jumpTo = (then?: () => void) => {
+    window.scrollTo({ top: 0, behavior: "smooth" })
+    if (then) window.setTimeout(then, 350)
+  }
+  useEffect(() => {
+    const read = () => setScrolled(window.scrollY > 700)
+    read()
+    window.addEventListener("scroll", read, { passive: true })
+    return () => window.removeEventListener("scroll", read)
+  }, [])
+  const searchRef = useRef<HTMLInputElement>(null)
   const [picking, setPicking] = useState(false)
   useEffect(() => {
     if (hash === "#location") setPicking(true)
+    if (hash === "#map") { setResults(true); setMapOn(true) }
     if (hash === "#explore" && listings.data) document.getElementById("explore")?.scrollIntoView()
   }, [hash, key, !!listings.data])
   const [ask, setAsk] = useState<AskCtx | null>(null)
   const [askKey, setAskKey] = useState(0)
   const closePicker = useCallback(() => setPicking(false), [])
-  const rail = useRef<HTMLDivElement>(null)
   const go = (q: string, context = ask, send = false) => {
     const ctx = context?.kind === "listing" ? context.id : null
     const message = context && !ctx ? `${q} (about: ${context.title}, ${context.place})` : q
@@ -54,96 +109,125 @@ export function Dashboard() {
     if (!window.matchMedia("(min-width: 1024px)").matches) return go(c.kind === "listing" ? "" : "Show me some options", c)
     setAsk(c)
     setAskKey(k=>k+1)
+    setChatOpen(true)
   }
-  const slide = (d: number) => rail.current?.scrollBy({ left: d * 300, behavior: "smooth" })
   const name = data?.profile?.displayName || data?.member.displayName
-  const balance = data?.profile?.pointsBalance
-  const cash = data?.profile?.biltCashCents
-  const benefits = [
-    { icon: "cal", title: "Your Rent Day picks are live", body: "This month’s picks near home, plus seats that opened this morning.", tone: "url(/img/supper.webp) center/cover", href: "/chat?q=What+are+my+Rent+Day+picks%3F" },
-    { icon: "wallet", title: cash != null ? `${dollars(cash)} Bilt Cash` : "Use your Bilt Cash", body: balance != null ? `You also have ${points(balance)}. Find seats near home.` : "Connect your Bilt account to see your balance and discover seats near home.", tone: "url(/img/gig.webp) center/cover", href: data?.bilt.connected ? "/chat?q=Use+my+Bilt+Cash" : "/account" },
-    { icon: "home", title: `New to ${place.short}?`, body: "A starter set of places your new neighbors go most.", tone: "url(/img/ramen.webp) center/cover", href: "/chat?q=New+here.+What+should+I+try%3F" },
-  { icon: "bag", title: "Redeem points on purchases at Amazon.com", body: "Cover all or part of your purchases when you link your Amazon.com account.", tone: "linear-gradient(135deg,#d8c2a4,#9a7a57)" },
-  { icon: "bed", title: "Unlock a $100 hotel credit", body: "Book a stay through the Bilt Travel Portal and redeem Bilt Cash for a $100 credit.", tone: "linear-gradient(135deg,#a9b6c4,#4c5a6b)" },
-  { icon: "gift", title: "Redeem points for gift cards", body: "Turn the points you earn into gift cards at over a range of your favorite brands.", tone: "linear-gradient(135deg,#e5d6cf,#b08f86)" },
-  { icon: "spark", title: "Last-minute seats near you", body: "Classes and workshops that just opened up tonight, from your concierge.", tone: "url(/img/pilates.webp) center/cover", href: "/chat?q=Any+last-minute+seats+tonight%3F" },
-];
+  const balance = data?.profile?.pointsBalance ?? null
+  const cash = data?.profile?.biltCashCents ?? null
+  const now = useNow()
+  const expiring = expiringCashFor(cash, now, zone)
+  const pickedWhen = whenLabel(filters, now, zone)
   return (
     <AskProvider value={openAsk}>
-        <main className="min-w-0 flex-1 pb-16 px-4 md:pl-8 xl:pl-[60px] md:pr-6 pt-[30px]">
+        <main className="mx-auto w-full min-w-0 max-w-[1428px] flex-1 pb-16 px-4 md:pl-8 xl:pl-[60px] md:pr-6 pt-[30px]">
 
-          <div id="location" className="relative mb-7 inline-block">
-            <button onClick={() => setPicking(!picking)} aria-expanded={picking} className={`flex items-center gap-3 rounded-full py-1 pr-3 text-left outline-none transition-colors hover:bg-[#f8f8f8] focus:outline-none ${picking ? "bg-[#f8f8f8]" : ""}`}>
-              <span className="grid size-10 place-items-center rounded-full bg-[#f0f7fe] text-[#2f6aa3]"><Icon name={place.icon} size={18} /></span>
-              <span className="text-[15px] font-semibold">{place.label}</span>
-              <span className="text-[15px] text-[#8f9294]">{place.area}{Number.isFinite(radius) ? ` · within ${radius} mi` : ""}</span>
-              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" className={`transition-transform duration-200 ${picking ? "rotate-180" : ""}`}><path d="M5 8l5 5 5-5" /></svg>
+          <header className="mb-5 grid grid-cols-[1fr_auto] items-start gap-x-6 gap-y-4 xl:grid-cols-[1fr_auto_1fr]">
+            <div className="pt-1">
+              <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[14px]">
+                <a href="https://www.bilt.com/rewards/neighborhood" className="text-[#6b6b6b] transition-colors hover:text-[#000a14]">Concierge services</a>
+                <span className="text-[#b5b8bb]"><Icon name="right" size={14} /></span>
+                <button onClick={startOver} aria-current={results ? undefined : "page"} className={`transition-colors ${results ? "text-[#6b6b6b] hover:text-[#000a14]" : "font-medium text-[#000a14]"}`}>Book an Experience</button>
+                {results && <>
+                  <span className="text-[#b5b8bb]"><Icon name="right" size={14} /></span>
+                  <span aria-current="page" className="font-medium text-[#000a14]">{query.trim() ? `“${query.trim()}”` : CATS.find(c => c.key === cat)?.label ?? "All experiences"}</span>
+                </>}
+              </nav>
+            </div>
+            <div className="col-span-2 row-start-2 xl:col-span-1 xl:col-start-2 xl:row-start-1">
+              <CategoryTabs value={cat} onChange={pickCat} />
+            </div>
+            <div className="justify-self-end xl:col-start-3 xl:row-start-1">
+              {balance != null || cash != null ? (
+                <div className="text-right">
+                  <p className="text-[15px] font-medium tabular-nums">{[balance != null ? points(balance) : null, cash != null ? `${dollars(cash)} Bilt Cash` : null].filter(Boolean).join(" · ")}</p>
+                  {expiring && <p className="mt-0.5 text-[13px] text-[#8d6100]">{dollars(expiring.cents)} expires {expiring.on}</p>}
+                </div>
+              ) : (
+                <Link to="/account" className="text-[14px] font-medium underline underline-offset-4">Connect Bilt to see your points</Link>
+              )}
+            </div>
+          </header>
+
+
+          <h1 className="sr-only">Book an Experience</h1>
+          <form ref={formRef} role="search" onSubmit={e => { e.preventDefault(); searchRef.current?.blur(); showResults() }} className="mx-auto flex h-[64px] max-w-[860px] items-center rounded-full border border-[#dddfe1] bg-white pl-1.5 pr-2 shadow-[0_2px_10px_rgba(0,10,20,0.07)] transition-shadow focus-within:shadow-[0_4px_18px_rgba(0,10,20,0.12)]">
+            <label className="flex min-w-0 flex-[1.15] basis-0 cursor-text flex-col rounded-full py-2 pl-6 pr-4 transition-colors hover:bg-[#f5f5f5] focus-within:bg-[#f5f5f5]">
+              <span className="text-[12px] font-medium">What</span>
+              <span className="flex items-center gap-2">
+                <input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)} placeholder="Pottery, pilates, comedy, a studio…" className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[#8f9294]" />
+                {query && <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="grid size-6 shrink-0 place-items-center rounded-full bg-[#f0f0f0] text-[#6b6b6b] hover:bg-[#e6e6e6]"><svg viewBox="0 0 20 20" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M5 5l10 10M15 5 5 15" /></svg></button>}
+              </span>
+            </label>
+            <span className="h-9 w-px shrink-0 bg-[#e6e8ea]" />
+            <div id="location" className="relative min-w-0 flex-1 basis-0">
+              <button type="button" onClick={() => setPicking(!picking)} aria-expanded={picking} className={`flex w-full items-center gap-2.5 rounded-full py-2 pl-6 pr-4 text-left outline-none transition-colors hover:bg-[#f5f5f5] focus:outline-none ${picking ? "bg-[#f5f5f5]" : ""}`}>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-[12px] font-medium">Where</span>
+                  <span className="truncate text-[14px]"><span className="font-medium">{place.label}</span> <span className="text-[#8f9294]">{place.area}{Number.isFinite(radius) ? ` · ${radius} mi` : ""}</span></span>
+                </span>
+                <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" className={`ml-1 shrink-0 transition-transform duration-200 ${picking ? "rotate-180" : ""}`}><path d="M5 8l5 5 5-5" /></svg>
+              </button>
+              {picking && <LocationPicker home={home} place={place} areas={areas} onPlace={setPlace} radius={radius} onRadius={setRadius} onClose={closePicker} />}
+            </div>
+            <span className="h-9 w-px shrink-0 bg-[#e6e8ea]" />
+            <WhenField value={filters} onChange={setFilters} now={now} zone={zone} />
+            <button type="submit" aria-label="Search" className="ml-2 grid size-12 shrink-0 place-items-center rounded-full bg-[#2f6aa3] text-white transition-colors hover:bg-[#285c8e]">
+              <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.8 3.8" /></svg>
             </button>
-            {picking && <LocationPicker home={home} place={place} areas={areas} onPlace={setPlace} radius={radius} onRadius={setRadius} onClose={closePicker} />}
-          </div>
-          <div className="flex items-start justify-between">
-            <div>
-              <h1 className="text-[21px] font-medium leading-[28px]">Your benefits in {place.short}</h1>
-              <p className="mt-[7px] text-[15px] text-[#6b6b6b]">Curated by your concierge</p>
-            </div>
-            <div className="flex gap-3 py-[11px]">
-              <RoundBtn icon="left" label="Previous benefit" onClick={() => slide(-1)} />
-              <RoundBtn icon="right" label="Next benefit" onClick={() => slide(1)} />
-            </div>
-          </div>
-          <div className="mt-1">
-            <FadeRail railRef={rail} className="flex gap-[19px] pb-2 pr-20">
-              {benefits.map((b) => (
-                <article key={b.title} className="relative flex h-[327px] w-[280px] shrink-0 flex-col overflow-hidden rounded-[32px] border border-[#dddfe1] bg-[#ffffff] shadow-[0_2px_4px_rgba(0,0,0,0.13)]">
-                  <div className="h-[196px] p-[25px]">
-                    <Icon name={b.icon} size={23} />
-                    <div className="flex flex-col gap-2 py-[13px]">
-                      <h3 className="pr-6 text-[17px] font-medium leading-[24px]">{b.title}</h3>
-                      <p className="text-[13px] leading-[18px] text-[#6b6b6b]">{b.body}</p>
-                    </div>
-                  </div>
-                  <AskBell className="absolute right-[20px] top-[20px]" ctx={{ kind: "benefit", title: b.title, place: "Your Bilt benefits", bg: b.tone, prompts: ["What's the best way to use this?", "Show me picks this covers tonight", "When does it run out?"] }} />
-                  <div className="h-[131px] w-full" style={{ background: b.tone }} />
-                  <Link to={b.href ?? `/chat?q=${encodeURIComponent(b.title)}`} className="absolute bottom-[26px] right-[26px] flex h-8 items-center gap-1 rounded-full bg-[#ffffff] px-4 text-[11px] font-medium">View ↗</Link>
-                </article>
-              ))}
-            </FadeRail>
-          </div>
+          </form>
 
-          <section className="mt-9">
-            <Result query={listings}>{rows => <ExperienceFeed near={near} listings={rows} place={place} radius={radius} />}</Result>
-          </section>
-
-          <section className="mt-12 max-w-[643px] py-5">
-            <h2 className="text-[17px] font-medium leading-[24px]">Concierge services</h2>
-            <p className="mt-1 text-[15px] leading-[20px] text-[#6b6b6b]">Earn rewards and have your concierge book your next reservation, fitness class, and more.</p>
-            <div className="mt-[15px] flex flex-col gap-3">
-              {SERVICES.map((s) => (
-                <Link key={s.title} to={s.href} className="flex h-[81px] items-center gap-5 overflow-hidden rounded-[23px] border border-[#e9ebee] bg-[#f8f8f8] pr-5 transition-colors hover:bg-[#f0f0f0]">
-                  <span className="h-full w-[121px] shrink-0" style={{ background: s.img }} />
-                  <span className="flex flex-1 flex-col gap-[3px]">
-                    <span className="text-[11px] text-[#6b6b6b]">{s.kicker}</span>
-                    <span className="text-[13px] font-medium">{s.title}</span>
-                  </span>
-                  <span className="grid size-8 place-items-center rounded-full bg-[#f0f0f0]"><Icon name="right" size={16} /></span>
-                </Link>
-              ))}
-            </div>
+          <section className="mt-6">
+            <Result query={listings}>{rows => <ExperienceFeed near={near} listings={rows} place={place} radius={radius} query={query} onClearQuery={() => setQuery("")} filters={filters} onFilters={setFilters} cat={cat} mapOn={mapOn} onMapOn={setMapOn} results={results} onResults={showResults} onLocate={at => setPlace({ id: "now", label: "Near me now", area: "Current location", short: "you", icon: "pin", coords: at })} />}</Result>
           </section>
         </main>
 
-        <aside className="sticky top-0 hidden lg:flex h-dvh w-[343px] shrink-0 flex-col gap-3 self-start pr-[13px] pt-[13px]">
-          <div className="relative h-[153px] overflow-hidden rounded-[31px] border border-[#dfe1e2] bg-[#f8f8f8]">
-            <svg viewBox="0 0 330 153" className="absolute inset-0 h-full w-full" fill="none" stroke="#fff" strokeWidth="5"><path d="M-10 40 340 110M60-10 120 170M200-10 170 170M-10 120 140 20M240 0l60 160" /></svg>
-            <span className="absolute left-[150px] top-[52px] grid size-7 place-items-center rounded-full bg-[#4b78b8] text-white shadow"><Icon name={place.icon} size={14} /></span>
+        <div aria-hidden={!compact} className={`fixed inset-x-0 top-0 z-40 border-b border-[#eef0f2] bg-white/95 backdrop-blur transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${compact ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-3 opacity-0"}`}>
+          <div className="flex h-[76px] items-center justify-between gap-6 px-6 md:px-8">
+            <Link to="/desktop" tabIndex={compact ? 0 : -1} className="shrink-0"><Wordmark /></Link>
+            <div className="flex h-[52px] min-w-0 items-center rounded-full border border-[#dddfe1] bg-white pl-2 pr-1.5 shadow-[0_2px_10px_rgba(0,10,20,0.08)]">
+              <button tabIndex={compact ? 0 : -1} onClick={() => jumpTo(() => searchRef.current?.focus())} className="flex min-w-0 items-center gap-2 truncate rounded-full px-4 py-2 text-[15px] font-medium hover:bg-[#f5f5f5]">
+                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="#2f6aa3" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.8 3.8" /></svg>
+                <span className={`max-w-[220px] truncate ${pickedWhat ? "" : "font-normal text-[#6b6b6b]"}`}>{pickedWhat || "Any experience"}</span>
+              </button>
+              <span className="h-6 w-px shrink-0 bg-[#e6e8ea]" />
+              <button tabIndex={compact ? 0 : -1} onClick={() => jumpTo(() => setPicking(true))} className="flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-[15px] font-medium hover:bg-[#f5f5f5]">
+                {place.label}
+              </button>
+              <span className="h-6 w-px shrink-0 bg-[#e6e8ea]" />
+              <button tabIndex={compact ? 0 : -1} onClick={() => jumpTo()} className={`whitespace-nowrap rounded-full px-4 py-2 text-[15px] hover:bg-[#f5f5f5] ${pickedWhen ? "font-medium" : "text-[#6b6b6b]"}`}>{pickedWhen ?? "Any time"}</button>
+              <button tabIndex={compact ? 0 : -1} aria-label="Edit search" onClick={() => jumpTo(() => searchRef.current?.focus())} className="ml-1 grid size-10 shrink-0 place-items-center rounded-full bg-[#2f6aa3] text-white hover:bg-[#285c8e]">
+                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.8 3.8" /></svg>
+              </button>
+            </div>
+            <div className="hidden shrink-0 lg:block">
+              {balance != null || cash != null ? (
+                  <div className="text-right">
+                    <p className="text-[15px] font-medium tabular-nums">{[balance != null ? points(balance) : null, cash != null ? `${dollars(cash)} Bilt Cash` : null].filter(Boolean).join(" · ")}</p>
+                    {expiring && <p className="mt-0.5 text-[13px] text-[#8d6100]">{dollars(expiring.cents)} expires {expiring.on}</p>}
+                  </div>
+                ) : (
+                  <Link to="/account" className="text-[14px] font-medium underline underline-offset-4">Connect Bilt to see your points</Link>
+                )}
+            </div>
           </div>
-          <div className="relative flex min-h-0 h-[660px] flex-col rounded-b-[24px] rounded-t-[32px] border border-[#e2e4e6] bg-[#ffffff]">
-            <div className="flex gap-2 p-4">
+        </div>
+        {scrolled && (
+          <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="fixed bottom-6 left-1/2 z-40 flex h-10 -translate-x-1/2 items-center gap-2 rounded-full bg-white pl-3.5 pr-4 text-[14px] font-medium text-[#000a14] shadow-[0_6px_20px_rgba(0,10,20,0.16)] ring-1 ring-[#e6e8ea] transition-colors hover:bg-[#f8f8f8] animate-[os-ask-in_.25s_ease-out]">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M10 16V4M5 9l5-5 5 5" /></svg>
+            Back to top
+          </button>
+        )}
+        {chatOpen ? (
+          <div role="dialog" aria-label="Concierge" className="fixed bottom-5 right-5 z-40 flex h-[min(660px,calc(100dvh-40px))] w-[min(400px,calc(100vw-40px))] flex-col rounded-[28px] border border-[#e2e4e6] bg-white shadow-[0_24px_60px_rgba(0,10,20,0.22)] animate-[os-ask-in_.3s_cubic-bezier(0.32,0.72,0,1)]">
+            <div className="flex items-center gap-2 p-4">
               <RoundBtn icon="expand" label="Expand concierge" href="/chat" />
               <RoundBtn icon="list" label="Your concierge settings" href="/concierge" />
+              <button onClick={() => setChatOpen(false)} aria-label="Close concierge" className="ml-auto grid size-8 place-items-center rounded-full bg-[#f0f0f0] text-[#6b6b6b] hover:bg-[#e6e6e6] hover:text-[#000a14]">
+                <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 5l10 10M15 5 5 15" /></svg>
+              </button>
             </div>
             {ask ? (
-
+  
               <div key={askKey} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-5 animate-[os-ask-in_.35s_cubic-bezier(0.32,0.72,0,1)]">
                 <p className="mt-auto text-[12px] font-medium uppercase tracking-[0.08em] text-[#989898]">Ask about this</p>
                 <p className="mt-1 text-[17px] font-medium leading-[24px]">{ask.title}</p>
@@ -179,7 +263,11 @@ export function Dashboard() {
               <Composer value={draft} onChange={setDraft} onSend={() => draft.trim() && go(draft.trim(), ask, true)} context={ask} onClearContext={() => setAsk(null)} />
             </div>
           </div>
-        </aside>
+        ) : (
+          <button onClick={() => setChatOpen(true)} className="fixed bottom-6 right-6 z-40 flex h-12 items-center gap-2.5 rounded-full bg-[#000a14] pl-4 pr-5 text-[15px] font-medium text-white shadow-[0_8px_24px_rgba(0,10,20,0.28)] transition-transform hover:-translate-y-0.5 animate-[os-ask-in_.3s_ease-out]">
+            <Icon name="bell" size={18} /> Ask concierge
+          </button>
+        )}
     </AskProvider>
   )
 }

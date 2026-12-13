@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Card, Live, Simulated } from "@/components/ui";
+import { buttonClass, Card, Live, Simulated } from "@/components/ui";
 import { pts, usd } from "@/lib/time";
 import { MemberNav } from "../../shared";
 
@@ -43,7 +43,7 @@ export default function Complete() {
   return (
     <>
       <MemberNav active="booking" />
-      <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-5 py-10">
+      <main className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-5 pb-24 pt-10">
         {state === "checking" || state === "pending" ? (
           <Card className="p-8 t-body text-muted">Confirming your payment with Bilt Checkout…</Card>
         ) : state === "error" ? (
@@ -65,11 +65,11 @@ export default function Complete() {
             </div>
             <div className="mt-8 flex gap-3">
               {next ? (
-                <Link href={`/member/booking/${next}`} className="inline-flex h-[34px] items-center rounded-full bg-primary px-4 t-small font-[460] text-on-primary">Book the next class</Link>
+                <Link href={`/member/booking/${next}`} className={buttonClass("primary", "lg")}>Book the next class</Link>
               ) : (
-                <Link href="/member" className="inline-flex h-[34px] items-center rounded-full bg-primary px-4 t-small font-[460] text-on-primary">Back to my plan</Link>
+                <Link href="/member" className={buttonClass("primary", "lg")}>Back to my plan</Link>
               )}
-              <Link href={`/partner/results?studio=${d.studio.id}`} className="inline-flex h-[34px] items-center rounded-full bg-secondary px-4 t-small font-[460]">Studio dashboard (demo) →</Link>
+              <Link href={`/partner/results?studio=${d.studio.id}`} className={buttonClass("secondary", "lg")}>Studio dashboard (demo) →</Link>
             </div>
           </Card>
         )}

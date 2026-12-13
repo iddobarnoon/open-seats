@@ -30,10 +30,13 @@ export default function Chat() {
   return (
     <>
       <MemberNav active="chat" />
-      <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-5 py-8">
-        <h1 className="t-h1">What do you feel like doing?</h1>
+      <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-5 pb-24 pt-10">
+        <div className="flex flex-col items-center gap-3 py-8 text-center">
+          <h1 className="t-h1">What do you feel like doing?</h1>
+          <p className="t-lead">Ask for a day, a vibe or a budget. Answers come from live Open Seats listings.</p>
+        </div>
         {turns.length === 0 && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
             {EXAMPLES.map((e) => <Button key={e} variant="secondary" onClick={() => ask(e)}>{e}</Button>)}
           </div>
         )}
@@ -51,7 +54,7 @@ export default function Chat() {
         <form className="sticky bottom-4 flex gap-2 rounded-full bg-surface p-2 shadow-float" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find me something creative Thursday under 3,000 points"
             className="flex-1 bg-transparent px-4 t-body outline-none" aria-label="Ask the Open Seats agent" />
-          <Button type="submit" disabled={busy}>Ask</Button>
+          <Button type="submit" size="lg" disabled={busy}>Ask</Button>
         </form>
       </main>
     </>

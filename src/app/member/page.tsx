@@ -54,7 +54,7 @@ export default function MemberPlan() {
   return (
     <>
       <MemberNav active="plan" />
-      <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-8">
+      <main className="mx-auto flex w-full max-w-6xl flex-col gap-12 px-5 pb-24 pt-10">
         {notice && <Card className="px-5 py-3 t-small">{notice}</Card>}
         {!data ? (
           <p className="t-body text-muted">Reading your balance and this week&apos;s open seats…</p>
@@ -62,17 +62,19 @@ export default function MemberPlan() {
           <>
             <CreditsTracker ctx={data.context} onRefresh={refresh} />
 
-            <section className="rounded-[var(--radius-panel)] bg-surface p-8 shadow-card">
+            <section className="flex flex-col items-center py-8 text-center">
               <p className="t-label text-muted">Your Open Seats agent{data.plan.by === "claude" ? " · Claude" : ""}</p>
-              <p className="t-h1 mt-2 max-w-3xl">{data.plan.message}</p>
-              <div className="mt-4 flex flex-wrap items-center gap-2">
-                <Button onClick={bookAll} disabled={!picks.length}>Book all</Button>
-                <Button variant="ghost" onClick={() => setOpen((o) => !o)}>{open ? "Hide" : "Why these?"}</Button>
+              <p className="t-h1 mt-3 max-w-3xl">{data.plan.message}</p>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+                <Button size="lg" onClick={bookAll} disabled={!picks.length}>Book all</Button>
+                <Button size="lg" variant="secondary" onClick={() => setOpen((o) => !o)}>{open ? "Hide" : "Why these?"}</Button>
+                </div>
+              <div className="mt-4 flex items-center gap-2">
                 <span className="t-label text-muted">Home: {data.context.home.label}</span>
                 <Simulated what="Location simulated" />
               </div>
               {open && (
-                <div className="mt-4 rounded-2xl bg-secondary p-4 t-small">
+                <div className="mt-6 max-w-2xl rounded-2xl bg-secondary p-5 text-left t-small">
                   <p>{data.plan.reasoning}</p>
                   <p className="mt-2 text-muted">
                     Chosen from {data.pool.length} live listings using your balance, class time, distance and category mix.
@@ -94,7 +96,7 @@ export default function MemberPlan() {
                 ))}
               </div>
             )}
-            <p className="t-label text-muted">Studios and classes are simulated data. Prices are locked by the studio until class time.</p>
+            <p className="t-legal">Studios and classes are simulated data. Prices are locked by the studio until class time.</p>
           </>
         )}
       </main>

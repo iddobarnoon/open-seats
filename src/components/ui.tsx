@@ -1,20 +1,35 @@
 import Link from "next/link";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
-export function Button({
-  variant = "primary", className = "", ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "ghost" }) {
-  const base = "inline-flex h-[34px] items-center justify-center gap-1.5 rounded-full px-4 t-small font-[460] transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap";
+type Variant = "primary" | "secondary" | "ghost";
+type Size = "sm" | "lg";
+
+/** Pill buttons from DESIGN.md: primary #202223, secondary #F0F2F4, weight 460. */
+export function buttonClass(variant: Variant = "primary", size: Size = "sm") {
+  const base = "inline-flex items-center justify-center gap-1.5 rounded-full t-small font-[460] transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap";
+  const s = size === "lg" ? "h-[42px] px-5" : "h-[34px] px-4";
   const v = {
-    primary: "bg-primary text-on-primary hover:bg-black",
-    secondary: "bg-secondary text-ink hover:bg-[#e4e7ea]",
-    ghost: "text-ink hover:bg-secondary",
+    primary: "border border-primary bg-primary text-on-primary hover:bg-primary-hover active:bg-primary-active",
+    secondary: "bg-secondary text-on-secondary hover:bg-secondary-hover active:bg-secondary-active",
+    ghost: "text-ink-body hover:bg-secondary",
   }[variant];
-  return <button className={`${base} ${v} ${className}`} {...props} />;
+  return `${base} ${s} ${v}`;
 }
 
+export function Button({
+  variant = "primary", size = "sm", className = "", ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size }) {
+  return <button className={`${buttonClass(variant, size)} ${className}`} {...props} />;
+}
+
+export function LinkButton({ href, children, variant = "primary", size = "sm", className = "" }:
+  { href: string; children: ReactNode; variant?: Variant; size?: Size; className?: string }) {
+  return <Link href={href} className={`${buttonClass(variant, size)} ${className}`}>{children}</Link>;
+}
+
+/** Flat UI card: white, 1px divider, 28px radius, no shadow. */
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-[var(--radius-card)] bg-surface shadow-card ${className}`}>{children}</div>;
+  return <div className={`rounded-[var(--radius-card)] border border-hairline bg-surface ${className}`}>{children}</div>;
 }
 
 /** Visible marker wherever seeded or simulated data is shown. */
@@ -36,29 +51,68 @@ export function Live({ what }: { what: string }) {
 }
 
 export function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "dark" | "positive" }) {
-  const t = { neutral: "bg-secondary text-ink", dark: "bg-primary text-on-primary", positive: "bg-[#e8f5ee] text-positive" }[tone];
-  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 t-label ${t}`}>{children}</span>;
+  const t = { neutral: "bg-secondary text-on-secondary", dark: "bg-primary text-on-primary", positive: "bg-[#e8f5ee] text-positive" }[tone];
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 t-label ${t}`}>{children}</span>;
 }
 
-export function TopNav({ app, links }: { app: "Member" | "Partner"; links: { href: string; label: string; active?: boolean }[] }) {
+/** Wordmark: spaced caps like the Bilt logo, plus a small grid glyph. */
+export function Wordmark() {
   return (
-    <header className="sticky top-0 z-20 border-b border-hairline bg-surface/90 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-5">
-        <Link href="/" className="flex items-center gap-2">
-          <span className="grid h-7 w-7 place-items-center rounded-full bg-primary text-on-primary t-label">OS</span>
-          <span className="t-h3">Open Seats</span>
-          <span className="t-label text-muted">{app}</span>
-        </Link>
-        <nav className="flex gap-1">
-          {links.map((l) => (
-            <Link key={l.href} href={l.href}
-              className={`rounded-full px-3 py-1.5 t-small ${l.active ? "bg-primary text-on-primary" : "text-ink hover:bg-secondary"}`}>
-              {l.label}
-            </Link>
-          ))}
-        </nav>
+    <span className="flex items-center gap-2 text-ink">
+      <span className="text-[17px] tracking-[0.32em]">OPEN SEATS</span>
+      <span aria-hidden className="grid h-[15px] w-[15px] grid-cols-2 gap-[1.5px] border-[1.5px] border-ink p-[1px]">
+        <span className="bg-ink" /><span /><span /><span className="bg-ink" />
+      </span>
+    </span>
+  );
+}
+
+/** Announcement bar (#0C2235 / #A6D3FF), used once at the top of every screen. */
+export function Announcement() {
+  return (
+    <div className="flex h-10 items-center justify-center gap-3 bg-announce px-4 t-small text-announce-ink">
+      Bilt hackathon prototype · studios, classes and demand are simulated data
+    </div>
+  );
+}
+
+export function TopNav({ app, links, cta }: {
+  app: "Member" | "Partner";
+  links: { href: string; label: string; active?: boolean }[];
+  cta?: { href: string; label: string };
+}) {
+  return (
+    <header className="sticky top-0 z-20">
+      <Announcement />
+      <div className="bg-page/90 backdrop-blur">
+        <div className="mx-auto flex h-[72px] max-w-6xl items-center gap-4 px-5">
+          <Link href="/" className="flex items-center gap-3">
+            <Wordmark />
+            <span className="rounded-full bg-surface px-2.5 py-1 t-label text-ink-body shadow-nav">{app}</span>
+          </Link>
+          <nav className="mx-auto flex items-center gap-1 rounded-full bg-surface p-1 shadow-nav">
+            {links.map((l) => (
+              <Link key={l.href} href={l.href}
+                className={`rounded-full px-4 py-1.5 t-body ${l.active ? "bg-secondary text-ink" : "text-ink-body hover:bg-secondary"}`}>
+                {l.label}
+              </Link>
+            ))}
+          </nav>
+          {cta ? <LinkButton href={cta.href}>{cta.label}</LinkButton> : <span className="w-[120px]" />}
+        </div>
       </div>
     </header>
+  );
+}
+
+/** Centered section header: H2 + optional muted subhead, as on bilt.com. */
+export function SectionHeader({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-3 text-center">
+      <h2 className="t-h1">{title}</h2>
+      {sub && <p className="t-lead max-w-2xl">{sub}</p>}
+      {children}
+    </div>
   );
 }
 
@@ -66,10 +120,10 @@ export function Phone({ children, title }: { children: ReactNode; title: string 
   return (
     <div className="mx-auto w-[320px] rounded-[var(--radius-phone)] bg-primary p-3 shadow-float">
       <div className="flex h-[560px] flex-col overflow-hidden rounded-[44px] bg-surface">
-        <div className="flex flex-col items-center gap-0.5 border-b border-hairline bg-secondary/60 px-4 pb-2 pt-4">
+        <div className="flex flex-col items-center gap-1 border-b border-hairline bg-page px-4 pb-2 pt-4">
           <div className="mb-2 h-1.5 w-20 rounded-full bg-primary/80" />
-          <span className="grid h-9 w-9 place-items-center rounded-full bg-primary text-on-primary t-label">OS</span>
-          <span className="t-label">{title}</span>
+          <span className="grid h-9 w-9 place-items-center rounded-full bg-secondary t-label text-ink">OS</span>
+          <span className="t-label text-ink-body">{title}</span>
         </div>
         {children}
       </div>
@@ -77,11 +131,12 @@ export function Phone({ children, title }: { children: ReactNode; title: string 
   );
 }
 
+/** Stat card number: mono, as in "Bilt by the Numbers". */
 export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return (
-    <div className="flex flex-col gap-1">
-      <span className="t-label text-muted">{label}</span>
-      <span className="t-mono text-[28px] leading-none tracking-[-0.9px]">{value}</span>
+    <div className="flex flex-col gap-2">
+      <span className="t-mono text-[32px] leading-none tracking-[-1px] text-ink">{value}</span>
+      <span className="t-small text-muted">{label}</span>
       {sub && <span className="t-label text-muted">{sub}</span>}
     </div>
   );

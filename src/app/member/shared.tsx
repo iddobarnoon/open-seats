@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Badge, Card, Live, Simulated, TopNav } from "@/components/ui";
+import { Badge, buttonClass, Card, Live, Simulated, TopNav } from "@/components/ui";
 import { pts, usd } from "@/lib/time";
 
 export type Ctx = {
@@ -21,8 +21,7 @@ export function MemberNav({ active }: { active: "plan" | "chat" | "booking" }) {
     <TopNav app="Member" links={[
       { href: "/member", label: "Plan", active: active === "plan" },
       { href: "/member/chat", label: "Ask", active: active === "chat" },
-      { href: "/partner", label: "Partner app →" },
-    ]} />
+    ]} cta={{ href: "/partner", label: "Studio dashboard" }} />
   );
 }
 
@@ -32,7 +31,7 @@ const Src = ({ s }: { s: "bilt-mcp" | "simulated" }) => (s === "bilt-mcp" ? <Liv
 export function CreditsTracker({ ctx, onRefresh }: { ctx: Ctx; onRefresh?: () => void }) {
   const b = ctx.balances;
   return (
-    <Card className="p-5">
+    <Card className="p-6">
       <div className="flex flex-wrap items-start gap-x-10 gap-y-4">
         <div className="flex flex-col gap-1">
           <span className="flex items-center gap-2 t-label text-muted">Points <Src s={ctx.sources.points} /></span>
@@ -57,7 +56,7 @@ export function CreditsTracker({ ctx, onRefresh }: { ctx: Ctx; onRefresh?: () =>
             </>
           ) : (
             <>
-              <a href="/api/auth/bilt/start" className="inline-flex h-[34px] items-center rounded-full bg-primary px-4 t-small font-[460] text-on-primary">Connect Bilt account</a>
+              <a href="/api/auth/bilt/start" className={buttonClass()}>Connect Bilt account</a>
               <span className="t-label text-muted">Reads balances only. Never redeems or pays.</span>
             </>
           )}
@@ -70,14 +69,14 @@ export function CreditsTracker({ ctx, onRefresh }: { ctx: Ctx; onRefresh?: () =>
 
 export function ClassCard({ l, why, action }: { l: ListingView; why?: string; action?: React.ReactNode }) {
   return (
-    <Card className="flex flex-col gap-3 p-5">
+    <Card className="flex flex-col gap-4 p-6">
       <div className="flex items-center gap-2">
         <Badge>{l.category}</Badge>
         <Badge tone="dark">🔒 Price locked</Badge>
         <span className="ml-auto t-label text-muted">{l.seatsLeft} left</span>
       </div>
       <div>
-        <p className="t-h3">{l.title}</p>
+        <p className="t-h2">{l.title}</p>
         <p className="t-small text-muted">{l.studio} · {l.neighborhood}</p>
       </div>
       <div className="flex items-end justify-between">
@@ -92,7 +91,7 @@ export function ClassCard({ l, why, action }: { l: ListingView; why?: string; ac
       </div>
       {why && <p className="t-small text-muted">{why}</p>}
       <div className="flex gap-2">
-        <Link href={`/member/booking/${l.listingId}`} className="inline-flex h-[34px] items-center rounded-full bg-primary px-4 t-small font-[460] text-on-primary">Book</Link>
+        <Link href={`/member/booking/${l.listingId}`} className={buttonClass()}>Book</Link>
         {action}
       </div>
     </Card>

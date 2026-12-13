@@ -1,54 +1,87 @@
 @import "tailwindcss";
 
-/* Tokens from DESIGN.md (bilt.com extraction). GT America is a licensed face,
-   so Geist / Geist Mono stand in with the same tight tracking. */
+/* Tokens from DESIGN.md (bilt.com extraction, 2026-12-12). Names follow Bilt's own
+   CSS variables where it has them. GT America is a licensed face, so Geist /
+   Geist Mono stand in with the same weights and tight tracking. */
 :root {
-  --primary: #202223;
+  --surface: #fdfeff;            /* page background */
+  --white: #ffffff;              /* cards, nav pill */
+  --ink: #030303;                /* headings */
+  --ink-body: #161616;           /* nav links, card titles, UI text */
+  --ink-muted: #717171;          /* body copy */
+  --ink-subtle: #777777;         /* legal, footnotes */
+  --divider: #e2e4e6;
+  --action-primary: #202223;
+  --action-primary-hover: #323435;
+  --action-primary-active: #3f4142;
   --on-primary: #fdfeff;
-  --secondary: #f0f2f4;
-  --surface: #ffffff;
-  --on-surface: #000000;
-  --muted: #6b6f73;
-  --hairline: rgba(0, 0, 0, 0.1);
+  --action-secondary: #f0f2f4;
+  --action-secondary-hover: #dddfe0;
+  --action-secondary-active: #ced0d2;
+  --on-secondary: #0b0c0d;
+  --announce-bg: #0c2235;
+  --announce-ink: #a6d3ff;
   --positive: #1f7a4d;
   --warning: #9a5b00;
-  --shadow-float: 0 16px 56px 0 rgba(0, 0, 0, 0.16);
-  --shadow-card: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 1px 2px 0 rgba(0, 0, 0, 0.04);
+  --shadow-nav: 0 2px 10px -3px rgba(0, 0, 0, 0.07);
+  --shadow-card: 0 16px 56px 0 rgba(0, 0, 0, 0.16);
+  --shadow-photo: 0 0 0 1px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 32px rgba(0, 0, 0, 0.1);
 }
 
 @theme inline {
-  --color-primary: var(--primary);
+  --color-surface: var(--white);
+  --color-page: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-body: var(--ink-body);
+  --color-muted: var(--ink-muted);
+  --color-subtle: var(--ink-subtle);
+  --color-hairline: var(--divider);
+  --color-primary: var(--action-primary);
+  --color-primary-hover: var(--action-primary-hover);
+  --color-primary-active: var(--action-primary-active);
   --color-on-primary: var(--on-primary);
-  --color-secondary: var(--secondary);
-  --color-surface: var(--surface);
-  --color-ink: var(--on-surface);
-  --color-muted: var(--muted);
-  --color-hairline: var(--hairline);
+  --color-secondary: var(--action-secondary);
+  --color-secondary-hover: var(--action-secondary-hover);
+  --color-secondary-active: var(--action-secondary-active);
+  --color-on-secondary: var(--on-secondary);
+  --color-announce: var(--announce-bg);
+  --color-announce-ink: var(--announce-ink);
   --color-positive: var(--positive);
   --color-warning: var(--warning);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --radius-card: 24px;
-  --radius-panel: 32px;
+  --radius-media: 16px;
+  --radius-card: 28px;   /* flat UI: banners, stat cards, panels */
+  --radius-panel: 28px;
+  --radius-hero: 56px;   /* hero cards, phone */
   --radius-phone: 56px;
-  --shadow-float: var(--shadow-float);
-  --shadow-card: var(--shadow-card);
+  --shadow-nav: var(--shadow-nav);
+  --shadow-float: var(--shadow-card);
+  --shadow-photo: var(--shadow-photo);
 }
 
 body {
-  background: var(--secondary);
-  color: var(--on-surface);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  background: var(--surface);
+  color: var(--ink-body);
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  font-weight: 400;
   letter-spacing: -0.32px;
 }
 
-/* type scale from DESIGN.md */
+/* Type scale from DESIGN.md. Every heading is weight 400; 460 is for buttons only. */
 .t-display { font-size: 48px; line-height: 1.1; letter-spacing: -0.96px; font-weight: 400; }
 .t-h1 { font-size: 36px; line-height: 1.2; letter-spacing: -0.72px; font-weight: 400; }
 .t-h2 { font-size: 24px; line-height: 1.2; letter-spacing: -0.48px; font-weight: 400; }
-.t-h3 { font-size: 18px; line-height: 1.2; letter-spacing: -0.36px; font-weight: 400; }
+.t-h3 { font-size: 18px; line-height: 1.33; letter-spacing: -0.32px; font-weight: 400; }
+.t-lead { font-size: 18px; line-height: 28px; letter-spacing: -0.32px; color: var(--ink-muted); }
 .t-body { font-size: 16px; line-height: 1.5; letter-spacing: -0.32px; }
 .t-small { font-size: 14px; line-height: 1.43; letter-spacing: -0.32px; }
-.t-label { font-size: 13px; line-height: 1.23; letter-spacing: -0.32px; font-weight: 460; }
+.t-label { font-size: 13px; line-height: 1.23; letter-spacing: -0.32px; font-weight: 400; }
+.t-legal { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 12px; line-height: 16px; letter-spacing: -0.32px; color: var(--ink-subtle); }
 .t-mono { font-family: var(--font-geist-mono), ui-monospace, monospace; letter-spacing: -0.32px; font-variant-numeric: tabular-nums; }
 .t-num-xl { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 48px; line-height: 1; letter-spacing: -1.92px; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 640px) {
+  .t-display { font-size: 30px; letter-spacing: -0.6px; }
+  .t-h1 { font-size: 24px; letter-spacing: -0.48px; }
+}

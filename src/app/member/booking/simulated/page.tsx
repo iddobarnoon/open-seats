@@ -23,7 +23,7 @@ export default function SimulatedCheckout() {
       <Simulated what="Simulated checkout: set BILT_CHECKOUT_CLIENT_ID / SECRET to use Bilt staging" />
       <Card className="p-8">
         <p className="t-label text-muted">Order summary</p>
-        <p className="t-h3 mt-2">{d.session.title}</p>
+        <p className="t-h2 mt-2">{d.session.title}</p>
         <p className="t-small text-muted">{d.studio.name}</p>
         <p className="t-mono t-h2 mt-6">{usd(d.draft.priceUsd)}</p>
         <div className="mt-6 flex gap-2">

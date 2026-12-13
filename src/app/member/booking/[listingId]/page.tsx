@@ -59,11 +59,11 @@ export default function Booking({ params }: { params: Promise<{ listingId: strin
   return (
     <>
       <MemberNav active="booking" />
-      <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-5 py-8">
+      <main className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-5 pb-24 pt-10">
         <CreditsTracker ctx={d.context} />
         {cancelled && <Card className="px-5 py-3 t-small">Checkout was cancelled. Your price is still locked.</Card>}
 
-        <Card className="p-8">
+        <Card className="p-10">
           <p className="t-label text-muted">Confirm your seat</p>
           <h1 className="t-h1 mt-2">{l.title}</h1>
           <p className="t-body text-muted">{l.studio} · {l.when} · {l.distanceMi} mi away</p>
@@ -96,7 +96,7 @@ export default function Booking({ params }: { params: Promise<{ listingId: strin
           </div>
           {err && <p className="mt-4 t-small text-warning">{err}</p>}
           <div className="mt-6 flex flex-wrap items-center gap-3">
-            <Button disabled={busy} onClick={checkout}>{busy ? "Opening Bilt Checkout…" : "Continue to Bilt Checkout"}</Button>
+            <Button size="lg" disabled={busy} onClick={checkout}>{busy ? "Opening Bilt Checkout…" : "Continue to Bilt Checkout"}</Button>
             <Live what="Bilt Checkout · staging" />
           </div>
           <p className="mt-3 t-label text-muted">

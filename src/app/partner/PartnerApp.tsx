@@ -32,13 +32,12 @@ export default function PartnerApp({ studioId, tab }: { studioId: string; tab: "
       <TopNav app="Partner" links={[
         { href: `/partner?studio=${studioId}`, label: "This week", active: tab === "week" },
         { href: `/partner/results?studio=${studioId}`, label: "Results", active: tab === "results" },
-        { href: "/member", label: "Member app →" },
-      ]} />
-      <main className="mx-auto w-full max-w-6xl px-5 py-8">
-        <div className="mb-6 flex flex-wrap items-center gap-3">
+      ]} cta={{ href: "/member", label: "Member app" }} />
+      <main className="mx-auto w-full max-w-6xl px-5 pb-24 pt-10">
+        <div className="mb-10 flex flex-wrap items-center gap-3">
           <label className="t-label text-muted" htmlFor="studio">Studio</label>
           <select id="studio" value={studioId} onChange={(e) => go(e.target.value)}
-            className="h-[34px] rounded-full border border-hairline bg-surface px-4 t-small">
+            className="h-[42px] rounded-full bg-surface px-5 t-body text-ink-body shadow-nav outline-none">
             {studios.map((s) => (
               <option key={s.id} value={s.id}>{s.name}{s.isBiltPartner ? "" : " (not a partner)"}</option>
             ))}
@@ -77,9 +76,9 @@ function ThisWeek({ studioId }: { studioId: string }) {
   const recs = [...home.recommendations].sort((a, b) => order[a.type] - order[b.type]);
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
-      <div className="flex flex-col gap-6">
-        <section className="rounded-[var(--radius-panel)] bg-primary p-8 text-on-primary shadow-float">
+    <div className="grid gap-10 lg:grid-cols-[1fr_340px]">
+      <div className="flex flex-col gap-8">
+        <section className="rounded-[var(--radius-hero)] bg-primary p-10 text-on-primary shadow-float">
           <p className="t-label opacity-70">Demand near {home.studio.name}</p>
           <p className="t-h1 mt-3 max-w-xl">
             <span className="t-mono">{usd(home.expiringBiltCashUsd)}</span> of Bilt Cash expires within a mile of you in the next 30 days.
@@ -92,7 +91,7 @@ function ThisWeek({ studioId }: { studioId: string }) {
 
         <div className="flex items-end justify-between">
           <div>
-            <h2 className="t-h2">This week</h2>
+            <h2 className="t-h1">This week</h2>
             <p className="t-small text-muted">Forecasts and rules run in code; {home.claudeEnabled ? "Claude writes the wording." : "template wording (no ANTHROPIC_API_KEY set)."}</p>
           </div>
           <Button variant="ghost" onClick={() => load(true)}>Re-run forecast</Button>
@@ -159,7 +158,7 @@ function RecCard({ rec, onDone }: { rec: Rec; onDone: () => void }) {
   }
 
   return (
-    <Card className="p-6">
+    <Card className="p-8">
       <div className="mb-3 flex items-center gap-2">
         <Badge tone={rec.type === "fill" ? "dark" : "neutral"}>{TYPE_LABEL[rec.type]}</Badge>
         <span className="t-label text-muted">Est. +{usd(rec.estimatedImpactUsd)}</span>
@@ -168,21 +167,21 @@ function RecCard({ rec, onDone }: { rec: Rec; onDone: () => void }) {
           <span className="ml-auto"><Badge tone="positive">{rec.status}{rec.decidedVia === "sms" ? " by text" : ""}</Badge></span>
         )}
       </div>
-      <p className="t-h3 leading-snug">{rec.reasoning}</p>
+      <p className="t-h2">{rec.reasoning}</p>
       <p className="t-small mt-2 text-muted">Why: {rec.topReason}.</p>
 
       {editing && pending && (
-        <div className="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-secondary p-4">
+        <div className="mt-4 grid grid-cols-2 gap-3 rounded-[var(--radius-card)] bg-page border border-hairline p-5">
           <label className="flex flex-col gap-1 t-label">
             Seats (max {p.maxSeats})
             <input type="number" min={1} max={Number(p.maxSeats)} value={seats} onChange={(e) => setSeats(Number(e.target.value))}
-              className="h-9 rounded-xl border border-hairline bg-surface px-3 t-mono t-small" />
+              className="h-[42px] rounded-full border border-hairline bg-surface px-4 t-mono t-small" />
           </label>
           <label className="flex flex-col gap-1 t-label">
             Points price ({Number(p.minPointsPrice).toLocaleString()}–{Number(p.maxPointsPrice).toLocaleString()})
             <input type="number" step={100} min={Number(p.minPointsPrice)} max={Number(p.maxPointsPrice)} value={price}
               onChange={(e) => setPrice(Number(e.target.value))}
-              className="h-9 rounded-xl border border-hairline bg-surface px-3 t-mono t-small" />
+              className="h-[42px] rounded-full border border-hairline bg-surface px-4 t-mono t-small" />
           </label>
           <p className="col-span-2 t-label text-muted">Guardrails: your max discounted seats per class and your points floor.</p>
         </div>
@@ -271,9 +270,9 @@ function Results({ studioId }: { studioId: string }) {
   const avgBefore = d.fillBefore.length ? Math.round(d.fillBefore.reduce((a, x) => a + x.fillPct, 0) / d.fillBefore.length) : 0;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8">
       {d.latest && (
-        <section className="rounded-[var(--radius-panel)] bg-primary p-8 text-on-primary shadow-float">
+        <section className="rounded-[var(--radius-hero)] bg-primary p-10 text-on-primary shadow-float">
           <p className="t-label opacity-70">Latest Open Seats booking · {new Date(d.latest.createdAt).toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" })}</p>
           <p className="t-h1 mt-3">
             1 seat filled, <span className="t-mono">{usd(d.latest.pricePaid)}</span>, {d.latest.isNewCustomer ? "new customer" : "returning customer"}.
@@ -292,7 +291,7 @@ function Results({ studioId }: { studioId: string }) {
         <Stat label="Repeat visitors" value={w.repeatVisitors} sub="2+ Open Seats bookings" />
       </Card>
 
-      <Card className="p-6">
+      <Card className="p-8">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="t-h3">Fill rate, before and after Open Seats</h3>
           <Simulated what="Seeded history" />
@@ -317,8 +316,8 @@ function FillChart({ slot }: { slot: NonNullable<ResultsData["slot"]> }) {
       <svg viewBox={`0 0 ${bars.length * W + 48} ${H + 40}`} className="w-full max-w-3xl" role="img" aria-label={`${slot.title} fill rate by week`}>
         {[0, 50, 100].map((g) => (
           <g key={g}>
-            <line x1={32} x2={bars.length * W + 48} y1={y(g)} y2={y(g)} stroke="rgba(0,0,0,0.08)" />
-            <text x={0} y={y(g) + 4} fontSize={11} fill="#6b6f73">{g}%</text>
+            <line x1={32} x2={bars.length * W + 48} y1={y(g)} y2={y(g)} stroke="#e2e4e6" />
+            <text x={0} y={y(g) + 4} fontSize={11} fill="#717171">{g}%</text>
           </g>
         ))}
         {bars.map((b, i) => {
@@ -329,17 +328,17 @@ function FillChart({ slot }: { slot: NonNullable<ResultsData["slot"]> }) {
               {last && slot.projectedPct > b.pct && (
                 <rect x={x} y={y(slot.projectedPct)} width={w} height={y(b.pct) - y(slot.projectedPct)} rx={8} fill="none" stroke="#202223" strokeDasharray="4 3" />
               )}
-              <rect x={x} y={y(b.pct)} width={w} height={H + 8 - y(b.pct)} rx={8} fill={last ? "#202223" : "#c9ced3"} />
+              <rect x={x} y={y(b.pct)} width={w} height={H + 8 - y(b.pct)} rx={8} fill={last ? "#202223" : "#ced0d2"} />
               <text x={x + w / 2} y={(last ? Math.min(y(b.pct), y(slot.projectedPct)) : y(b.pct)) - 6} fontSize={11} textAnchor="middle" fill="#202223">
                 {last && slot.projectedPct > b.pct ? `${b.pct}% → ${slot.projectedPct}%` : `${b.pct}%`}
               </text>
-              <text x={x + w / 2} y={H + 26} fontSize={10} textAnchor="middle" fill="#6b6f73">{b.label}</text>
+              <text x={x + w / 2} y={H + 26} fontSize={10} textAnchor="middle" fill="#717171">{b.label}</text>
             </g>
           );
         })}
       </svg>
       <div className="mt-2 flex flex-wrap gap-4 t-label text-muted">
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#c9ced3]" />Before (avg {avg}%)</span>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-secondary-active" />Before (avg {avg}%)</span>
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-primary" />Booked now</span>
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm border border-dashed border-primary" />If all posted seats fill</span>
       </div>
@@ -360,10 +359,10 @@ function AcquisitionPreview({ studioId }: { studioId: string }) {
   useEffect(() => { fetch(`/api/partner/${studioId}/preview`).then((r) => r.json()).then(setD); }, [studioId]);
   if (!d) return <p className="t-body text-muted">Loading…</p>;
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
-      <div className="flex flex-col gap-6">
+    <div className="grid gap-10 lg:grid-cols-[1fr_340px]">
+      <div className="flex flex-col gap-8">
         <p className="t-small text-muted">Outreach preview: what {d.studio.name} would see before joining. Aggregated counts only.</p>
-        <section className="rounded-[var(--radius-panel)] bg-primary p-8 text-on-primary shadow-float">
+        <section className="rounded-[var(--radius-hero)] bg-primary p-10 text-on-primary shadow-float">
           <p className="t-label opacity-70">For {d.studio.name}</p>
           {d.aggregate ? (
             <p className="t-h1 mt-3"><span className="t-mono">{d.aggregate.memberCount}</span> Bilt members booked you this quarter.</p>

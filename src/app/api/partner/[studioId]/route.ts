@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { ensureRecommendations } from "@/lib/engine";
 import { ensureOutboundSms, headline, liveListingsFor, smsThread } from "@/lib/partner";
 import { claudeEnabled } from "@/lib/claude";
+import { overview } from "@/lib/insights";
 
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/partner/[studioId]">) {
   const { studioId } = await ctx.params;
@@ -17,5 +18,6 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/partner/[stu
     listings: liveListingsFor(studioId),
     sms: smsThread(studioId),
     claudeEnabled: claudeEnabled(),
+    overview: h.studio.isBiltPartner ? overview(studioId) : null,
   });
 }

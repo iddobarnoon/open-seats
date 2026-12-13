@@ -37,6 +37,12 @@ Everything Open Seats needed from Bilt but couldn't get during the hackathon, an
 **Needed:** live schedules, capacity and bookings from Mindbody, Acuity and Square, so forecasts run on real fill data and posted seats sync back.
 **Did instead:** seeded `ClassSession` rows with realistic fill rates. Approving a recommendation writes only to our database, not to the studio's booking tool.
 
+## 7. Partner CRM, campaign and competitor data
+
+**Needed:** the studio's customer list from its booking tool, campaign delivery stats per channel, and category benchmarks for nearby merchants (aggregated, with a minimum group size).
+**Did instead:** the partner app's CRM, Marketing & automations and competitor views use simulated data, labeled "simulated" in the UI. Contacts come from seeded visit history with simulated names; Open Seats guests stay hashed. The Bilt-app campaign and all revenue figures use real local bookings. Automation edits persist to the local `automation` table.
+**Where:** `src/lib/insights.ts`, `scripts/seed.ts`.
+
 ## Found while integrating
 
 7. **The MCP has no read-only scope.** The only scope is `member:account:manage`, and the same token can call `book_fitness_class`, `make_reservation` and `freeze_bilt_card`. Open Seats blocks those itself (`isWriteTool()` in `src/lib/bilt-mcp.ts`: the six documented action tools plus a name pattern). Bilt should offer a `member:account:read` scope so a partner app can't move anything even if it has a bug.

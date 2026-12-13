@@ -128,3 +128,21 @@ export const smsMessages = sqliteTable("sms_message", {
   recommendationId: text("recommendation_id"),
   createdAt: text("created_at").notNull(),
 });
+
+// Marketing automations a partner studio runs (simulated stats; edits persist).
+export const automations = sqliteTable("automation", {
+  id: text("id").primaryKey(),
+  studioId: text("studio_id").notNull(),
+  name: text("name").notNull(),
+  channel: text("channel").notNull(), // sms | email | bilt
+  trigger: text("trigger").notNull(),
+  waitHours: integer("wait_hours").notNull(),
+  message: text("message").notNull(),
+  offerPoints: integer("offer_points"),
+  audience: text("audience").notNull(),
+  status: text("status").notNull(), // running | paused
+  triggered: integer("triggered").notNull(),
+  converted: integer("converted").notNull(),
+  revenueUsd: real("revenue_usd").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});

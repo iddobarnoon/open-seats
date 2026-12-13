@@ -4,7 +4,7 @@ export const DDL = `
 DROP TABLE IF EXISTS studio; DROP TABLE IF EXISTS class_session; DROP TABLE IF EXISTS listing;
 DROP TABLE IF EXISTS recommendation; DROP TABLE IF EXISTS demand_signal; DROP TABLE IF EXISTS booking;
 DROP TABLE IF EXISTS visit_history; DROP TABLE IF EXISTS merchant_aggregate; DROP TABLE IF EXISTS checkout_draft;
-DROP TABLE IF EXISTS sms_message;
+DROP TABLE IF EXISTS sms_message; DROP TABLE IF EXISTS automation;
 CREATE TABLE studio (id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, neighborhood TEXT NOT NULL,
   lat REAL NOT NULL, lng REAL NOT NULL, is_bilt_partner INTEGER NOT NULL, booking_tool TEXT NOT NULL,
   min_points_price INTEGER NOT NULL, max_discount_seats_per_class INTEGER NOT NULL, discount_pct REAL NOT NULL,
@@ -34,4 +34,7 @@ CREATE TABLE checkout_draft (id TEXT PRIMARY KEY, listing_id TEXT NOT NULL, memb
   mode TEXT NOT NULL, status TEXT NOT NULL, booking_id TEXT, created_at TEXT NOT NULL);
 CREATE TABLE sms_message (id TEXT PRIMARY KEY, studio_id TEXT NOT NULL, direction TEXT NOT NULL, body TEXT NOT NULL,
   recommendation_id TEXT, created_at TEXT NOT NULL);
+CREATE TABLE automation (id TEXT PRIMARY KEY, studio_id TEXT NOT NULL, name TEXT NOT NULL, channel TEXT NOT NULL,
+  trigger TEXT NOT NULL, wait_hours INTEGER NOT NULL, message TEXT NOT NULL, offer_points INTEGER, audience TEXT NOT NULL,
+  status TEXT NOT NULL, triggered INTEGER NOT NULL, converted INTEGER NOT NULL, revenue_usd REAL NOT NULL, updated_at TEXT NOT NULL);
 `;

@@ -179,6 +179,59 @@ db.transaction(() => {
     if (cs) insListing.run(id("lst"), cs.id, seats, seats, price, cs.starts_at, "live", null, new Date(now.getTime() - 2 * 86400000).toISOString());
   }
 
+  // Past Open Seats drops over the last 30 days at every partner studio, so the
+  // partner home has a 30-day revenue history. Simulated.
+  const insAuto = db.prepare(`INSERT INTO automation VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const partners = studios.filter((st) => st.partner);
+  const tenders = ["points", "points", "biltCash", "card"] as const;
+  for (const st of partners) {
+    const sid = `studio_${st.key}`;
+    const past = db.prepare(`SELECT id, starts_at, cash_price, capacity, booked FROM class_session WHERE studio_id=?
+      AND starts_at < ? AND starts_at > ? ORDER BY booked * 1.0 / capacity LIMIT 6`)
+      .all(sid, new Date(now.getTime() - 86400000).toISOString(), new Date(now.getTime() - 29 * 86400000).toISOString()) as
+      { id: string; starts_at: string; cash_price: number; capacity: number; booked: number }[];
+    for (const cs of past) {
+      const p = Math.max(st.minPts, Math.round((cs.cash_price * (1 - st.discount)) / POINT_VALUE_USD / 100) * 100);
+      const posted = Math.min(st.maxSeats, 2 + Math.floor(rand() * 2));
+      const sold = Math.max(1, posted - Math.floor(rand() * 2));
+      const start = new Date(cs.starts_at).getTime();
+      const lid = id("lst");
+      insListing.run(lid, cs.id, posted - sold, posted, p, cs.starts_at, sold === posted ? "sold-out" : "ended", null,
+        new Date(start - 40 * 3600000).toISOString());
+      for (let i = 0; i < sold; i++) {
+        const paid = tenders[Math.floor(rand() * tenders.length)];
+        const usdAmt = Math.round(p * POINT_VALUE_USD * 100) / 100;
+        const who = rand() < 0.3 ? `os-${st.key}-repeat-${Math.floor(rand() * 4)}` : `os-${st.key}-${Math.floor(rand() * 1e6)}`;
+        insBooking.run(id("bk"), lid, sid, ref(who), usdAmt, paid, paid === "points" ? p : 0, paid === "biltCash" ? usdAmt : 0,
+          paid === "card" ? usdAmt : 0, rand() < 0.6 ? 1 : 0, null, "seed",
+          new Date(start - (4 + rand() * 30) * 3600000).toISOString());
+        // Some Open Seats guests come back at full price: later visits in the studio's own booking tool.
+        if (rand() < 0.4) {
+          for (let k = 1 + Math.floor(rand() * 3); k > 0; k--) {
+            const t = start + (3 + rand() * 20) * 86400000;
+            if (t < now.getTime()) insVisit.run(id("v"), sid, ref(who), new Date(t).toISOString());
+          }
+        }
+      }
+    }
+    // Running automations (simulated stats).
+    const autos: [string, string, string, number, string, number | null, string, string][] = [
+      ["Fill a slow class", "sms", "A class is forecast under 60% full, 48 hours out", 0,
+        "Open Seats: {seats} seats open in {class}, {when}. Book for {points} pts on Bilt.", null, "Bilt members within 1 mi", "running"],
+      ["Welcome back", "email", "A first-time Open Seats guest attends a class", 24,
+        "Thanks for coming to {studio}! Your second class is {points} pts if you book this week.", Math.round(st.minPts * 0.9 / 100) * 100, "New members", "running"],
+      ["Win back regulars", "bilt", "A regular hasn't booked in 21 days", 0,
+        "We miss you at {studio}. Here's a seat at your usual time for {points} pts.", Math.round(st.minPts * 0.85 / 100) * 100, "At risk of churning", "running"],
+      ["Class reminder", "sms", "A member books a seat", 20, "Reminder: {class} at {studio} starts {when}. Reply C to cancel.", null, "Everyone booked", "paused"],
+    ];
+    for (const [name, ch, trig, wait, msg, offer, aud, status] of autos) {
+      const t = Math.round(20 + rand() * 120);
+      const c = Math.round(t * (0.06 + rand() * 0.18));
+      insAuto.run(id("auto"), sid, name, ch, trig, wait, msg, offer, aud, status, t, c, Math.round(c * (25 + rand() * 30)),
+        new Date(now.getTime() - 5 * 86400000).toISOString());
+    }
+  }
+
   // Aggregated demand signals (simulated). Each row is a count of nearby
   // members, never an individual. A few rows are under 10 members on purpose:
   // the privacy filter must drop them.

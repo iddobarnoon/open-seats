@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, Button, ClassTile, Simulated, Stat } from "@/components/ui";
-import { IconBell, IconChart, IconHome, IconMessage, IconPin, IconSpark } from "@/components/icons";
+import { IconBell, IconChart, IconHome, IconMessage, IconSpark } from "@/components/icons";
 import { ConciergeInput, MemberFrame, Rail, type RailItem } from "@/app/member/shared";
 import { pts, usd, whenLabel } from "@/lib/time";
 type Studio = { id: string; name: string; category: string; neighborhood: string; isBiltPartner: boolean };
@@ -42,7 +42,6 @@ export default function PartnerApp({ studioId, tab }: { studioId: string; tab: "
   const items: RailItem[] = [
     { href: `/partner${q}`, label: "This week", Icon: IconHome, match: (p) => p === "/partner" },
     { href: `/partner/results${q}`, label: "Results", Icon: IconChart, match: (p) => p.startsWith("/partner/results") },
-    { href: "/member", label: "Member app", Icon: IconPin, match: () => false },
   ];
   const initials = (current?.name ?? "OS").split(/\s+/).filter((w) => /^[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 

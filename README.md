@@ -1,36 +1,44 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Open Seats
 
-## Getting Started
+Bilt hackathon prototype with two apps on one backend.
 
-First, run the development server:
+- **Member app** (`/member`): an agent that spends a member's points and Bilt Cash on local classes at a locked price, and books through Bilt Checkout.
+- **Partner app** (`/partner`): forecasts which classes will under-fill, recommends weekly fill / create / shift actions, lets the owner approve by text, and reports results.
+
+See [DEMO.md](DEMO.md) for the 2-minute script and the real-vs-simulated table, and [MISSING.md](MISSING.md) for what we needed from Bilt.
+
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # then fill in keys (all optional; see below)
+npm run seed                 # simulated NYC data in data/open-seats.db
+npm run dev                  # http://localhost:3000 + OAuth listener on :45454
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Key | Without it |
+|---|---|
+| `ANTHROPIC_API_KEY` | Plan, chat and card wording fall back to rules and templates |
+| `BILT_CHECKOUT_CLIENT_ID` / `_SECRET` (staging) | A labeled simulated checkout page stands in |
+| Bilt MCP | Nothing to set: public PKCE client `hackathon-connector`. Click **Connect Bilt account** |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Safety rules the code enforces
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- Secrets live only in `.env.local` (git-ignored) and are read in server modules marked `server-only`. The Checkout client secret is used in `src/lib/bilt-checkout.ts` and nowhere else.
+- Bilt MCP is **read only**. `callReadTool()` in `src/lib/bilt-mcp.ts` is the only path to `tools/call`, and it refuses the six documented action tools plus anything whose name looks like a write.
+- MCP tokens are kept in server memory, keyed by an httpOnly session cookie, and refreshed with the refresh token. Balance reads are cached 60 s, and the app stops itself at 50 calls per minute (Bilt's limit is 60).
+- Partners only ever see aggregates with at least 10 members, and hashed member references.
 
-## Learn More
+## Layout
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+src/app/member/*        member screens (plan, chat, booking, confirmation)
+src/app/partner/*       partner screens (this week, SMS, results, non-partner preview)
+src/app/api/*           route handlers (everything touching credentials)
+src/lib/engine.ts       forecast + fill/create/shift rules (logic in code)
+src/lib/claude.ts       Claude: wording, plan, chat (with rule fallbacks)
+src/lib/bilt-mcp.ts     Bilt MCP OAuth + read-only client
+src/lib/bilt-checkout.ts Bilt Checkout SDK (staging) client
+scripts/seed.ts         simulated data
+scripts/oauth-callback.mjs  :45454/callback -> Next route
+```

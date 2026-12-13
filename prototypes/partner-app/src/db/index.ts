@@ -29,6 +29,18 @@ function migrate(sqlite: Database.Database) {
   if (!cols.some((c) => c.name === "offered_slots")) sqlite.exec("ALTER TABLE studio ADD COLUMN offered_slots TEXT");
   if (!cols.some((c) => c.name === "release_below_pct")) sqlite.exec("ALTER TABLE studio ADD COLUMN release_below_pct REAL NOT NULL DEFAULT 0.7");
   sqlite.exec(RULE_SET_DDL);
+  // Class details the owner sets when adding or moving a class from the partner app.
+  const clsCols = sqlite.prepare("PRAGMA table_info(class_session)").all() as { name: string }[];
+  for (const [c, t] of [["description", "TEXT"], ["instructor", "TEXT"], ["duration_minutes", "INTEGER"]]) {
+    if (clsCols.length && !clsCols.some((x) => x.name === c)) sqlite.exec(`ALTER TABLE class_session ADD COLUMN ${c} ${t}`);
+  }
+  const chgCols = sqlite.prepare("PRAGMA table_info(schedule_change)").all() as { name: string }[];
+  if (!chgCols.some((x) => x.name === "follow_ups")) sqlite.exec("ALTER TABLE schedule_change ADD COLUMN follow_ups TEXT");
+  // Owner-built automation flows: trigger from the catalog, its params, and the steps (all JSON text, nullable).
+  const autoCols = sqlite.prepare("PRAGMA table_info(automation)").all() as { name: string }[];
+  for (const c of ["trigger_key", "trigger_params", "steps"]) {
+    if (autoCols.length && !autoCols.some((x) => x.name === c)) sqlite.exec(`ALTER TABLE automation ADD COLUMN ${c} TEXT`);
+  }
 }
 
 const g = globalThis as unknown as { __openSeatsDb?: ReturnType<typeof open> };

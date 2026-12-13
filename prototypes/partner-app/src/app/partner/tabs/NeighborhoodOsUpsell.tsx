@@ -32,12 +32,12 @@ export default function NeighborhoodOsUpsell({ studioId, focus }: { studioId: st
     <section className="flex flex-col gap-6">
       <SectionTitle eyebrow="Neighborhood OS" title={copy.title} sub={copy.sub} />
 
-      <div className={`${card} flex flex-col gap-6 p-7`}>
+      <div className={`${card} flex flex-col gap-6 p-6`}>
         <div className="flex flex-wrap items-center gap-3">
           <Badge>Not included in Open Seats</Badge>
           <Simulated what="Simulated member counts" />
         </div>
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Stat label="Contacts you'd have in your CRM" value={count(d.contacts)} sub="Bilt members plus your booking tool" />
           <Stat label="Open Seats guests, last 30 days" value={d.openSeatsGuests30} />
           <Stat label="New to you" value={d.newToYou30} />
@@ -55,9 +55,9 @@ export default function NeighborhoodOsUpsell({ studioId, focus }: { studioId: st
       </div>
 
       {focus === "demand" ? (
-        <div className={`${card} p-7`}>
+        <div className={`${card} p-6`}>
           <CardTitle>Suggestions for next week</CardTitle>
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Stat label="Class ideas ready" value={d.scheduleIdeas.count} sub="from what nearby members book and ask for" />
             <Stat label="Extra revenue" value={`+${usd(d.scheduleIdeas.weeklyUsd)}`} sub="a week if you add them all" />
           </div>
@@ -72,13 +72,13 @@ export default function NeighborhoodOsUpsell({ studioId, focus }: { studioId: st
           <p className="mt-4 t-small text-muted">The ideas unlock for Bilt partners.</p>
         </div>
       ) : focus === "crm" || focus === "guests" ? (
-        <div className={`${card} p-7`}>
+        <div className={`${card} p-6`}>
           <CardTitle>Segments you&apos;d see</CardTitle>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {d.segments.map((s) => (
               <div key={s.key} className="flex flex-col gap-1 rounded-[24px] bg-secondary p-5">
                 <span className="t-small text-muted">{s.label}</span>
-                <span className="t-mono text-[28px] leading-none text-ink">{count(s.count)}</span>
+                <span className="t-metric text-ink">{count(s.count)}</span>
                 <span className="t-label text-muted">{s.desc}</span>
                 <span aria-hidden className="mt-3 flex flex-col gap-1.5">
                   <span className="h-2.5 w-3/4 rounded-full bg-[#dcdedf]" /><span className="h-2.5 w-1/2 rounded-full bg-[#dcdedf]" />
@@ -89,7 +89,7 @@ export default function NeighborhoodOsUpsell({ studioId, focus }: { studioId: st
           <p className="mt-4 t-small text-muted">Names unlock for Bilt partners. Groups under 10 stay hidden.</p>
         </div>
       ) : (
-        <div className={`${card} p-7`}>
+        <div className={`${card} p-6`}>
           <CardTitle>Ready to turn on</CardTitle>
           <div className="flex flex-col">
             {d.automations.map((a) => (

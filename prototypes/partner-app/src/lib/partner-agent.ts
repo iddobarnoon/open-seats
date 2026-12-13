@@ -25,7 +25,7 @@ export type Block =
   | { kind: "proposeRec"; recId: string; type: string; text: string; action: "approve" | "skip"; seats: number; pointsPrice: number; impactUsd: number; edited: boolean }
   | { kind: "weekly"; weeks: { label: string; usd: number }[] }
   | { kind: "payments"; tender: Record<string, number> }
-  | { kind: "classFill"; classes: { title: string; fillPct: number; openSeatsNights: number }[] }
+  | { kind: "classFill"; classes: { title: string; when: string; fillPct: number | null; openSeatsNights: number }[] }
   | { kind: "competitors"; list: { name: string; avgPrice: number; fillPct: number; biltPartner: boolean; you: boolean; miles: number }[] }
   | { kind: "segments"; total: number; segments: { key: string; label: string; count: number; avgSpend: number }[] }
   | { kind: "segment"; label: string; desc: string; count: number; contacts: { name: string; source: string; visits: number; lastVisitDays: number; spendUsd: number }[] }

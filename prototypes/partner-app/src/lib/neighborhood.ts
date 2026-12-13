@@ -1,8 +1,9 @@
 import "server-only";
 import crypto from "node:crypto";
-import { eq } from "drizzle-orm";
-import { db, studios, classSessions, bookings, listings, visitHistory, demandSignals } from "@/db";
+import { and, eq } from "drizzle-orm";
+import { db, studios, classSessions, bookings, listings, visitHistory, demandSignals, classPacks } from "@/db";
 import { DAY_NAMES, hourLabel, nyParts } from "./time";
+import { offeredSlots, weeklySlots as pricingSlots } from "./pricing";
 
 // Neighborhood OS: Demand insights and Guest relations.
 // Bookings, visits, schedules and demand signals come from the local database.
@@ -60,24 +61,29 @@ const OTHER_CATS = ["fitness", "pottery", "printmaking", "tufting", "cooking", "
 const CAT_LABEL: Record<string, string> = { fitness: "Fitness", pottery: "Pottery", printmaking: "Printmaking", tufting: "Tufting", cooking: "Cooking", dining: "Dining out", wellness: "Spa and wellness" };
 
 // ---------------- Demand insights ----------------
+//
+// One number for demand, used everywhere (heatmap, class table, gap, suggestions): at each day and hour, the Bilt
+// members nearby who usually book this kind of class then, plus concierge asks for that time in the last 30 days.
+// Fill comes from pricing.weeklySlots (the last six weeks of each weekly class), the same figure Reports and the
+// schedule editor show.
 
-type Slot = { title: string; dow: number; hour: number; cap: number; price: number; fills: number[] };
+/** Share of the members who want a time that we expect to book a class there. */
+const TAKE_RATE = 1 / 3;
+const expectedSeats = (want: number, cap: number) => Math.min(cap, Math.max(1, Math.round(want * TAKE_RATE)));
 
-function weeklySlots(studioId: string) {
-  const now = Date.now();
-  const sessions = db.select().from(classSessions).where(eq(classSessions.studioId, studioId)).all();
-  const slots = new Map<string, Slot>();
-  for (const s of sessions) {
-    const p = nyParts(new Date(s.startsAt));
-    const e = slots.get(s.slotKey) ?? { title: s.title, dow: p.dow, hour: p.hour, cap: s.capacity, price: s.cashPrice, fills: [] };
-    if (new Date(s.startsAt).getTime() < now) e.fills.push(s.booked / s.capacity);
-    slots.set(s.slotKey, e);
-  }
-  return [...slots.values()].map((s) => ({
-    ...s,
-    fillPct: s.fills.length ? Math.round((s.fills.reduce((a, b) => a + b, 0) / s.fills.length) * 100) : null,
-    trend: s.fills.length >= 4 ? Math.round(((s.fills.slice(-2).reduce((a, b) => a + b, 0) / 2) - (s.fills.slice(0, 2).reduce((a, b) => a + b, 0) / 2)) * 100) : 0,
-  }));
+function slotsOf(studio: typeof studios.$inferSelect) {
+  const sessions = db.select().from(classSessions).where(eq(classSessions.studioId, studio.id)).all();
+  const week = pricingSlots(sessions);
+  const offered = new Set(offeredSlots(studio, week));
+  return week.map((s) => {
+    const r = s.recent;
+    const trend = r.length >= 4 ? Math.round((r.slice(-2).reduce((a, x) => a + x.pct, 0) - r.slice(0, 2).reduce((a, x) => a + x.pct, 0)) / 2) : 0;
+    return {
+      key: s.key, title: s.title, dow: s.dow, hour: s.hour, cap: s.capacity, price: s.cashPrice, fillPct: s.avgFillPct, trend,
+      regulars: s.avgFillPct == null ? 0 : Math.round((s.avgFillPct / 100) * s.capacity), onOpenSeats: offered.has(s.key),
+      firstDate: s.avgFillPct == null ? s.next?.startsAt ?? null : null,
+    };
+  });
 }
 
 export function demand(studioId: string) {
@@ -85,14 +91,15 @@ export function demand(studioId: string) {
   if (!studio) return null;
   const k = studio.id;
 
-  // Members nearby who want this category, by day and hour. Signals from the studio's own neighborhood count fully,
-  // the next one over at half. Concierge chat themes add their asks to the slot they name.
+  // Members nearby who usually book this category, by day and hour. Signals from the studio's own neighborhood count
+  // fully, the next one over at half. Concierge chat themes add their asks to the time they name.
   const grid = new Map<string, { members: number; asks: number }>();
   const key = (d: number, h: number) => `${d}|${h}`;
   const add = (d: number, h: number, members: number, asks: number) => {
     const e = grid.get(key(d, h)) ?? { members: 0, asks: 0 };
     e.members += members; e.asks += asks; grid.set(key(d, h), e);
   };
+  const want = (d: number, h: number) => { const c = grid.get(key(d, h)); return (c?.members ?? 0) + (c?.asks ?? 0); };
   const signals = db.select().from(demandSignals).where(eq(demandSignals.category, studio.category)).all();
   let expiring = 0;
   for (const s of signals) {
@@ -103,20 +110,25 @@ export function demand(studioId: string) {
   }
   // A light baseline so the map reads as a week, not five dots: evenings and weekend late mornings.
   for (let d = 0; d < 7; d++) for (const h of HOURS) {
-    const evening = h >= 17 && h <= 20 && d >= 1 && d <= 5 ? 6 : 0;
-    const weekend = (d === 0 || d === 6) && h >= 9 && h <= 14 ? 7 : 0;
-    const base = Math.round((evening + weekend + 1) * (0.5 + h01(`${k}${d}${h}`)));
+    // A fuller week (2026-12-13 review: "fill it in with more data"): a little everywhere, more at commute and lunch
+    // hours on weekdays, most on weekday evenings and weekend days.
+    const weekday = d >= 1 && d <= 5;
+    const shape = weekday
+      ? (h >= 17 && h <= 20 ? 9 : h === 12 || h === 13 ? 4 : h <= 9 ? 3 : 2)
+      : (h >= 9 && h <= 15 ? 9 : h <= 8 ? 2 : 4);
+    const base = Math.round(shape * (0.6 + h01(`${k}${d}${h}`) * 0.9));
     if (base > 1) add(d, h, base, 0);
   }
 
+  // Asks only count once, as asks (they used to be added to members too, which counted the same people twice).
   const themes = (THEMES[studio.category] ?? THEMES.fitness).map((t) => {
     const count = Math.round(8 + h01(k + t.key) * 46);
     const prev = Math.round(count * (0.6 + h01(k + t.key + "p") * 0.7));
-    add(t.dow, t.hour, Math.round(count * 0.6), count);
+    add(t.dow, t.hour, 0, count);
     return { key: t.key, label: t.label, slot: slotLabel(t.dow, t.hour), dow: t.dow, hour: t.hour, count, prev, quotes: t.quotes };
   }).sort((a, b) => b.count - a.count);
 
-  const slots = weeklySlots(studioId);
+  const slots = slotsOf(studio);
   const served = (d: number, h: number) => slots.find((s) => s.dow === d && Math.abs(s.hour - h) <= 1);
   const heat = [...grid.entries()].map(([kk, v]) => {
     const [d, h] = kk.split("|").map(Number);
@@ -132,84 +144,116 @@ export function demand(studioId: string) {
   })).sort((a, b) => b.pct - a.pct).slice(0, 5);
 
   // ---- Suggestions for next week ----
+  // Every dollar figure follows one rule: about 1 in 3 of the members who want a time book it, at the class's price.
   const avgPrice = slots.length ? slots.reduce((a, s) => a + s.price, 0) / slots.length : 40;
   const avgCap = slots.length ? Math.round(slots.reduce((a, s) => a + s.cap, 0) / slots.length) : 12;
   const suggestions: Suggestion[] = [];
-  const unserved = heat.filter((c) => !served(c.dow, c.hour)).sort((a, b) => (b.members + b.asks) - (a.members + a.asks));
+  const unserved = heat.filter((c) => !served(c.dow, c.hour)).map((c) => ({ ...c, want: c.members + c.asks }))
+    .sort((a, b) => b.want - a.want);
+  // A time a suggestion already uses, so two suggestions never land within an hour of each other.
+  const claimed: { dow: number; hour: number }[] = [];
+  const free = (d: number, h: number) => !claimed.some((c) => c.dow === d && Math.abs(c.hour - h) <= 1);
+  const hoursProof = (dow: number, pick: number, title: string): Proof => ({
+    kind: "hours", title,
+    cols: HOURS.map((h) => {
+      const yours = slots.find((x) => x.dow === dow && x.hour === h);
+      const near = served(dow, h);
+      return {
+        label: hourLabel(h), value: want(dow, h),
+        tone: h === pick ? "pick" as const : yours ? "yours" as const : near ? "covered" as const : "plain" as const,
+        note: yours ? `your ${yours.title}` : near ? `covered by your ${near.title} at ${hourLabel(near.hour)}` : null,
+      };
+    }),
+  });
+
   const gap = unserved[0];
   const theme = gap && themes.find((t) => t.dow === gap.dow && Math.abs(t.hour - gap.hour) <= 1);
   if (gap) {
-    const seats = Math.min(avgCap, Math.max(4, Math.round((gap.members + gap.asks) * 0.3)));
+    claimed.push(gap);
+    const price = Math.round(avgPrice);
+    const seats = expectedSeats(gap.want, avgCap);
     suggestions.push({
-      id: "add", kind: "add", title: `Add a ${slotLabel(gap.dow, gap.hour)} class${theme ? ` for “${theme.label.toLowerCase()}”` : ""}`,
-      reason: `${gap.members} members nearby want ${studio.category} at this time${gap.asks ? ` and ${gap.asks} asked the concierge for it` : ""}, and you have nothing on the schedule within an hour.`,
-      impactUsd: Math.round(seats * avgPrice), impactUnit: "a week", confidence: gap.members + gap.asks > 40 ? "high" : "medium",
+      id: `add:${gap.dow}:${gap.hour}`, kind: "add", title: `Add a ${slotLabel(gap.dow, gap.hour)} class${theme ? ` for “${theme.label.toLowerCase()}”` : ""}`,
+      reason: `${gap.want} members nearby want ${studio.category} at this time${gap.asks ? ` (${gap.asks} of them asked the concierge)` : ""}, and you have nothing on the schedule within an hour.`,
+      impactUsd: seats * price, impactUnit: "a week", confidence: gap.want > 40 ? "high" : "medium",
+      math: `About 1 in 3 of the ${gap.want} members who want ${slotLabel(gap.dow, gap.hour)} book: ${seats} of ${avgCap} seats × $${price} = $${seats * price} a week.`,
       evidence: [{ label: "Expected seats", value: `${seats} of ${avgCap}` }],
-      proof: {
-        kind: "hours", title: `Members nearby who want a class on ${DAY_NAMES[gap.dow]}`,
-        cols: HOURS.map((h) => {
-          const c = grid.get(key(gap.dow, h));
-          const yours = slots.find((x) => x.dow === gap.dow && x.hour === h);
-          const near = served(gap.dow, h);
-          return {
-            label: hourLabel(h), value: (c?.members ?? 0) + (c?.asks ?? 0),
-            tone: h === gap.hour ? "pick" as const : yours ? "yours" as const : near ? "covered" as const : "plain" as const,
-            note: yours ? `your ${yours.title}` : near ? `covered by your ${near.title} at ${hourLabel(near.hour)}` : null,
-          };
-        }),
-      },
-      plan: `New weekly class on ${DAY_NAMES[gap.dow]} at ${hourLabel(gap.hour)}, ${avgCap} seats at $${Math.round(avgPrice)}. First two weeks go to Bilt members nearby.`,
+      proof: hoursProof(gap.dow, gap.hour, `Members nearby who want a class on ${DAY_NAMES[gap.dow]}`),
+      plan: `New weekly class on ${DAY_NAMES[gap.dow]} at ${hourLabel(gap.hour)}, ${avgCap} seats at $${price}. First two weeks go to Bilt members nearby.`,
+      action: { kind: "add", title: theme ? theme.label.replace(/^./, (c) => c.toUpperCase()).slice(0, 60) : `${DAY_NAMES[gap.dow]} ${studio.category === "fitness" ? "class" : "workshop"}`, dow: gap.dow, hour: gap.hour, capacity: avgCap, cashPrice: price, weeks: 4 },
     });
   }
+
   const past = slots.filter((s) => s.fillPct != null);
+  const strongest = [...past].sort((a, b) => (b.fillPct ?? 0) - (a.fillPct ?? 0))[0];
+  if (strongest && (strongest.fillPct ?? 0) >= 85) {
+    // The busiest free hour the same day, else the same hour the next day.
+    const sameDay = unserved.filter((c) => c.dow === strongest.dow && free(c.dow, c.hour))[0];
+    const at = sameDay ?? { dow: (strongest.dow + 1) % 7, hour: strongest.hour, want: want((strongest.dow + 1) % 7, strongest.hour) };
+    if (free(at.dow, at.hour) && !served(at.dow, at.hour)) {
+      claimed.push(at);
+      const seats = expectedSeats(at.want, strongest.cap);
+      const price = Math.round(strongest.price);
+      suggestions.push({
+        id: `second:${strongest.key}`, kind: "add", title: `Open a second ${strongest.title} on ${slotLabel(at.dow, at.hour)}`,
+        reason: `${strongest.title} on ${slotLabel(strongest.dow, strongest.hour)} runs ${strongest.fillPct}% full, so people who'd come are turned away. ${at.want} members nearby want a class at ${slotLabel(at.dow, at.hour)}.`,
+        impactUsd: seats * price, impactUnit: "a week", confidence: "medium",
+        math: `About 1 in 3 of the ${at.want} members who want ${slotLabel(at.dow, at.hour)} book: ${seats} of ${strongest.cap} seats × $${price} = $${seats * price} a week.`,
+        evidence: [{ label: "Seats", value: String(strongest.cap) }],
+        proof: {
+          kind: "bars", title: "How full it ran, last 6 weeks",
+          bars: [{ label: `${strongest.title}, ${slotLabel(strongest.dow, strongest.hour)}`, value: strongest.fillPct ?? 0, max: 100, display: `${strongest.fillPct}%`, tone: "pick" as const }],
+        },
+        plan: `Same class and price at ${slotLabel(at.dow, at.hour)}. Post half the seats on Open Seats for the first two weeks.`,
+        action: { kind: "add", title: strongest.title, dow: at.dow, hour: at.hour, capacity: strongest.cap, cashPrice: price, weeks: 4 },
+      });
+    }
+  }
+
   const weakest = [...past].sort((a, b) => (a.fillPct ?? 0) - (b.fillPct ?? 0))[0];
   if (weakest && (weakest.fillPct ?? 100) < 60) {
-    const here = grid.get(key(weakest.dow, weakest.hour));
-    const target = unserved.find((c) => c !== gap && c.dow !== gap?.dow) ?? unserved[1];
+    const nowWant = want(weakest.dow, weakest.hour);
+    const target = unserved.find((c) => free(c.dow, c.hour) && c.want > nowWant);
+    const price = Math.round(weakest.price);
+    const seatsThen = target ? Math.min(weakest.cap, weakest.regulars + Math.round(target.want * TAKE_RATE)) : 0;
+    const gain = target ? (seatsThen - weakest.regulars) * price : 0;
+    if (target) claimed.push(target);
     suggestions.push({
-      id: "move", kind: target ? "move" : "remove",
+      id: `move:${weakest.key}:${target ? `${target.dow}:${target.hour}` : "pause"}`, kind: target ? "move" : "remove",
       title: target ? `Move ${weakest.title} from ${slotLabel(weakest.dow, weakest.hour)} to ${slotLabel(target.dow, target.hour)}` : `Pause ${weakest.title} on ${slotLabel(weakest.dow, weakest.hour)}`,
-      reason: `It runs ${weakest.fillPct}% full on average${weakest.trend < 0 ? ` and is down ${Math.abs(weakest.trend)} points` : ""}; only ${here?.members ?? 0} members nearby look for a class then${target ? `, against ${target.members} at the new time` : ""}.`,
-      impactUsd: Math.round(Math.max(1, ((target ? 0.75 : 0) - (weakest.fillPct ?? 0) / 100) * weakest.cap * weakest.price + (target ? 0 : weakest.cap * 4))),
-      impactUnit: "a week", confidence: (weakest.fillPct ?? 0) < 45 ? "high" : "medium",
+      reason: `It ran ${weakest.fillPct}% full over the last 6 weeks${weakest.trend < 0 ? `, down ${Math.abs(weakest.trend)} points` : ""}. ${nowWant} members nearby want a class then${target ? `, against ${target.want} at the new time` : ""}.`,
+      impactUsd: gain, impactUnit: "a week", confidence: (weakest.fillPct ?? 0) < 45 ? "high" : "medium",
+      math: target
+        ? `Keeps its ${weakest.regulars} usual guests and adds about 1 in 3 of the ${target.want} members who want ${slotLabel(target.dow, target.hour)}: ${seatsThen - weakest.regulars} more seats × $${price} = $${gain} a week.`
+        : "Frees the time for something else. No revenue change estimated.",
       evidence: [],
       proof: {
         kind: "bars", title: "Members nearby who want a class at each time",
         bars: [
-          { label: `${slotLabel(weakest.dow, weakest.hour)} now · ${weakest.fillPct}% full`, value: (here?.members ?? 0) + (here?.asks ?? 0), display: String((here?.members ?? 0) + (here?.asks ?? 0)), tone: "plain" as const },
-          ...(target ? [{ label: `${slotLabel(target.dow, target.hour)} · suggested, no class yet`, value: target.members + target.asks, display: String(target.members + target.asks), tone: "pick" as const }] : []),
+          { label: `${slotLabel(weakest.dow, weakest.hour)} now · ${weakest.fillPct}% full`, value: nowWant, display: String(nowWant), tone: "plain" as const },
+          ...(target ? [{ label: `${slotLabel(target.dow, target.hour)} · suggested, no class yet`, value: target.want, display: String(target.want), tone: "pick" as const }] : []),
         ],
       },
       plan: target ? `Keep the teacher and the price; tell this class's regulars a week ahead and give them first booking at the new time.` : `Pause for four weeks and offer its regulars the nearest other class.`,
+      action: target ? { kind: "move", slotKey: weakest.key, title: weakest.title, dow: target.dow, hour: target.hour } : { kind: "pause", slotKey: weakest.key, title: weakest.title, weeks: 4 },
     });
   }
-  const strongest = [...past].sort((a, b) => (b.fillPct ?? 0) - (a.fillPct ?? 0))[0];
-  if (strongest && (strongest.fillPct ?? 0) >= 85) {
-    suggestions.push({
-      id: "second", kind: "add", title: `Open a second ${strongest.title} the same week`,
-      reason: `${strongest.title} on ${slotLabel(strongest.dow, strongest.hour)} runs ${strongest.fillPct}% full, so people who'd come are turned away.`,
-      impactUsd: Math.round(strongest.cap * 0.55 * strongest.price), impactUnit: "a week", confidence: "medium",
-      evidence: [{ label: "Seats", value: String(strongest.cap) }],
-      proof: {
-        kind: "bars", title: "How full it runs",
-        bars: [{ label: `${strongest.title}, ${slotLabel(strongest.dow, strongest.hour)}`, value: strongest.fillPct ?? 0, max: 100, display: `${strongest.fillPct}%`, tone: "pick" as const }],
-      },
-      plan: `Same class, one day later at the same hour. Post half the seats on Open Seats for the first two weeks.`,
-    });
-  }
+
   // Class packs: guests with 2–4 visits in the last 60 days are the ones a pack converts.
   const refs = new Map<string, number>();
   const since = Date.now() - 60 * DAY;
   for (const v of db.select().from(visitHistory).where(eq(visitHistory.studioId, studioId)).all()) if (new Date(v.visitedAt).getTime() >= since) refs.set(v.memberRef, (refs.get(v.memberRef) ?? 0) + 1);
   for (const b of db.select().from(bookings).where(eq(bookings.studioId, studioId)).all()) if (new Date(b.createdAt).getTime() >= since) refs.set(b.memberRef, (refs.get(b.memberRef) ?? 0) + 1);
   const occasional = [...refs.values()].filter((n) => n >= 2 && n <= 4).length;
-  if (occasional > 0) {
+  const livePack = db.select({ id: classPacks.id }).from(classPacks).where(and(eq(classPacks.studioId, studioId), eq(classPacks.status, "live"))).get();
+  if (occasional > 0 && !livePack) {
     const packPrice = Math.round(avgPrice * 4 * 0.85);
     const buyers = Math.max(1, Math.round(occasional * 0.25));
     suggestions.push({
       id: "pack", kind: "package", title: `Offer a 4-class pack at $${packPrice}`,
       reason: `${occasional} guests came 2 to 4 times in the last 60 days. A pack at 15% off turns occasional visits into a habit.`,
       impactUsd: buyers * packPrice, impactUnit: "up front", confidence: occasional >= 8 ? "high" : "medium",
+      math: `About 1 in 4 of the ${occasional} occasional guests buy: ${buyers} packs × $${packPrice} = $${(buyers * packPrice).toLocaleString()}, paid once up front.`,
       evidence: [{ label: "Likely buyers", value: String(buyers) }],
       proof: {
         kind: "bars", title: "Guests in the last 60 days",
@@ -219,22 +263,30 @@ export function demand(studioId: string) {
         ],
       },
       plan: `4 classes, any time, valid 60 days, sold in the Bilt app and your booking tool. Sent to occasional guests first.`,
+      action: { kind: "pack", name: "4-class pack", classCount: 4, priceUsd: packPrice, validDays: 60, audience: "occasional" },
     });
   }
 
   const asks30 = themes.reduce((a, t) => a + t.count, 0);
   const asksPrev = themes.reduce((a, t) => a + t.prev, 0);
   const members = heat.reduce((a, c) => a + c.members, 0);
+  // What each weekly class's row says to do, matching the suggestions above so the two never disagree.
+  const verdict = (s: (typeof slots)[number]) => {
+    const sug = suggestions.find((x) => x.action.kind !== "pack" && "slotKey" in x.action && x.action.slotKey === s.key);
+    if (sug) return sug.kind === "move" ? "Move" : "Pause";
+    if (suggestions.some((x) => x.id === `second:${s.key}`)) return "Add a second";
+    if (s.fillPct == null) return "Too new to tell";
+    if (s.fillPct < 50) return s.onOpenSeats ? "On Open Seats" : "Put on Open Seats";
+    return "Keep";
+  };
   return {
     studio: { name: studio.name, category: studio.category, neighborhood: studio.neighborhood },
-    totals: { asks30, asksPrev, membersNearby: members, expiringBiltCashUsd: r2(expiring), topGap: gap ? slotLabel(gap.dow, gap.hour) : null, topGapMembers: gap ? gap.members + gap.asks : 0 },
+    totals: { asks30, asksPrev, membersNearby: members, expiringBiltCashUsd: r2(expiring), topGap: gap ? slotLabel(gap.dow, gap.hour) : null, topGapMembers: gap ? gap.want : 0 },
     heat, hours: HOURS, themes, habits,
-    schedule: slots.map((s) => {
-      const here = grid.get(key(s.dow, s.hour));
-      const fill = s.fillPct ?? 0;
-      return { title: s.title, slot: slotLabel(s.dow, s.hour), fillPct: s.fillPct, trend: s.trend, demand: here?.members ?? 0,
-        call: fill >= 85 ? "Add a section" : fill < 50 && (here?.members ?? 0) < 15 ? "Move or pause" : fill < 60 ? "Watch" : "Keep" };
-    }).sort((a, b) => (a.fillPct ?? 0) - (b.fillPct ?? 0)),
+    schedule: slots.map((s) => ({
+      key: s.key, title: s.title, slot: slotLabel(s.dow, s.hour), fillPct: s.fillPct, trend: s.trend, demand: want(s.dow, s.hour),
+      firstDate: s.firstDate, onOpenSeats: s.onOpenSeats, call: verdict(s),
+    })).sort((a, b) => (a.fillPct ?? -1) - (b.fillPct ?? -1)),
     suggestions,
   };
 }
@@ -242,7 +294,17 @@ export function demand(studioId: string) {
 export type Suggestion = {
   id: string; kind: "add" | "remove" | "move" | "package"; title: string; reason: string; impactUsd: number; impactUnit: string;
   confidence: "high" | "medium"; evidence: { label: string; value: string }[]; plan: string; proof: Proof;
+  /** How the dollar figure was worked out, in one sentence the owner can check. */
+  math: string;
+  /** What "Add to next week" does: prefills the class or pack editor. */
+  action: SuggestionAction;
 };
+
+export type SuggestionAction =
+  | { kind: "add"; title: string; dow: number; hour: number; capacity: number; cashPrice: number; weeks: number }
+  | { kind: "move"; slotKey: string; title: string; dow: number; hour: number }
+  | { kind: "pause"; slotKey: string; title: string; weeks: number }
+  | { kind: "pack"; name: string; classCount: number; priceUsd: number; validDays: number; audience: "occasional" | "new" | "lapsed" | "everyone" };
 
 /** What a suggestion's reasoning looks like as a picture: demand by hour on one day, or a few bars to compare. */
 export type ProofTone = "pick" | "yours" | "covered" | "plain";

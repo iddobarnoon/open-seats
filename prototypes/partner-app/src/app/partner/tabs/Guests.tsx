@@ -1,9 +1,11 @@
 "use client";
 
+import { PillSelect } from "@/components/select";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { AskConcierge } from "../concierge-context";
 import { Badge, Button, Simulated } from "@/components/ui";
-import { IconClose, IconMail, IconMessage, IconPlus, IconSearch } from "@/components/icons";
+import { IconClose, IconMail, IconMessage, IconSearch } from "@/components/icons";
 import { usd, whenLabel } from "@/lib/time";
 import { card, CHANNEL, Legend, SectionTitle, StackBar, useInsights, type ChannelKey } from "../kit";
 
@@ -33,17 +35,17 @@ type Motion = {
 };
 
 export const SEG: Record<Segment, { label: string; color: string; soft: string }> = {
-  new: { label: "New", color: "#6f93b4", soft: "#dce6f0" },
-  regular: { label: "Regular", color: "#d2a92c", soft: "#f6e6ae" },
-  convert: { label: "Open Seats convert", color: "#8d9446", soft: "#e6e8cc" },
-  vip: { label: "VIP", color: "#a587bb", soft: "#ebe1f2" },
-  risk: { label: "At risk", color: "#c97f50", soft: "#f5ddcf" },
+  new: { label: "New", color: "#99d5ff", soft: "#e6f4ff" },
+  regular: { label: "Regular", color: "#2f6aa3", soft: "#dcebf8" },
+  convert: { label: "Open Seats convert", color: "#4a85c0", soft: "#e1eef9" },
+  vip: { label: "VIP", color: "#0c2235", soft: "#d6e2ec" },
+  risk: { label: "At risk", color: "#6fa8d8", soft: "#eef5fb" },
   occasional: { label: "Occasional", color: "#a9acaf", soft: "#eceef0" },
 };
 const SEG_ORDER: Segment[] = ["new", "regular", "convert", "vip", "risk", "occasional"];
 const PAY = [
   { key: "studio", label: "Paid at the studio", color: "#ced0d2" }, { key: "points", label: "Bilt Points", color: "#202223" },
-  { key: "biltCash", label: "Bilt Cash", color: "#6e7024" }, { key: "card", label: "Bilt Card", color: "#3f6b8a" },
+  { key: "biltCash", label: "Bilt Cash", color: "#2f6aa3" }, { key: "card", label: "Bilt Card", color: "#99d5ff" },
 ] as const;
 type Filter = "all" | Segment;
 
@@ -103,14 +105,36 @@ function motionsFor(g: Guest, m: MarketingData, studio: string): Motion[] {
   return out;
 }
 
+/**
+ * One headline number on the guests page, filled like Home's revenue card: no outline, a tinted fill, a colored label
+ * over the figure. Good = light blue with an up arrow; bad = deep navy, white type. Clicking filters the directory;
+ * while one is picked, the other two fade back.
+ */
+function GuestStat({ label, value, sub, tone, active, dim, onClick }: { label: string; value: number; sub: string; tone?: "good" | "bad"; active: boolean; dim: boolean; onClick: () => void }) {
+  const look = tone === "good" ? { box: "bg-blue-100 hover:bg-blue-200/70", label: "text-blue-700", value: "text-ink", sub: "text-blue-800" }
+    : tone === "bad" ? { box: "bg-blue-900 hover:bg-blue-800", label: "text-blue-300", value: "text-white", sub: "text-white/80" }
+      : { box: "bg-[#f3f4f5] hover:bg-[#eceef0]", label: "text-muted", value: "text-ink", sub: "text-muted" };
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active}
+      className={`flex flex-col rounded-[24px] p-6 text-left transition-[background-color,opacity] duration-200 ${look.box} ${dim ? "opacity-45 hover:opacity-80" : ""}`}>
+      <span className={`t-small font-medium ${look.label}`}>{label}</span>
+      <span className={`mt-2 flex items-center gap-2 t-metric ${look.value}`}>
+        {tone === "good" && <svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="text-blue-700"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" /></svg>}
+        {value}
+      </span>
+      <span className={`mt-1 t-small ${look.sub}`}>{sub}</span>
+    </button>
+  );
+}
+
 export default function Guests({ studioId }: { studioId: string }) {
   const d = useInsights<GuestData>(studioId, "guests");
   const m = useInsights<MarketingData>(studioId, "marketing");
   if (!d || !m) return <p className="t-body text-muted">Merging guest records…</p>;
-  return <CrmView key={studioId} d={d} m={m} />;
+  return <CrmView key={studioId} studioId={studioId} d={d} m={m} />;
 }
 
-function CrmView({ d, m }: { d: GuestData; m: MarketingData }) {
+function CrmView({ studioId, d, m }: { studioId: string; d: GuestData; m: MarketingData }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(30);
@@ -142,8 +166,17 @@ function CrmView({ d, m }: { d: GuestData; m: MarketingData }) {
     <section className="flex flex-col gap-6">
       {/* A directory first (2026-12-13 review): one search, one filter, then the list; ask the concierge about anyone. */}
       <SectionTitle eyebrow="Neighborhood OS" title="Your guests"
-        sub={`${d.total} guests · ${count("new")} new this month · ${count("risk")} at risk. One profile each, from ${d.studio.bookingTool}, Open Seats and Bilt payments.`}
         ask={filter === "all" ? "Who's at risk of churning?" : `Tell me about my ${SEG[filter].label.toLowerCase()} guests and what I should do for them.`} />
+
+      {/* Guest flow first (2026-12-13 review: "move guest flow to the top of the CRM page"). */}
+      <GuestFlow guests={d.guests} bookingTool={d.studio.bookingTool} returningPct={d.returningPct} reached={reached} filter={filter} onPick={focus} />
+
+      {/* The three numbers that matter, each a filter: the good one in blue with an up arrow, the bad one in dark ink. */}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <GuestStat label="Guests" value={d.total} sub="One profile each" active={filter === "all"} dim={filter !== "all"} onClick={() => focus("all")} />
+        <GuestStat label="New this month" value={count("new")} sub="First visit in the last 30 days" tone="good" active={filter === "new"} dim={filter !== "all" && filter !== "new"} onClick={() => focus(filter === "new" ? "all" : "new")} />
+        <GuestStat label="At risk" value={count("risk")} sub={count("risk") ? "Worth a message this week" : "Nobody right now"} tone="bad" active={filter === "risk"} dim={filter !== "all" && filter !== "risk"} onClick={() => focus(filter === "risk" ? "all" : "risk")} />
+      </div>
 
       {/* All guests, with the profile sliding in beside it on wide screens (and over it on narrow ones). */}
       <div className="flex items-start">
@@ -154,15 +187,11 @@ function CrmView({ d, m }: { d: GuestData; m: MarketingData }) {
               <input value={query} onChange={(e) => { setQuery(e.target.value); setLimit(30); }} placeholder="Search guests by name" aria-label="Search guests"
                 className="h-10 w-full rounded-full border border-hairline bg-surface pl-10 pr-4 text-[14px] text-ink outline-none transition-colors duration-200 focus:border-primary" />
             </label>
-            <span className="relative inline-flex items-center">
-              <select aria-label="Show" value={filter} onChange={(e) => focus(e.target.value as Filter)}
-                className="h-10 appearance-none rounded-full border border-hairline bg-surface pl-4 pr-9 text-[14px] font-medium text-ink outline-none hover:border-[#b3b7bb]">
-                {(["all", ...SEG_ORDER] as Filter[]).map((s) => <option key={s} value={s}>{s === "all" ? `Everyone (${d.total})` : `${SEG[s].label} (${count(s)})`}</option>)}
-              </select>
-              <span aria-hidden className="pointer-events-none absolute right-3.5 text-[12px] text-muted">▾</span>
-            </span>
+            <PillSelect label="Show" value={filter} onChange={(v) => focus(v as Filter)} menuWidth={240}
+              options={(["all", ...SEG_ORDER] as Filter[]).map((s) => ({ value: s, label: s === "all" ? "Everyone" : SEG[s].label, sub: s === "all" ? d.total : count(s) }))}
+              renderValue={(o) => <>{o?.label} <span className="font-normal text-muted">{o?.sub}</span></>} />
           </div>
-          <p className="mt-3 t-small text-muted">{open ? "Click the guest again to close" : `${shown.length} shown · click a guest for their profile`}</p>
+          <div className="mt-3" />
           <GuestTable guests={shown.slice(0, limit)} motions={motions} selId={selId} onPick={pick} compact={open} />
           {shown.length === 0 && <p className="py-6 t-body text-muted">Nobody matches.</p>}
           {shown.length > limit && (
@@ -178,7 +207,7 @@ function CrmView({ d, m }: { d: GuestData; m: MarketingData }) {
           className={`lg:sticky lg:top-6 lg:shrink-0 lg:overflow-x-clip lg:transition-[width] lg:duration-500 lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${open ? "lg:w-[396px]" : "lg:w-0"}`}>
           <div className={`fixed inset-y-0 right-0 z-50 w-full max-w-[420px] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:static lg:z-auto lg:ml-4 lg:w-[380px] lg:max-w-none lg:transition-opacity lg:duration-300 ${open ? "translate-x-0 lg:opacity-100" : "translate-x-full lg:translate-x-0 lg:opacity-0"}`}>
             {sel && (
-              <Profile key={sel.id} g={sel} studioName={d.studio.name} motions={[...(notes[sel.id] ?? []), ...(motions.get(sel.id) ?? [])]}
+              <Profile key={sel.id} studioId={studioId} g={sel} studioName={d.studio.name} motions={[...(notes[sel.id] ?? []), ...(motions.get(sel.id) ?? [])]}
                 perk={perkState[sel.id]} onPerk={(v) => setPerkState((x) => ({ ...x, [sel.id]: v }))}
                 onNote={(n) => setNotes((x) => ({ ...x, [sel.id]: [n, ...(x[sel.id] ?? [])] }))} onClose={close} />
             )}
@@ -186,7 +215,6 @@ function CrmView({ d, m }: { d: GuestData; m: MarketingData }) {
         </div>
       </div>
 
-      <GuestFlow guests={d.guests} bookingTool={d.studio.bookingTool} returningPct={d.returningPct} reached={reached} filter={filter} onPick={focus} />
       <div className="flex flex-wrap gap-2">
         <Simulated what="Names and older visits simulated" />
         <Simulated what="Per-guest campaign stages simulated" />
@@ -204,75 +232,78 @@ function GuestFlow({ guests, bookingTool, returningPct, reached, filter, onPick 
   const primary = (g: Guest) => g.sources[0] ?? "Bilt Card";
   const SRC = [
     { key: bookingTool, label: bookingTool, color: "#202223" },
-    { key: "Open Seats", label: "Open Seats", color: "#6e7024" },
-    { key: "Bilt Card", label: "Bilt Card only", color: "#3f6b8a" },
+    { key: "Open Seats", label: "Open Seats", color: "#2f6aa3" },
+    { key: "Bilt Card", label: "Bilt Card only", color: "#99d5ff" },
   ].filter((s) => guests.some((g) => primary(g) === s.key));
-  const flows = SRC.map((s) => SEG_ORDER.map((t) => guests.filter((g) => primary(g) === s.key && g.segment === t).length));
+  // Only segments with guests; a segment with nobody would leave a gap with no node.
+  const SEGS = SEG_ORDER.filter((t) => guests.some((g) => g.segment === t));
+  const flows = SRC.map((s) => SEGS.map((t) => guests.filter((g) => primary(g) === s.key && g.segment === t).length));
   const srcTotals = flows.map((row) => row.reduce((a, b) => a + b, 0));
-  const segTotals = SEG_ORDER.map((_, j) => flows.reduce((a, row) => a + (row[j] ?? 0), 0));
-  const total = Math.max(1, guests.length);
+  const segTotals = SEGS.map((_, j) => flows.reduce((a, row) => a + (row[j] ?? 0), 0));
 
-  // Geometry in a 1000×H box; bands stretch with the card.
-  const H = 260, GAP = 12, W = 1000, NODE = 10;
-  const scaleL = (H - GAP * (SRC.length - 1)) / total, scaleR = (H - GAP * (SEG_ORDER.length - 1)) / total;
-  const srcY: number[] = [], segY: number[] = [];
-  srcTotals.reduce((y, v, i) => { srcY[i] = y; return y + v * scaleL + GAP; }, 0);
-  segTotals.reduce((y, v, i) => { segY[i] = y; return y + v * scaleR + GAP; }, 0);
-  const segOff = SEG_ORDER.map((_, j) => segY[j] ?? 0);
+  // Every node is at least one label tall, so each label sits exactly beside its node (2026-12-13 review: things
+  // didn't line up). The rest of the height is shared by guest count. Bands split each node by their share of it.
+  const H = 280, GAP = 8, W = 1000, NODE = 8, MIN = 26;
+  const layout = (totals: number[]) => {
+    const free = H - GAP * (totals.length - 1) - MIN * totals.length;
+    const sum = Math.max(1, totals.reduce((x, y) => x + y, 0));
+    const hs = totals.map((v) => MIN + (v / sum) * free);
+    const ys = hs.map((_, i) => hs.slice(0, i).reduce((x, y) => x + y + GAP, 0));
+    return { hs, ys };
+  };
+  const L = layout(srcTotals), R = layout(segTotals);
+  const segOff = [...R.ys];
   const bands: { d: string; seg: Segment; key: string }[] = [];
   flows.forEach((row, i) => {
-    let yl = srcY[i] ?? 0;
+    let yl = L.ys[i] ?? 0;
     row.forEach((n, j) => {
       if (!n) return;
-      const seg = SEG_ORDER[j] as Segment;
-      const tl = n * scaleL, tr = n * scaleR, yr = segOff[j] ?? 0;
+      const seg = SEGS[j] as Segment;
+      const tl = (n / Math.max(1, srcTotals[i] ?? 1)) * (L.hs[i] ?? 0), tr = (n / Math.max(1, segTotals[j] ?? 1)) * (R.hs[j] ?? 0), yr = segOff[j] ?? 0;
       const x0 = NODE, x1 = W - NODE, mx = W / 2;
       bands.push({ seg, key: `${i}-${j}`, d: `M${x0},${yl} C${mx},${yl} ${mx},${yr} ${x1},${yr} L${x1},${yr + tr} C${mx},${yr + tr} ${mx},${yl + tl} ${x0},${yl + tl} Z` });
       yl += tl; segOff[j] = yr + tr;
     });
   });
   const lit = hover ?? (filter === "all" ? null : filter);
-  const srcLabelY = spread(SRC.map((_, i) => (srcY[i] ?? 0) + ((srcTotals[i] ?? 0) * scaleL) / 2), 44, H);
-  const segLabelY = spread(SEG_ORDER.map((_, j) => (segY[j] ?? 0) + ((segTotals[j] ?? 0) * scaleR) / 2), 28, H);
 
   return (
     <div className={`${card} flex flex-col gap-5 p-6`}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <span className="flex items-center gap-1 text-[17px] font-[460] tracking-[-0.2px] text-ink">Guest flow</span>
+          <span className="flex items-center gap-1 t-h3 text-ink">Guest flow</span>
           <span className="t-small text-muted">Where guests first came from, and where they are now</span>
         </div>
         <div className="flex gap-6">
-          <div className="text-right"><p className="t-mono text-[28px] leading-none text-positive">{returningPct}%</p><p className="mt-1 t-label text-muted">came back</p></div>
-          <div className="text-right"><p className="t-mono text-[28px] leading-none text-ink">{reached}</p><p className="mt-1 t-label text-muted">in a live campaign</p></div>
+          <div className="text-right"><p className="t-metric text-positive">{returningPct}%</p><p className="mt-1 t-label text-muted">came back</p></div>
+          <div className="text-right"><p className="t-metric text-ink">{reached}</p><p className="mt-1 t-label text-muted">in a live campaign</p></div>
         </div>
       </div>
-      <div className="grid grid-cols-[110px_minmax(0,1fr)_150px] gap-3 sm:grid-cols-[140px_minmax(0,1fr)_170px]" onMouseLeave={() => setHover(null)}>
+      <div className="grid grid-cols-[120px_minmax(0,1fr)_170px] gap-3" onMouseLeave={() => setHover(null)}>
         <div className="relative" style={{ height: H }}>
           {SRC.map((s, i) => (
-            <div key={s.key} className="absolute left-0 right-0 flex flex-col" style={{ top: (srcLabelY[i] ?? 0) - 22 }}>
+            <div key={s.key} className="absolute inset-x-0 flex items-center justify-between gap-2 pe-1" style={{ top: L.ys[i], height: L.hs[i] }}>
               <span className="truncate t-small text-muted">{s.label}</span>
-              <span className="t-mono text-[17px] leading-tight text-ink">{srcTotals[i]}</span>
+              <span className="t-small tabular-nums text-ink">{srcTotals[i]}</span>
             </div>
           ))}
         </div>
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="w-full" style={{ height: H }} role="img"
-          aria-label={`Guests by first source and current segment: ${SEG_ORDER.map((s, j) => `${SEG[s].label} ${segTotals[j]}`).join(", ")}`}>
-          {SRC.map((s, i) => <rect key={s.key} x={0} y={srcY[i]} width={NODE} height={Math.max(1, (srcTotals[i] ?? 0) * scaleL)} rx={4} fill={s.color} />)}
-          {SEG_ORDER.map((s, j) => <rect key={s} x={W - NODE} y={segY[j]} width={NODE} height={Math.max(1, (segTotals[j] ?? 0) * scaleR)} rx={4} fill={SEG[s].color} />)}
+          aria-label={`Guests by first source and current segment: ${SEGS.map((s, j) => `${SEG[s].label} ${segTotals[j]}`).join(", ")}`}>
           {bands.map((b) => (
             <path key={b.key} d={b.d} fill={SEG[b.seg].color} onMouseEnter={() => setHover(b.seg)}
-              className="transition-opacity duration-200" opacity={lit == null ? 0.45 : lit === b.seg ? 0.8 : 0.12} />
+              className="transition-opacity duration-200" opacity={lit == null ? 0.35 : lit === b.seg ? 0.75 : 0.08} />
           ))}
+          {SRC.map((s, i) => <rect key={s.key} x={0} y={L.ys[i]} width={NODE} height={L.hs[i]} fill={s.color} />)}
+          {SEGS.map((s, j) => <rect key={s} x={W - NODE} y={R.ys[j]} width={NODE} height={R.hs[j]} fill={SEG[s].color} />)}
         </svg>
         <div className="relative" style={{ height: H }}>
-          {SEG_ORDER.map((s, j) => (
+          {SEGS.map((s, j) => (
             <button key={s} onClick={() => onPick(filter === s ? "all" : s)} onMouseEnter={() => setHover(s)}
-              className={`absolute left-0 right-0 flex items-center gap-2 rounded-full px-2 text-left transition-colors duration-200 ${filter === s ? "bg-secondary" : "hover:bg-[#f7f8f9]"}`}
-              style={{ top: (segLabelY[j] ?? 0) - 13, height: 26 }}>
-              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: SEG[s].color }} />
+              className={`absolute inset-x-0 flex items-center gap-2 rounded-lg px-2 text-left transition-colors duration-200 ${filter === s ? "bg-secondary" : "hover:bg-[#f7f8f9]"}`}
+              style={{ top: R.ys[j], height: R.hs[j] }}>
               <span className="min-w-0 flex-1 truncate t-small text-ink">{SEG[s].label}</span>
-              <span className="t-mono text-[14px] text-ink">{segTotals[j]}</span>
+              <span className="t-small tabular-nums text-ink">{segTotals[j]}</span>
             </button>
           ))}
         </div>
@@ -281,21 +312,11 @@ function GuestFlow({ guests, bookingTool, returningPct, reached, filter, onPick 
   );
 }
 
-/** Nudge label centers apart so none sit closer than `gap`, keeping them inside 0..height. */
-function spread(centers: number[], gap: number, height: number) {
-  const out = [...centers];
-  for (let i = 1; i < out.length; i++) out[i] = Math.max(out[i] ?? 0, (out[i - 1] ?? 0) + gap);
-  const over = (out[out.length - 1] ?? 0) - (height - gap / 2);
-  if (over > 0) for (let i = out.length - 1; i >= 0; i--) out[i] = Math.min(out[i] ?? 0, height - gap / 2 - (out.length - 1 - i) * gap);
-  for (let i = 0; i < out.length; i++) out[i] = Math.max(out[i] ?? 0, gap / 2 + i * gap);
-  return out;
-}
-
 // ---------------- Table ----------------
 
 function SegChip({ s }: { s: Segment }) {
   return (
-    <span className="inline-flex h-7 max-w-full items-center gap-1.5 truncate rounded-full px-3 text-[13px] text-ink" style={{ background: SEG[s].soft }}>
+    <span className="inline-flex h-7 max-w-full items-center gap-1.5 truncate rounded-full px-3 text-[12px] text-ink" style={{ background: SEG[s].soft }}>
       <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: SEG[s].color }} />{SEG[s].label}
     </span>
   );
@@ -303,7 +324,7 @@ function SegChip({ s }: { s: Segment }) {
 
 function Avatar({ g, size = 36 }: { g: Guest; size?: number }) {
   return (
-    <span className="grid shrink-0 place-items-center rounded-full font-[460] text-ink" style={{ width: size, height: size, fontSize: size * 0.36, background: SEG[g.segment].soft }}>
+    <span className="grid shrink-0 place-items-center rounded-full font-medium text-ink" style={{ width: size, height: size, fontSize: size * 0.36, background: SEG[g.segment].soft }}>
       {g.initials}
     </span>
   );
@@ -364,11 +385,12 @@ const STATE_TONE: Record<Motion["state"], { label: string; tone: "neutral" | "da
   suggested: { label: "Suggested", tone: "dark" }, queued: { label: "Queued", tone: "positive" },
 };
 
-function Profile({ g, studioName, motions, perk, onPerk, onNote, onClose }: {
-  g: Guest; studioName: string; motions: Motion[]; perk?: "sent" | "dismissed";
+function Profile({ studioId, g, studioName, motions, perk, onPerk, onNote, onClose }: {
+  studioId: string; g: Guest; studioName: string; motions: Motion[]; perk?: "sent" | "dismissed";
   onPerk: (v: "sent" | "dismissed") => void; onNote: (m: Motion) => void; onClose: () => void;
 }) {
   const [compose, setCompose] = useState<"sms" | "email" | null>(null);
+  const [planning, setPlanning] = useState(false);
   const first = g.name.split(" ")[0] ?? g.name;
   const [text, setText] = useState("");
   const [now] = useState(() => Date.now());
@@ -398,18 +420,22 @@ function Profile({ g, studioName, motions, perk, onPerk, onNote, onClose }: {
       <div className="flex flex-col items-center gap-3 pt-2 text-center">
         <Avatar g={g} size={84} />
         <div>
-          <h2 className="text-[24px] leading-[1.2] tracking-[-0.4px] text-ink">{g.name}</h2>
+          <h2 className="t-h2 text-ink">{g.name}</h2>
           <p className="mt-1 t-small text-muted">{g.isBiltMember ? "Bilt member" : "Guest"} · first visit {shortDate(new Date(g.firstAt).getTime())}</p>
         </div>
         <SegChip s={g.segment} />
         <div className="mt-1 flex gap-2">
-          <button className={action} style={{ background: "#f5d77a" }} aria-label="Send a perk" title="Send a perk" disabled={!g.perk || perk != null} onClick={() => onPerk("sent")}><IconPlus size={18} /></button>
-          <button className={action} style={{ background: "#e6dcef" }} aria-label="Text" title="Text" aria-pressed={compose === "sms"} onClick={() => toggleCompose("sms")}><IconMessage size={18} /></button>
-          <button className={action} style={{ background: "#d6e2ec" }} aria-label="Email" title="Email" disabled={!g.known} aria-pressed={compose === "email"} onClick={() => toggleCompose("email")}><IconMail size={18} /></button>
+          <button className={action} style={{ background: "#e6f4ff" }} aria-label="Text" title="Text" aria-pressed={compose === "sms"} onClick={() => toggleCompose("sms")}><IconMessage size={18} /></button>
+          <button className={action} style={{ background: "#e6f4ff" }} aria-label="Email" title="Email" disabled={!g.known} aria-pressed={compose === "email"} onClick={() => toggleCompose("email")}><IconMail size={18} /></button>
         </div>
         {!g.known && <p className="t-label text-muted">Email unlocks when they book with you directly.</p>}
+        <Button size="lg" variant={planning ? "secondary" : "primary"} aria-expanded={planning} onClick={() => setPlanning(!planning)}>
+          {planning ? "Hide campaign" : g.segment === "risk" ? `Win ${first} back` : `Campaign for ${first}`}
+        </Button>
         <AskConcierge label={`Ask about ${first}`} prompt={`Tell me about ${g.name}: ${g.visits} visits, ${usd(Math.round(g.spendUsd))} spent, last visit ${g.lastDays === 0 ? "today" : `${g.lastDays} days ago`}${g.favoriteClass ? `, likes ${g.favoriteClass}` : ""}. What should I do next for them?`} />
       </div>
+
+      {planning && <PersonalCampaignCard key={g.id} studioId={studioId} g={g} onLaunch={(ms) => { ms.forEach(onNote); setPlanning(false); }} />}
 
       {compose && (
         <div className="flex flex-col gap-3 rounded-[24px] bg-surface p-4">
@@ -430,7 +456,7 @@ function Profile({ g, studioName, motions, perk, onPerk, onNote, onClose }: {
       <div className="grid grid-cols-3 gap-2">
         {[{ v: g.visits, l: "visits" }, { v: usd(Math.round(g.spendUsd)), l: "spent" }, { v: g.lastDays === 0 ? "today" : `${g.lastDays}d ago`, l: "last visit" }].map((s) => (
           <div key={s.l} className="rounded-[20px] bg-surface p-3.5">
-            <span className="block truncate t-mono text-[18px] leading-tight text-ink">{s.v}</span>
+            <span className="block truncate t-mono text-[16px] leading-tight text-ink">{s.v}</span>
             <span className="mt-1 block t-label text-muted">{s.l}</span>
           </div>
         ))}
@@ -438,20 +464,28 @@ function Profile({ g, studioName, motions, perk, onPerk, onNote, onClose }: {
 
       <section className="flex flex-col gap-3 border-t border-hairline pt-5">
         <div className="flex items-baseline justify-between gap-3">
-          <h3 className="flex items-center gap-0.5 text-[17px] font-[460] text-ink">Marketing now</h3>
+          <h3 className="flex items-center gap-0.5 t-h3 text-ink">Marketing now</h3>
           <span className="t-label text-muted">{motions.filter((x) => x.state === "active" || x.state === "queued").length} live</span>
         </div>
         {live.length === 0 && <p className="t-small text-muted">Nothing is reaching {first} right now.</p>}
-        {live.map((x) => (
-          <div key={x.id} className="flex gap-3 rounded-[20px] bg-surface p-3.5">
-            <ChannelDot channel={x.channel} size={30} />
-            <div className="min-w-0 flex-1">
+        {live.map((x) => {
+          // Campaigns and automations open where they live, in Marketing, scrolled to and outlined.
+          const href = x.kind === "Campaign" || x.kind === "Automation" ? `/partner/marketing?studio=${studioId}&focus=${encodeURIComponent(x.id)}` : null;
+          const head = (
+            <>
               <div className="flex items-start justify-between gap-2">
-                <span className="text-[15px] font-[460] leading-snug text-ink">{x.name}</span>
+                <span className="text-[15px] font-medium leading-snug text-ink">{x.name}</span>
                 <Badge tone={STATE_TONE[x.state].tone}>{STATE_TONE[x.state].label}</Badge>
               </div>
               <p className="mt-0.5 t-label text-muted">{x.kind} · {x.stage}</p>
               <p className="mt-1.5 line-clamp-2 t-small text-muted">{x.detail}</p>
+            </>
+          );
+          return (
+          <div key={x.id} className={`flex gap-3 rounded-[20px] bg-surface p-3.5 ${href ? "relative border border-hairline transition-colors hover:border-ink" : ""}`}>
+            <ChannelDot channel={x.channel} size={30} />
+            <div className="min-w-0 flex-1">
+              {href ? <Link href={href} className="block after:absolute after:inset-0 after:rounded-[20px]" aria-label={`Open ${x.name} in Marketing`}>{head}</Link> : head}
               {x.kind === "Perk" && perk == null && g.perk && (
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <Button size="sm" onClick={() => onPerk("sent")}>Send perk</Button>
@@ -461,12 +495,13 @@ function Profile({ g, studioName, motions, perk, onPerk, onNote, onClose }: {
               )}
             </div>
           </div>
-        ))}
+          );
+        })}
         {perk === "sent" && g.perk && (
           <div className="flex gap-3 rounded-[20px] bg-surface p-3.5">
             <ChannelDot channel="bilt" size={30} />
             <div className="min-w-0 flex-1">
-              <div className="flex items-start justify-between gap-2"><span className="text-[15px] font-[460] text-ink">{g.perk.title}</span><Badge tone="positive">Queued</Badge></div>
+              <div className="flex items-start justify-between gap-2"><span className="text-[15px] font-medium text-ink">{g.perk.title}</span><Badge tone="positive">Queued</Badge></div>
               <p className="mt-0.5 t-label text-muted">Perk · in the Bilt app</p>
             </div>
           </div>
@@ -474,7 +509,7 @@ function Profile({ g, studioName, motions, perk, onPerk, onNote, onClose }: {
       </section>
 
       <section className="flex flex-col gap-3 border-t border-hairline pt-5">
-        <h3 className="text-[17px] font-[460] text-ink">Everything with {first}</h3>
+        <h3 className="t-h3 text-ink">Everything with {first}</h3>
         <ol className="flex flex-col">
           {timeline.map((e, i) => (
             <li key={`${e.t}-${i}`} className="grid grid-cols-[52px_28px_minmax(0,1fr)_auto] items-start gap-2 pb-4 last:pb-0">
@@ -493,7 +528,7 @@ function Profile({ g, studioName, motions, perk, onPerk, onNote, onClose }: {
       </section>
 
       <section className="flex flex-col gap-3 border-t border-hairline pt-5">
-        <h3 className="text-[17px] font-[460] text-ink">Patterns</h3>
+        <h3 className="t-h3 text-ink">Patterns</h3>
         <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-4 gap-y-2 t-small">
           <dt className="text-muted">Favorite class</dt><dd className="text-ink">{g.favoriteClass ?? "—"}</dd>
           <dt className="text-muted">Usually</dt><dd className="text-ink">{g.usualTime ?? "—"}</dd>
@@ -502,18 +537,105 @@ function Profile({ g, studioName, motions, perk, onPerk, onNote, onClose }: {
       </section>
 
       <section className="flex flex-col gap-3 border-t border-hairline pt-5">
-        <h3 className="text-[17px] font-[460] text-ink">How they pay</h3>
+        <h3 className="t-h3 text-ink">How they pay</h3>
         <StackBar parts={PAY.map((p) => ({ label: p.label, value: g.payments[p.key], color: p.color }))} height={10} />
         <Legend items={PAY.filter((p) => g.payments[p.key] > 0).map((p) => ({ label: `${p.label} ${usd(Math.round(g.payments[p.key]))}`, color: p.color }))} />
       </section>
 
       <section className="flex flex-col gap-2 border-t border-hairline pt-5">
-        <h3 className="text-[17px] font-[460] text-ink">Merged from</h3>
+        <h3 className="t-h3 text-ink">Merged from</h3>
         <div className="flex flex-wrap gap-2">
           {g.sources.map((s) => <span key={s} className="inline-flex h-8 items-center rounded-full bg-surface px-3 text-[14px] text-ink">{s}</span>)}
         </div>
         <p className="t-label text-muted">{g.records} records{g.known ? "" : ". Only their Bilt member number is shared until they book with you directly"}.</p>
       </section>
     </aside>
+  );
+}
+
+// ---- Personal campaign: everything about one guest, and messages written for them alone ----
+
+type CampaignSignal = { label: string; value: string; detail: string; simulated?: boolean };
+type CampaignStep = { day: number; channel: "sms" | "email" | "bilt"; title: string; message: string; offer: string | null; costUsd: number };
+type PersonalPlan = {
+  guestId: string; name: string; goal: string; headline: string;
+  cadence: { usualGapDays: number | null; daysSince: number; overdueX: number | null };
+  visits: { daysAgo: number; title: string; via: string }[];
+  signals: CampaignSignal[]; hold: { sessionId: string; label: string; seatsLeft: number } | null;
+  steps: CampaignStep[]; worthUsd: number; by: "claude" | "rules";
+};
+
+/**
+ * Pulls every piece of data on one guest and drafts a short sequence written for them alone (2026-12-13: "pull
+ * every piece of data on them and personalize the fuck out of some win-back campaign"). Evidence first, as pictures:
+ * their visits on a timeline with the gap, the facts the messages use, then the touches, each editable.
+ */
+function PersonalCampaignCard({ studioId, g, onLaunch }: { studioId: string; g: Guest; onLaunch: (m: Motion[]) => void }) {
+  const [plan, setPlan] = useState<PersonalPlan | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [edits, setEdits] = useState<Record<number, string>>({});
+  const [off, setOff] = useState<Set<number>>(new Set());
+  useEffect(() => {
+    let live = true;
+    fetch(`/api/partner/${studioId}/guests/${g.id}/campaign`, { method: "POST" })
+      .then(async (r) => { const j = await r.json(); if (!live) return; if (!r.ok) setErr(j.error); else setPlan(j as PersonalPlan); })
+      .catch(() => live && setErr("Couldn't draft a campaign right now."));
+    return () => { live = false; };
+  }, [studioId, g.id]);
+
+  if (err) return <div className="rounded-[24px] bg-surface p-4 t-small text-warning">{err}</div>;
+  if (!plan) {
+    return (
+      <div className="flex flex-col gap-3 rounded-[24px] bg-surface p-4" aria-busy>
+        <span className="t-small text-muted">Reading {g.visits} visits, payments and Bilt activity…</span>
+        {[0, 1, 2].map((i) => <span key={i} className="h-12 animate-pulse rounded-2xl bg-secondary" />)}
+      </div>
+    );
+  }
+  const steps = plan.steps.map((s, i) => ({ ...s, i, message: edits[i] ?? s.message }));
+  const chosen = steps.filter((s) => !off.has(s.i));
+  const cost = chosen.reduce((a, s) => a + s.costUsd, 0);
+
+  return (
+    <div className="flex flex-col gap-4 rounded-[24px] bg-surface p-4">
+      <p className="t-body font-medium text-ink [text-wrap:pretty]">{plan.headline}</p>
+      <ol className="flex flex-col">
+        {steps.map((s, k) => {
+          const on = !off.has(s.i);
+          return (
+            <li key={s.i} className="grid grid-cols-[30px_minmax(0,1fr)] gap-x-3">
+              <div className="flex flex-col items-center">
+                <ChannelDot channel={s.channel} size={30} />
+                {k < steps.length - 1 && <span className="my-1 w-px flex-1 bg-hairline" />}
+              </div>
+              <div className={`flex flex-col gap-1.5 pb-4 transition-opacity ${on ? "" : "opacity-40"}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[14px] font-medium text-ink">{s.title}</span>
+                  <label className="flex items-center gap-1.5 t-label text-muted">
+                    {s.day === 0 ? "Today" : `Day ${s.day}`}
+                    <input type="checkbox" checked={on} aria-label={`Include ${s.title}`} className="accent-[#2f6aa3]"
+                      onChange={() => setOff((o) => { const n = new Set(o); if (n.has(s.i)) n.delete(s.i); else n.add(s.i); return n; })} />
+                  </label>
+                </div>
+                <textarea value={s.message} disabled={!on} rows={Math.max(2, Math.ceil(s.message.length / 34))} aria-label={`${s.title} message`}
+                  onChange={(e) => setEdits((x) => ({ ...x, [s.i]: e.target.value }))}
+                  className="w-full resize-none overflow-hidden rounded-2xl border border-hairline bg-surface px-3 py-2 text-[14px] leading-5 text-ink outline-none [field-sizing:content] focus:border-primary" />
+                {s.offer && <span className="self-start rounded-full bg-blue-100 px-2.5 py-0.5 t-label text-blue-800">{s.offer}</span>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+
+      <div className="flex flex-wrap items-center gap-2 border-t border-hairline pt-4">
+        <Button size="lg" disabled={!chosen.length} onClick={() => onLaunch(chosen.map((s) => ({
+          id: `pc_${g.id}_${s.i}_${Date.now()}`, kind: "Note", name: s.title, channel: s.channel, state: "queued",
+          stage: s.day === 0 ? "Sends today" : `Sends on day ${s.day}`, daysAgo: s.day === 0 ? 0 : null, detail: s.message.trim(),
+        })))}>Launch {chosen.length} {chosen.length === 1 ? "message" : "messages"}</Button>
+        <span className="t-label text-muted">
+          {cost ? `About ${usd(cost)} in points` : "No cost to you"} · {g.name.split(" ")[0]} is worth about {usd(plan.worthUsd)} a year
+        </span>
+      </div>
+    </div>
   );
 }

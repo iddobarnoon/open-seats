@@ -24,11 +24,22 @@
   --sky-soft: #eef8ff;
   --sky-tint: #e6f4ff;
   --blue: #2f6aa3;
+  /* One hue (2026-12-13): every color in the partner app is a step of Bilt blue, light to dark. Greys stay neutral. */
+  --blue-50: #f3f9ff;
+  --blue-100: #e6f4ff;
+  --blue-200: #cfe6fb;
+  --blue-300: #99d5ff;
+  --blue-400: #6fa8d8;
+  --blue-500: #4a85c0;
+  --blue-600: #2f6aa3;
+  --blue-700: #1f4f80;
+  --blue-800: #17385a;
+  --blue-900: #0c2235;
   --font-ui-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Helvetica Neue", sans-serif;
   --announce-bg: #0c2235;
   --announce-ink: #a6d3ff;
-  --positive: #1f8a4c;
-  --warning: #9a5b00;
+  --positive: #2f6aa3;
+  --warning: #1f4f80;
   --shadow-nav: 0 2px 10px -3px rgba(0, 0, 0, 0.07);
   --shadow-card: 0 16px 56px 0 rgba(0, 0, 0, 0.16);
   --shadow-photo: 0 0 0 1px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 32px rgba(0, 0, 0, 0.1);
@@ -47,26 +58,21 @@
   --ease-out: cubic-bezier(0, 0, 0.2, 1);
   --ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.275);
 
-  /* Gradients (designlang extraction) */
-  --grad-sheen: linear-gradient(rgba(255, 255, 255, 0.21), rgba(255, 255, 255, 0) 64%);
-  --grad-fade-up: linear-gradient(to top, #fff 0%, rgba(255, 255, 255, 0.9) 22%, rgba(255, 255, 255, 0.55) 50%, rgba(255, 255, 255, 0) 100%);
-  --grad-scrim: linear-gradient(rgba(0, 0, 0, 0) 54%, rgba(0, 0, 0, 0.18) 68%, rgba(0, 0, 0, 0.36) 80%, rgba(0, 0, 0, 0.55) 90%, rgba(0, 0, 0, 0.62) 100%);
-
   /* Tile colors for class "photos": steps from the extracted blue and neutral ramps */
   --tile-pottery: #0c2235;
-  --tile-fitness: #1f1f1f;
+  --tile-fitness: #17385a;
   --tile-printmaking: #365a7b;
-  --tile-tufting: #5c86af;
-  --tile-other: #586f85;
-  --tile-cooking: #4a4036;
+  --tile-tufting: #6fa8d8;
+  --tile-other: #4a85c0;
+  --tile-cooking: #1f4f80;
   /* Member app map pins: the only category color in the UI (DESIGN.md). */
-  --pin-fitness: #1f7a4d;
-  --pin-pottery: #a65b2a;
-  --pin-printmaking: #3f6b8a;
-  --pin-tufting: #c4475a;
-  --pin-cooking: #8a6d1f;
+  --pin-fitness: #17385a;
+  --pin-pottery: #2f6aa3;
+  --pin-printmaking: #4a85c0;
+  --pin-tufting: #6fa8d8;
+  --pin-cooking: #1f4f80;
   --map-land: #eef0f1;
-  --map-park: #dcebd8;
+  --map-park: #e6f4ff;
   --map-water: #cfe0ec;
 }
 
@@ -93,6 +99,16 @@
   --color-sky-soft: var(--sky-soft);
   --color-sky-tint: var(--sky-tint);
   --color-blue: var(--blue);
+  --color-blue-50: var(--blue-50);
+  --color-blue-100: var(--blue-100);
+  --color-blue-200: var(--blue-200);
+  --color-blue-300: var(--blue-300);
+  --color-blue-400: var(--blue-400);
+  --color-blue-500: var(--blue-500);
+  --color-blue-600: var(--blue-600);
+  --color-blue-700: var(--blue-700);
+  --color-blue-800: var(--blue-800);
+  --color-blue-900: var(--blue-900);
   --color-subtle-bg: var(--subtle-bg);
   --color-warning: var(--warning);
   --font-sans: var(--font-ui-sans);
@@ -128,22 +144,36 @@ body {
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
 
-/* Type scale, matched to the onboarding screens: medium (500) headings with tight tracking. */
-.t-display { font-size: 40px; line-height: 1.1; letter-spacing: -0.02em; font-weight: 500; }
-.t-h1 { font-size: 34px; line-height: 1.15; letter-spacing: -0.02em; font-weight: 500; }
-.t-h2 { font-size: 24px; line-height: 1.2; letter-spacing: -0.02em; font-weight: 500; }
-.t-h3 { font-size: 18px; line-height: 1.33; letter-spacing: -0.01em; font-weight: 500; }
-.t-lead { font-size: 15px; line-height: 22px; color: var(--ink-muted); }
-.t-body { font-size: 16px; line-height: 1.5; }
-.t-small { font-size: 14px; line-height: 1.43; }
-.t-label { font-size: 13px; line-height: 1.23; font-weight: 400; }
+/* Type scale (2026-12-13 audit, after Ramp's product type): eight sizes on a 4px line grid, two weights (400 and 500),
+   hierarchy from size and color rather than weight. Nothing smaller than 12px. Use these classes instead of raw
+   text-[Npx] values:
+     12/16 label   legends, axis ticks, table headers, tags, captions
+     14/20 small   descriptions, meta rows, secondary text
+     15/22 body    list rows, primary UI text
+     16/24 h3      card titles
+     20/28 h2      section titles
+     28/32 h1      page titles
+     32/36 metric  KPI figures
+     48/52 metric-xl  the one hero figure on a page */
+@layer components {
+.t-display { font-size: 40px; line-height: 44px; letter-spacing: -0.02em; font-weight: 500; }
+.t-h1 { font-size: 28px; line-height: 32px; letter-spacing: -0.02em; font-weight: 500; }
+.t-h2 { font-size: 20px; line-height: 28px; letter-spacing: -0.015em; font-weight: 500; }
+.t-h3 { font-size: 16px; line-height: 24px; letter-spacing: -0.01em; font-weight: 500; }
+.t-lead { font-size: 14px; line-height: 20px; color: var(--ink-muted); }
+.t-body { font-size: 15px; line-height: 22px; }
+.t-small { font-size: 14px; line-height: 20px; }
+.t-label { font-size: 12px; line-height: 16px; font-weight: 400; letter-spacing: 0; }
 .t-legal { font-size: 12px; line-height: 16px; color: var(--ink-subtle); }
 .t-mono { font-variant-numeric: tabular-nums; }
-.t-num-xl { font-size: 48px; line-height: 1; letter-spacing: -1.92px; font-variant-numeric: tabular-nums; }
+.t-metric { font-size: 32px; line-height: 36px; letter-spacing: -0.025em; font-weight: 400; font-variant-numeric: tabular-nums; }
+.t-metric-xl, .t-num-xl { font-size: 48px; line-height: 52px; letter-spacing: -0.03em; font-weight: 400; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 640px) {
-  .t-display { font-size: 30px; letter-spacing: -0.6px; }
-  .t-h1 { font-size: 24px; letter-spacing: -0.48px; }
+  .t-display { font-size: 30px; line-height: 36px; }
+  .t-h1 { font-size: 24px; line-height: 28px; }
+  .t-metric-xl, .t-num-xl { font-size: 40px; line-height: 44px; }
+}
 }
 
 /* ---------- Motion ---------- */
@@ -155,11 +185,8 @@ button { cursor: pointer; }
   to { transform: rotate(var(--drift-to, 0.6deg)) translateY(-6px); }
 }
 
-/* Staggered entrance; set style={{ "--i": n }} for the delay step. */
-.mo-slide-up {
-  animation: slide-up var(--duration-lg) var(--ease-out-expo) both;
-  animation-delay: calc(var(--i, 0) * 70ms);
-}
+/* Staggered card entrances and drifting hero cards are gone (2026-12-13: no AI-demo motion); the classes stay as no-ops. */
+.mo-slide-up { animation: none; }
 /* Bars that grow in from their baseline; --i staggers them. */
 @keyframes grow-y { from { transform: scaleY(0); } to { transform: none; } }
 @keyframes grow-x { from { transform: scaleX(0); } to { transform: none; } }
@@ -169,33 +196,15 @@ button { cursor: pointer; }
 @keyframes changed-ring { from { box-shadow: 0 0 0 6px color-mix(in srgb, var(--positive) 35%, transparent); } to { box-shadow: 0 0 0 0 transparent; } }
 .mo-changed { animation: changed-ring 1.2s var(--ease-out-expo) both; }
 .mo-fade-in { animation: fade-in var(--duration-xl) var(--ease-standard) both; }
-.mo-landing {
-  animation: hero-cards-landing var(--duration-xl) var(--ease-out-expo) both;
-  animation-delay: calc(var(--i, 0) * 90ms);
-}
-.mo-drift { animation: hero-card-drift 6s var(--ease-standard) infinite alternate; }
+.mo-landing, .mo-drift { animation: none; }
 
-/* Interactive cards lift on hover, as bilt.com's photo cards do. */
-.lift {
-  transition: transform var(--duration-md) var(--ease-out), box-shadow var(--duration-md) var(--ease-out);
-}
-.lift:hover { transform: translateY(-4px); box-shadow: var(--shadow-lift); }
+/* Interactive cards: the border darkens on hover. No float-up or big shadow. */
+.lift { transition: border-color var(--duration-sm) var(--ease-out); }
+.lift:hover { border-color: #b3b7bb; }
 
 /* ---------- Surfaces ---------- */
-/* Faint street-grid "map" behind heroes, fading out at the bottom (bilt.com hero). */
-.map-bg { position: relative; isolation: isolate; }
-.map-bg::before {
-  content: ""; position: absolute; inset: 0; z-index: -2;
-  background-image:
-    linear-gradient(rgba(12, 34, 53, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(12, 34, 53, 0.05) 1px, transparent 1px),
-    linear-gradient(28deg, transparent 49.6%, rgba(12, 34, 53, 0.06) 50%, transparent 50.4%);
-  background-size: 48px 48px, 48px 48px, 320px 320px;
-}
-.map-bg::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--grad-fade-up); }
-
-.scrim { background-image: var(--grad-scrim); }
-.sheen { background-image: var(--grad-sheen); }
+/* Flat surfaces only: no gradients, scrims or sheens (2026-12-13). */
+.map-bg { position: relative; }
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after {
@@ -206,15 +215,10 @@ button { cursor: pointer; }
 }
 
 /* Blurb on list items: plain SF, one font everywhere (2026-12-13 review). */
-.t-blurb { font-family: var(--font-ui-sans); font-size: 16px; line-height: 1.45; color: var(--ink); }
+.t-blurb { font-family: var(--font-ui-sans); font-size: 15px; line-height: 22px; color: var(--ink); }
 
-/* Concierge working state (from the onboarding screens): the line sweeps with a soft gradient. */
-@keyframes os-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
-.os-shimmer {
-  background: linear-gradient(90deg, #9aa0a6 0%, #9aa0a6 35%, #000a14 50%, #9aa0a6 65%, #9aa0a6 100%);
-  background-size: 200% 100%;
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: os-shimmer 1.8s linear infinite;
-}
+/* Concierge working state: plain muted text that breathes, no gradient sweep. */
+@keyframes os-breathe { from { opacity: 1; } to { opacity: 0.45; } }
+.os-shimmer { color: var(--ink-muted); animation: os-breathe 1s var(--ease-standard) infinite alternate; }
 @keyframes os-pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
 .os-pop { animation: os-pop .25s cubic-bezier(.2,.8,.2,1) both; transform-origin: top left; }

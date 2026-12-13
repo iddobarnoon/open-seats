@@ -57,7 +57,7 @@ export function Rail({ items = RAIL, avatar = "ME", avatarTitle = "Simulated mem
           <Fragment key={href}>
           {i > 0 && group !== items[i - 1]?.group && <span aria-hidden className="my-1 w-full border-t border-hairline" />}
           {group && group !== items[i - 1]?.group && (
-            <span className={`h-4 pl-1 text-[11px] font-medium leading-4 text-muted ${expandable ? "w-[200px] whitespace-nowrap" : "w-11 text-center"}`}>{expandable ? group : ""}</span>
+            <span className={`h-4 pl-3 text-[12px] font-medium leading-4 text-muted ${expandable ? "w-[200px] whitespace-nowrap opacity-0 transition-opacity duration-200 group-hover/rail:opacity-100 group-focus-within/rail:opacity-100" : "w-11 text-center"}`}>{expandable ? group : ""}</span>
           )}
           <Link href={href} aria-label={`${name}${group ? ` (${group})` : ""}${locked ? ", with Neighborhood OS" : ""}`} title={`${group ? `${group}: ` : ""}${name}${locked ? " · with Neighborhood OS" : ""}`}
             className={`${locked ? "opacity-40" : ""} flex h-11 shrink-0 items-center gap-3 rounded-full px-[11px] transition-colors duration-200 ${expandable ? "w-11 group-hover/rail:w-[200px] group-focus-within/rail:w-[200px]" : "w-11"} ${match(path) ? "bg-secondary text-ink" : "text-primary hover:bg-secondary"}`}>

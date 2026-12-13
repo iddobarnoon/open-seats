@@ -140,10 +140,14 @@ export function priceCurve(rules: Rules, cashPrice: number, steps = 24) {
 
 type Session = typeof classSessions.$inferSelect;
 export type WeeklySlot = {
-  key: string; title: string; dow: number; hour: number; cashPrice: number;
+  key: string; title: string; dow: number; hour: number; cashPrice: number; capacity: number;
   avgFillPct: number | null; currentFillPct: number | null; offPeak: boolean; why: string;
   /** Off-peak and usually under BEST_BET_FILL full: the classes Open Seats helps most. */
   bestBet: boolean;
+  /** The last (up to) six weeks of this class, oldest first: what "usually" is made of. */
+  recent: { date: string; pct: number }[];
+  /** The next one on the calendar, as booked so far. */
+  next: { startsAt: string; booked: number; capacity: number } | null;
 };
 
 /** One entry per weekly class (slotKey), with how full it usually runs. */
@@ -160,10 +164,12 @@ export function weeklySlots(sessions: Session[], now = new Date()): WeeklySlot[]
     const daytime = p.dow >= 1 && p.dow <= 5 && p.hour < 17;
     const slow = fill != null && fill < SLOW_FILL;
     out.push({
-      key, title: sample.title, dow: p.dow, hour: p.hour, cashPrice: sample.cashPrice,
+      key, title: sample.title, dow: p.dow, hour: p.hour, cashPrice: sample.cashPrice, capacity: sample.capacity,
       avgFillPct: fill == null ? null : Math.round(fill * 100),
       currentFillPct: next ? Math.round((next.booked / next.capacity) * 100) : null, offPeak: slow || daytime,
       bestBet: (slow || daytime) && fill != null && fill < BEST_BET_FILL,
+      recent: [...past].reverse().map((x) => ({ date: x.startsAt, pct: Math.round((x.booked / x.capacity) * 100) })),
+      next: next ? { startsAt: next.startsAt, booked: next.booked, capacity: next.capacity } : null,
       why: slow ? `Usually ${Math.round(fill! * 100)}% full` : daytime ? "Weekday daytime" : fill != null ? `Usually ${Math.round(fill * 100)}% full` : "New class",
     });
   }

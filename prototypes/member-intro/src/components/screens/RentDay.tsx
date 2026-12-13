@@ -80,9 +80,8 @@ export default function RentDay({ name, rent, onContinue }: { name: string; rent
 
         {/* Rewards */}
         <div data-token className="absolute top-[30%] right-[27%]">
-          <span className="flex rotate-[6deg] items-center gap-2 rounded-full border-[1.6px] border-ink bg-white py-2 pr-4 pl-2 text-[18px] font-semibold text-ink shadow-[0_10px_30px_rgba(95,182,245,0.25)]">
-            <span className="rounded-full border-[1.6px] border-ink bg-blue px-2.5 py-0.5 text-[16px]">2x</span>
-            points today
+          <span className="block rotate-[6deg] rounded-full bg-white px-5 py-2.5 text-[19px] font-semibold text-[#2f7fd0] shadow-[0_10px_30px_rgba(95,182,245,0.35)]">
+            ✦ 2x points today
           </span>
         </div>
         <div data-token className="absolute top-[53%] left-[28%]">

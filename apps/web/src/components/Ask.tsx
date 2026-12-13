@@ -36,7 +36,7 @@ export function FadeRail({ children, className = "", railRef, fade = "#ffffff" }
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const read = () => setEdge({ start: el.scrollLeft < 4, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4 });
+    const read = () => setEdge({ start: el.scrollLeft <= 8, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 8 });
     read();
     el.addEventListener("scroll", read, { passive: true });
     const ro = new ResizeObserver(read);

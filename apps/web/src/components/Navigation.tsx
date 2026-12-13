@@ -14,7 +14,7 @@ export function Navigation() {
   const navOpen = pathname === "/concierge" || expanded
   const {data} = useMe()
   const initials = (data?.profile?.displayName || data?.member.displayName || "").split(/\s+/).map(word => word[0]).join("").slice(0,2).toUpperCase()
-  return <div className="mx-auto flex min-h-dvh w-full max-w-[1512px] flex-col md:flex-row">
+  return <div className="flex min-h-dvh w-full flex-col md:flex-row">
         <aside className={`sticky top-0 hidden md:flex h-screen shrink-0 flex-col justify-between self-start overflow-hidden px-[18px] pb-8 pt-7 transition-[width] duration-[420ms] ease-[cubic-bezier(0.32,0.72,0,1)] will-change-[width] ${navOpen ? "w-[245px]" : "w-[84px]"}`}>
 
           <div>

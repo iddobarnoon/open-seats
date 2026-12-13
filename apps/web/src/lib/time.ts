@@ -72,6 +72,14 @@ export const startsIn = (ms: number, now: number): string => {
   return `starts in ${unit(days, "days")}`
 }
 
+/** Compact length for listing rows: "45 min", "2h", "1.25h", "2.5h". */
+export const shortDuration = (ms: number): string => {
+  const minutes = Math.max(0, Math.round(ms / 60_000))
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.round((minutes / 60) * 100) / 100
+  return `${hours}h`
+}
+
 export const durationWords = (ms: number): string => {
   const minutes = Math.max(0, Math.round(ms / 60_000))
   if (minutes < 60) return unit(minutes, "min")

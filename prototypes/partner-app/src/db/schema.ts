@@ -28,6 +28,27 @@ export const studios = sqliteTable("studio", {
   offeredSlots: text("offered_slots"),
 });
 
+// Named rule sets beyond the studio's default ("Standard", which is the rule columns on studio).
+export const ruleSets = sqliteTable("rule_set", {
+  id: text("id").primaryKey(),
+  studioId: text("studio_id").notNull(),
+  name: text("name").notNull(),
+  position: integer("position").notNull(),
+  floorPoints: integer("floor_points").notNull(),
+  releaseWindowHours: integer("release_window_hours").notNull(),
+  maxSeats: integer("max_seats").notNull(),
+  slowSlotBonusPct: real("slow_slot_bonus_pct").notNull(),
+  releaseBelowPct: real("release_below_pct").notNull(),
+});
+
+// Which rule set a weekly class (slotKey) uses, plus tweaks for that class alone. No row = Standard.
+export const slotRules = sqliteTable("slot_rule", {
+  studioId: text("studio_id").notNull(),
+  slotKey: text("slot_key").notNull(),
+  ruleSetId: text("rule_set_id").notNull(), // "standard" or a rule_set.id
+  overrides: text("overrides").notNull(), // JSON: Partial<SetRules>
+});
+
 export const classSessions = sqliteTable("class_session", {
   id: text("id").primaryKey(),
   studioId: text("studio_id").notNull(),

@@ -1,103 +1,163 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Badge, Button, Simulated } from "@/components/ui";
-import { IconBolt, IconChart, IconEdit, IconSpark, IconTag, IconUser } from "@/components/icons";
+import { IconBell, IconCalendar, IconChart, IconClose, IconEdit, IconMessage, IconTag, IconUser } from "@/components/icons";
 import { ConciergeInput } from "@/app/member/shared";
 import { DAY_NAMES, hourLabel, POINT_VALUE_USD, usd } from "@/lib/time";
 import { Bars, CHANNEL, ChannelChip, INK, Meter, Spark, StackBar, type ChannelKey } from "../kit";
 import type { Block } from "@/lib/partner-agent";
+import { useConcierge } from "../concierge-context";
 
-type Turn = { role: "user" | "assistant"; text: string; blocks?: Block[]; by?: string; err?: boolean };
-
+// Three starters at most: only what an owner needs first (2026-12-13 review: "only surfacing information that is absolutely necessary").
 const SUGGESTIONS = [
+  { label: "What needs me before my next classes?", Icon: IconCalendar },
   { label: "How did Bilt do for me this month?", Icon: IconChart },
-  { label: "What needs me before my next classes?", Icon: IconSpark },
   { label: "Who's at risk of churning?", Icon: IconUser, nos: true },
-  { label: "How do I compare to studios nearby?", Icon: IconChart },
-  { label: "Which campaigns are working?", Icon: IconBolt, nos: true },
   { label: "Is my pricing competitive with ClassPass?", Icon: IconTag },
-  { label: "Turn the class reminder back on", Icon: IconBolt, nos: true },
 ];
 
-export default function Concierge({ studioId, studioName, hasNos }: { studioId: string; studioName: string; hasNos: boolean }) {
-  const suggestions = hasNos ? SUGGESTIONS : SUGGESTIONS.filter((x) => !x.nos);
-  const [turns, setTurns] = useState<Turn[]>([]);
-  const [busy, setBusy] = useState(false);
+function ago(ms: number) {
+  const m = Math.round((Date.now() - ms) / 60000);
+  if (m < 1) return "Now";
+  if (m < 60) return `${m}m`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `${h}h` : `${Math.round(h / 24)}d`;
+}
+
+/** The Concierge page: History on the left, the conversation in the middle. */
+export default function Concierge({ hasNos }: { studioName: string; hasNos: boolean }) {
+  const { threads, activeId, selectThread, deleteThread, reset, turns } = useConcierge();
+  return (
+    <section className="grid min-h-[calc(100vh-200px)] items-start gap-6 lg:grid-cols-[260px_1fr]">
+      <aside aria-label="Chat history" className="flex flex-col gap-1 rounded-[24px] border border-hairline p-3 lg:sticky lg:top-6">
+        <button onClick={reset} disabled={turns.length === 0}
+          className="mb-2 inline-flex h-10 items-center gap-2 rounded-full px-3 text-[14px] font-medium text-ink hover:bg-secondary disabled:opacity-40">
+          <IconEdit size={16} />New chat
+        </button>
+        <p className="px-3 pb-1 t-label text-muted">History</p>
+        {threads.length === 0 && <p className="px-3 py-2 t-small text-subtle">Your chats will show up here.</p>}
+        {threads.map((t) => (
+          <div key={t.id} className={`group flex items-center gap-2 rounded-[12px] pr-1 ${t.id === activeId ? "bg-secondary" : "hover:bg-subtle-bg"}`}>
+            <button onClick={() => selectThread(t.id)} aria-current={t.id === activeId ? "true" : undefined} className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left">
+              <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{t.title}</span>
+              <span className="shrink-0 t-label text-subtle">{ago(t.updatedAt)}</span>
+            </button>
+            <button onClick={() => deleteThread(t.id)} aria-label={`Delete chat: ${t.title}`} className="hidden h-7 w-7 shrink-0 place-items-center rounded-full text-muted hover:bg-surface hover:text-ink group-hover:grid"><IconClose size={12} /></button>
+          </div>
+        ))}
+      </aside>
+      <div className="flex min-h-[calc(100vh-200px)] flex-col">
+        <ConciergeChat hasNos={hasNos} />
+      </div>
+    </section>
+  );
+}
+
+/** Slide-over version of the same conversation, opened from any screen. */
+export function ConciergeDrawer({ studioName, hasNos, fullHref }: { studioName: string; hasNos: boolean; fullHref: string }) {
+  const { open, setOpen, turns, reset, busy, onScreen, setContext } = useConcierge();
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [open, setOpen]);
+
+  return (
+    <>
+      {!open && (
+        <button onClick={() => { if (onScreen) setContext(onScreen); setOpen(true); }} aria-label={onScreen ? `Ask the concierge about ${onScreen.title}` : "Open the concierge"}
+          className="fixed bottom-6 right-6 z-[55] inline-flex h-12 max-w-[min(420px,calc(100vw-48px))] items-center gap-2 rounded-full bg-primary pl-4 pr-5 text-[15px] font-medium text-on-primary shadow-[0_12px_32px_rgba(0,10,20,0.22)] transition-transform duration-200 hover:scale-[1.03]">
+          <IconMessage size={18} />
+          {onScreen ? <span className="truncate">Ask about {onScreen.title}</span> : "Concierge"}
+          {!onScreen && turns.length > 0 && <span className="grid h-6 min-w-6 place-items-center rounded-full bg-on-primary px-1.5 text-[12px] tabular-nums text-ink">{busy ? "…" : turns.filter((t) => t.role === "assistant").length}</span>}
+        </button>
+      )}
+      <div aria-hidden onClick={() => setOpen(false)}
+        className={`fixed inset-0 z-[60] bg-[rgba(0,10,20,0.16)] transition-opacity duration-300 ${open ? "opacity-100" : "pointer-events-none opacity-0"}`} />
+      <aside aria-label="Concierge" inert={!open}
+        className={`fixed inset-y-0 right-0 z-[61] flex w-full max-w-[520px] flex-col bg-surface shadow-[0_16px_48px_rgba(0,10,20,0.18)] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:rounded-l-[24px] ${open ? "translate-x-0" : "translate-x-full"}`}>
+        <div className="flex items-center gap-3 border-b border-hairline px-6 py-4">
+          <span className="grid h-9 w-9 place-items-center rounded-full bg-secondary text-ink"><IconBell size={18} /></span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[16px] font-medium text-ink">Concierge</p>
+            <p className="truncate t-label text-muted">{studioName}</p>
+          </div>
+          {turns.length > 0 && <button onClick={reset} aria-label="New chat" title="New chat" className="grid h-9 w-9 place-items-center rounded-full text-ink hover:bg-secondary"><IconEdit size={16} /></button>}
+          <Link href={fullHref} onClick={() => setOpen(false)} className="inline-flex h-9 items-center rounded-full px-3 t-small text-muted hover:bg-secondary hover:text-ink">History</Link>
+          <button onClick={() => setOpen(false)} aria-label="Close concierge" className="grid h-9 w-9 place-items-center rounded-full bg-secondary text-ink hover:bg-secondary-hover"><IconClose size={16} /></button>
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6">
+          <ConciergeChat hasNos={hasNos} compact />
+        </div>
+      </aside>
+    </>
+  );
+}
+
+/** The context node above the input, as in Bilt's member concierge: what the next question is about, with an x. */
+function ContextNode() {
+  const { context, setContext } = useConcierge();
+  if (!context) return null;
+  return (
+    <div className="flex w-fit max-w-full items-center gap-3 rounded-[16px] border border-hairline bg-surface p-2 pr-3">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-sky-tint text-ink"><IconCalendar size={16} /></span>
+      <span className="min-w-0">
+        <span className="block truncate text-[14px] font-medium text-ink">{context.title}</span>
+        {context.sub && <span className="block truncate t-label text-muted">{context.sub}</span>}
+      </span>
+      <button type="button" aria-label="Remove context" onClick={() => setContext(null)} className="ml-1 grid h-7 w-7 shrink-0 place-items-center rounded-full text-muted hover:bg-secondary hover:text-ink"><IconClose size={12} /></button>
+    </div>
+  );
+}
+
+function ConciergeChat({ hasNos, compact }: { hasNos: boolean; compact?: boolean }) {
+  const { studioId, turns, busy, ask, note, context } = useConcierge();
+  const suggestions = (hasNos ? SUGGESTIONS : SUGGESTIONS.filter((x) => !x.nos)).slice(0, 3);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [turns, busy]);
 
-  async function ask(text: string) {
-    if (!text.trim() || busy) return;
-    const next: Turn[] = [...turns, { role: "user", text }];
-    setTurns(next);
-    setBusy(true);
-    try {
-      const r = await fetch(`/api/partner/${studioId}/chat`, {
-        method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ messages: next.filter((t) => !t.err).map((t) => ({ role: t.role, text: t.text })) }),
-      });
-      const j = await r.json();
-      setTurns((t) => [...t, r.ok ? { role: "assistant", text: j.reply, blocks: j.blocks, by: j.by } : { role: "assistant", text: j.error ?? "Something went wrong.", err: true }]);
-    } catch {
-      setTurns((t) => [...t, { role: "assistant", text: "Couldn't reach the server. Try again.", err: true }]);
-    }
-    setBusy(false);
-  }
-  const note = (text: string) => setTurns((t) => [...t, { role: "assistant", text }]);
-
   return (
-    <section className="flex min-h-[calc(100vh-200px)] flex-col">
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <h2 className="t-h2">Concierge</h2>
-          <p className="mt-1 t-lead">Ask about {studioName} in plain words. It can also approve, skip and edit for you, once you confirm.</p>
-        </div>
-        {turns.length > 0 && (
-          <button onClick={() => setTurns([])} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-secondary px-5 text-[16px] text-ink hover:bg-secondary-hover"><IconEdit size={18} />New chat</button>
-        )}
-      </div>
-
-      <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col">
-        {turns.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-6 py-16 text-center">
-            <span className="grid h-14 w-14 place-items-center rounded-full bg-primary text-on-primary"><IconSpark size={26} /></span>
-            <p className="t-h2">What do you want to know?</p>
+    <div className={`mx-auto flex w-full flex-1 flex-col ${compact ? "" : "max-w-[760px]"}`}>
+      {turns.length === 0 ? (
+        <div className={`flex flex-1 flex-col items-center justify-center gap-5 text-center ${compact ? "py-10" : "py-16"}`}>
+          <span className="grid h-14 w-14 place-items-center rounded-full bg-secondary text-muted"><IconBell size={26} /></span>
+          <p className="t-h2">{context ? `What do you want to know about ${context.title}?` : "What do you want to know?"}</p>
+          {!context && (
             <div className="flex max-w-[640px] flex-wrap justify-center gap-2">
               {suggestions.map((s) => (
-                <button key={s.label} onClick={() => ask(s.label)} className="inline-flex h-11 items-center gap-2 rounded-full border border-hairline bg-surface px-4 text-[15px] text-ink hover:bg-secondary">
+                <button key={s.label} onClick={() => ask(s.label)} className="inline-flex h-10 items-center gap-2 rounded-full bg-secondary px-4 text-[14px] text-ink hover:bg-secondary-hover">
                   <s.Icon size={16} />{s.label}
                 </button>
               ))}
             </div>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-8 py-8">
-            {turns.map((t, i) => t.role === "user" ? (
-              <p key={i} className="max-w-[80%] self-end rounded-[22px] bg-primary px-5 py-3 text-[16px] leading-[1.45] text-on-primary">{t.text}</p>
-            ) : (
-              <div key={i} className="mo-slide-up flex flex-col gap-4">
-                <p className={`text-[17px] leading-[1.55] ${t.err ? "text-warning" : "text-ink"}`}>{t.text}</p>
-                {t.blocks?.map((b, k) => <BlockView key={k} b={b} studioId={studioId} onDone={note} />)}
-                {t.by === "rules" && <span className="t-label text-muted">Answered by rules (no ANTHROPIC_API_KEY set)</span>}
-              </div>
-            ))}
-            {busy && <p className="flex items-center gap-2 t-body text-muted"><span className="h-2 w-2 animate-pulse rounded-full bg-primary" />Looking that up…</p>}
-            <div ref={end} className="scroll-mb-44" />
-          </div>
-        )}
-        <div className="sticky bottom-4 mt-auto flex flex-col gap-2 bg-surface pt-2">
-          {turns.length > 0 && (
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {suggestions.slice(0, 4).map((s) => (
-                <button key={s.label} onClick={() => ask(s.label)} disabled={busy} className="h-9 shrink-0 rounded-full bg-secondary px-3.5 text-[14px] text-ink hover:bg-secondary-hover">{s.label}</button>
-              ))}
-            </div>
           )}
-          <ConciergeInput placeholder="Ask about revenue, classes, customers, campaigns…" label="Ask the business concierge" onAsk={ask} busy={busy} />
         </div>
+      ) : (
+        <div className={`flex flex-col gap-8 ${compact ? "py-6" : "py-8"}`}>
+          {turns.map((t, i) => t.role === "user" ? (
+            <div key={i} className="flex max-w-[80%] flex-col items-end gap-1.5 self-end">
+              {t.about && <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-sky-tint px-3 py-1 t-label text-ink"><span className="truncate">About {t.about}</span></span>}
+              <p className="rounded-[16px] bg-primary px-5 py-3 text-[16px] leading-[1.45] text-on-primary">{t.text}</p>
+            </div>
+          ) : (
+            <div key={i} className="mo-slide-up flex flex-col gap-4">
+              <p className={`text-[17px] leading-[1.55] ${t.err ? "text-warning" : "text-ink"}`}>{t.text}</p>
+              {t.blocks?.map((b, k) => <BlockView key={k} b={b} studioId={studioId} onDone={note} />)}
+              {t.by === "rules" && <span className="t-label text-muted">Answered by rules (no ANTHROPIC_API_KEY set)</span>}
+            </div>
+          ))}
+          {busy && <p className="os-shimmer flex items-center gap-2 t-body">Looking that up…</p>}
+          <div ref={end} className="scroll-mb-44" />
+        </div>
+      )}
+      <div className={`sticky mt-auto flex flex-col gap-2 bg-surface pt-2 ${compact ? "bottom-0 pb-5" : "bottom-4"}`}>
+        <ContextNode />
+        <ConciergeInput placeholder={context ? "Ask about this…" : "Ask about revenue, classes, guests…"} label="Ask the business concierge" onAsk={(q) => ask(q)} busy={busy} />
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -108,8 +168,8 @@ function BlockView({ b, studioId, onDone }: { b: Block; studioId: string; onDone
     case "revenue": {
       const parts = [
         { label: "Same pace", value: b.projection.pace, color: INK },
-        { label: "Posted seats", value: b.projection.postedUnsold, color: "#6e7024" },
-        { label: "If you approve pending", value: b.projection.pendingUsd, color: "#ced0d2" },
+        { label: "Posted seats", value: b.projection.postedUnsold, color: "#2f6aa3" },
+        { label: "If you approve pending", value: b.projection.pendingUsd, color: "#d0d3d6" },
       ];
       return (
         <div className={`${box} grid gap-5 sm:grid-cols-2`}>
@@ -149,7 +209,7 @@ function BlockView({ b, studioId, onDone }: { b: Block; studioId: string; onDone
     case "weekly":
       return <div className={box}><Bars data={b.weeks.map((w) => ({ label: w.label, value: w.usd }))} format={(n) => (n ? usd(Math.round(n)) : "")} label="Revenue by week" highlightLast /></div>;
     case "payments": {
-      const T = [{ k: "points", l: "Points", c: INK }, { k: "biltCash", l: "Bilt Cash", c: "#6e7024" }, { k: "card", l: "Card", c: "#ced0d2" }];
+      const T = [{ k: "points", l: "Points", c: INK }, { k: "biltCash", l: "Bilt Cash", c: "#2f6aa3" }, { k: "card", l: "Card", c: "#d0d3d6" }];
       return (
         <div className={box}>
           <StackBar parts={T.map((t) => ({ label: t.l, value: b.tender[t.k] ?? 0, color: t.c }))} height={16} />
@@ -175,7 +235,7 @@ function BlockView({ b, studioId, onDone }: { b: Block; studioId: string; onDone
           {b.list.map((c) => (
             <div key={c.name} className="grid grid-cols-[1.3fr_2fr_auto] items-center gap-3">
               <span className={`truncate text-[15px] ${c.you ? "font-[460] text-ink" : "text-ink"}`}>{c.you ? "You" : c.name}{c.biltPartner && !c.you ? " · Bilt" : ""}</span>
-              <span className="h-2.5 rounded-full bg-secondary"><span className="block h-2.5 rounded-full" style={{ width: `${(c.fillPct / max) * 100}%`, background: c.you ? INK : c.biltPartner ? "#6e7024" : "#ced0d2" }} /></span>
+              <span className="h-2.5 rounded-full bg-secondary"><span className="block h-2.5 rounded-full" style={{ width: `${(c.fillPct / max) * 100}%`, background: c.you ? INK : c.biltPartner ? "#2f6aa3" : "#d0d3d6" }} /></span>
               <span className="t-small text-muted"><span className="t-mono text-ink">{c.fillPct}%</span> · {usd(Math.round(c.avgPrice))}</span>
             </div>
           ))}
@@ -245,7 +305,7 @@ function BlockView({ b, studioId, onDone }: { b: Block; studioId: string; onDone
         </div>
       );
     case "rules": {
-      const VC: Record<string, string> = { competitive: "#6e7024", above: "#a65b2a", below: "#3f6b8a" };
+      const VC: Record<string, string> = { competitive: "#2f6aa3", above: "#a65b2a", below: "#3f6b8a" };
       const VL: Record<string, string> = { competitive: "In range", above: "Above", below: "Below" };
       return (
         <div className={box}>
@@ -273,6 +333,8 @@ function BlockView({ b, studioId, onDone }: { b: Block; studioId: string; onDone
     case "proposeAuto":
     case "proposeRules":
       return <Proposal b={b} studioId={studioId} onDone={onDone} />;
+    case "proposeRuleSet":
+      return <RuleSetProposal b={b} studioId={studioId} onDone={onDone} />;
   }
 }
 
@@ -353,6 +415,55 @@ function Proposal({ b, studioId, onDone }: { b: Extract<Block, { kind: "proposeR
           ))}
         </div>
       )}
+      {err && <p className="mt-3 t-small text-warning">{err}</p>}
+      <div className="mt-4 flex gap-2">
+        {state === "done" ? <Badge tone="positive">Confirmed</Badge> : state === "dismissed" ? <Badge>Dismissed</Badge> : (
+          <>
+            <Button size="lg" disabled={state === "busy"} onClick={confirm}>Confirm</Button>
+            <Button size="lg" variant="secondary" disabled={state === "busy"} onClick={() => setState("dismissed")}>Not now</Button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** A rule set the concierge put together: which classes, and how its rules differ from Standard. Confirm saves it. */
+function RuleSetProposal({ b, studioId, onDone }: { b: Extract<Block, { kind: "proposeRuleSet" }>; studioId: string; onDone: (t: string) => void }) {
+  const [state, setState] = useState<"open" | "busy" | "done" | "dismissed">("open");
+  const [err, setErr] = useState<string | null>(null);
+  async function confirm() {
+    setState("busy"); setErr(null);
+    const r = await fetch(`/api/partner/${studioId}/rule-sets`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: b.name, keys: b.classes.map((x) => x.key), rules: b.rules }) });
+    const j = await r.json();
+    if (!r.ok) { setErr(j.error ?? "Failed"); setState("open"); return; }
+    setState("done");
+    // The Open Seats page reloads its rule sets when this fires.
+    window.dispatchEvent(new Event("open-seats:changed"));
+    onDone(`Saved. ${b.classes.length} class${b.classes.length === 1 ? "" : "es"} now follow “${b.name}”, and their empty seats are repriced.`);
+  }
+  const keys = ["releaseWindowHours", "maxSeats", "floorPoints", "releaseBelowPct"] as const;
+  const rows = keys.map((k) => [RULE_LABEL[k], fmtRule(k, b.standard[k]), fmtRule(k, b.rules[k]), b.standard[k] !== b.rules[k]] as const);
+  return (
+    <div className="rounded-[24px] border-2 border-primary bg-surface p-5">
+      <div className="mb-3 flex items-center gap-2">
+        <Badge tone="dark">{b.replaces ? "Update rule set" : "New rule set"}</Badge>
+        <span className="ml-auto t-small text-muted">Needs your OK</span>
+      </div>
+      <p className="text-[16px] text-ink">{b.name}</p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {b.classes.map((x) => <span key={x.key} className="rounded-full bg-secondary px-3 py-1 t-small tabular-nums text-ink">{x.label}</span>)}
+      </div>
+      <div className="mt-3 flex flex-col gap-1.5">
+        {rows.map(([label, from, to, changed]) => (
+          <div key={label} className="grid grid-cols-[96px_1fr] gap-3 t-small">
+            <span className="text-muted">{label}</span>
+            {changed
+              ? <span><span className="text-muted line-through">{from}</span> <span className="text-ink">→ {to}</span></span>
+              : <span className="text-muted">{to}, same as Standard</span>}
+          </div>
+        ))}
+      </div>
       {err && <p className="mt-3 t-small text-warning">{err}</p>}
       <div className="mt-4 flex gap-2">
         {state === "done" ? <Badge tone="positive">Confirmed</Badge> : state === "dismissed" ? <Badge>Dismissed</Badge> : (

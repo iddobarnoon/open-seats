@@ -9,7 +9,7 @@
 //     bonus for the member, paid as a percentage of the seat price.
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { classSessions, studios } from "@/db/schema";
+import { classSessions, ruleSets, slotRules, studios } from "@/db/schema";
 import { POINT_VALUE_USD, nyParts, pointsToUsd } from "./time";
 
 type Studio = typeof studios.$inferSelect;
@@ -185,4 +185,150 @@ export function saveOfferedSlots(studioId: string, keys: unknown): string[] {
   const next = [...new Set(keys as string[])].filter((k) => mine.has(k));
   db.update(studios).set({ offeredSlots: JSON.stringify(next) }).where(eq(studios.id, studioId)).run();
   return next;
+}
+
+// ---- Rule sets: different rules for different classes --------------------------------------
+//
+// Every studio has a default set, "Standard" (the rule columns on studio). The owner can add
+// named sets ("Late morning", "Evenings") and point each weekly class at one. A class can also
+// change single values for itself; everything else follows its set, so editing the set later
+// still reaches it. Never-release times are studio-wide: they're about the calendar.
+
+export const STANDARD = "standard";
+export const MAX_RULE_SETS = 8;
+export const SET_FIELDS = ["floorPoints", "releaseWindowHours", "maxSeats", "slowSlotBonusPct", "releaseBelowPct"] as const;
+export type SetField = (typeof SET_FIELDS)[number];
+export type SetRules = Pick<Rules, SetField>;
+export type RuleSet = { id: string; name: string; rules: SetRules };
+export type SlotRule = { set: string; overrides: Partial<SetRules> };
+/** Everything the Offering rules page edits. `rules` is the Standard set plus studio-wide never-release times. */
+export type Plan = { rules: Rules; slots: string[]; sets: RuleSet[]; assign: Record<string, SlotRule> };
+export type PlanDraft = { rules?: Partial<Rules>; slots?: string[]; sets?: RuleSet[]; assign?: Record<string, SlotRule> };
+
+export const pickSet = (r: Rules): SetRules => ({
+  floorPoints: r.floorPoints, releaseWindowHours: r.releaseWindowHours, maxSeats: r.maxSeats,
+  slowSlotBonusPct: r.slowSlotBonusPct, releaseBelowPct: r.releaseBelowPct,
+});
+const onlySetFields = (o: Partial<SetRules> | undefined): Partial<SetRules> => {
+  const out: Partial<SetRules> = {};
+  for (const k of SET_FIELDS) if (o?.[k] != null) out[k] = o[k];
+  return out;
+};
+
+export function planOf(studio: Studio, slots: WeeklySlot[]): Plan {
+  const sets = db.select().from(ruleSets).where(eq(ruleSets.studioId, studio.id)).all()
+    .sort((a, b) => a.position - b.position)
+    .map((r) => ({ id: r.id, name: r.name, rules: pickSet({ ...r, neverRelease: [] }) }));
+  const known = new Set(slots.map((s) => s.key));
+  const assign: Record<string, SlotRule> = {};
+  for (const r of db.select().from(slotRules).where(eq(slotRules.studioId, studio.id)).all()) {
+    if (known.has(r.slotKey)) assign[r.slotKey] = { set: r.ruleSetId, overrides: JSON.parse(r.overrides) as Partial<SetRules> };
+  }
+  return { rules: rulesOf(studio), slots: offeredSlots(studio, slots), sets, assign };
+}
+
+/** Apply a draft on top of the saved plan, checking every value. Throws RulesError. */
+export function validatePlan(draft: PlanDraft, base: Plan, slots: WeeklySlot[]): Plan {
+  const rules = draft.rules ? validateRules(draft.rules, base.rules) : base.rules;
+  const known = new Set(slots.map((s) => s.key));
+  const slotList = draft.slots ? [...new Set(draft.slots)].filter((k) => known.has(k)) : base.slots;
+
+  let sets = base.sets;
+  if (draft.sets) {
+    if (!Array.isArray(draft.sets) || draft.sets.length > MAX_RULE_SETS) throw new RulesError(`Up to ${MAX_RULE_SETS} rule sets besides Standard`);
+    const names = new Set<string>(["standard"]);
+    sets = draft.sets.map((x, i) => {
+      const name = String(x?.name ?? "").trim().slice(0, 40);
+      if (!name) throw new RulesError("Give each rule set a name");
+      if (names.has(name.toLowerCase())) throw new RulesError(`There's already a rule set called ${name}`);
+      names.add(name.toLowerCase());
+      const id = typeof x.id === "string" && /^[a-z0-9_-]{1,40}$/.test(x.id) && x.id !== STANDARD ? x.id : `set_${i}_${Date.now().toString(36)}`;
+      const r = validateRules(onlySetFields(x.rules), rules);
+      return { id, name, rules: pickSet(r) };
+    });
+  }
+  const setIds = new Set([STANDARD, ...sets.map((x) => x.id)]);
+
+  let assign = base.assign;
+  if (draft.assign) {
+    assign = {};
+    for (const [key, a] of Object.entries(draft.assign)) {
+      if (!known.has(key)) continue;
+      const set = setIds.has(a?.set) ? a.set : STANDARD;
+      const inherited = set === STANDARD ? rules : { ...rules, ...sets.find((x) => x.id === set)!.rules };
+      const overrides = onlySetFields(a?.overrides);
+      validateRules(overrides, inherited); // throws on out-of-range values
+      // Keep only values that differ from the set, so the class follows later set edits.
+      for (const k of SET_FIELDS) if (overrides[k] != null && Math.abs(Number(overrides[k]) - inherited[k]) < 1e-9) delete overrides[k];
+      if (set !== STANDARD || Object.keys(overrides).length) assign[key] = { set, overrides };
+    }
+  } else {
+    // Sets that were removed send their classes back to Standard.
+    assign = Object.fromEntries(Object.entries(assign).map(([k, a]) => [k, setIds.has(a.set) ? a : { ...a, set: STANDARD }]));
+  }
+  return { rules, slots: slotList, sets, assign };
+}
+
+/** The rules one weekly class runs under: its set, then its own tweaks. */
+export function rulesFor(plan: Plan, slotKey: string): Rules {
+  const a = plan.assign[slotKey];
+  if (!a) return plan.rules;
+  const set = a.set === STANDARD ? undefined : plan.sets.find((x) => x.id === a.set);
+  return { ...plan.rules, ...(set?.rules ?? {}), ...a.overrides };
+}
+
+export const setNameOf = (plan: Plan, slotKey: string) => {
+  const id = plan.assign[slotKey]?.set ?? STANDARD;
+  return id === STANDARD ? "Standard" : plan.sets.find((x) => x.id === id)?.name ?? "Standard";
+};
+
+export function savePlan(studioId: string, draft: PlanDraft, slots: WeeklySlot[]): Plan {
+  const studio = db.select().from(studios).where(eq(studios.id, studioId)).get();
+  if (!studio) throw new RulesError("Unknown studio");
+  const plan = validatePlan(draft, planOf(studio, slots), slots);
+  db.transaction((tx) => {
+    tx.update(studios).set({
+      minPointsPrice: plan.rules.floorPoints, releaseWindowHours: plan.rules.releaseWindowHours, maxDiscountSeatsPerClass: plan.rules.maxSeats,
+      slowSlotBonusPct: plan.rules.slowSlotBonusPct, releaseBelowPct: plan.rules.releaseBelowPct, blackoutTimes: JSON.stringify(plan.rules.neverRelease),
+      offeredSlots: JSON.stringify(plan.slots),
+    }).where(eq(studios.id, studioId)).run();
+    tx.delete(ruleSets).where(eq(ruleSets.studioId, studioId)).run();
+    plan.sets.forEach((x, i) => tx.insert(ruleSets).values({ id: x.id, studioId, name: x.name, position: i, ...x.rules }).run());
+    tx.delete(slotRules).where(eq(slotRules.studioId, studioId)).run();
+    for (const [slotKey, a] of Object.entries(plan.assign)) {
+      tx.insert(slotRules).values({ studioId, slotKey, ruleSetId: a.set, overrides: JSON.stringify(a.overrides) }).run();
+    }
+  });
+  return plan;
+}
+
+/** The studio's saved plan, ready to resolve rules per class. */
+export function loadPlan(studioId: string, now = new Date()): Plan | null {
+  const studio = db.select().from(studios).where(eq(studios.id, studioId)).get();
+  if (!studio) return null;
+  const all = db.select().from(classSessions).where(eq(classSessions.studioId, studioId)).all();
+  return planOf(studio, weeklySlots(all, now));
+}
+
+/**
+ * Add one rule set (or update the one with the same name), move `keys` into it and put them on
+ * Open Seats. Used when the owner confirms a rule set the concierge proposed.
+ */
+export function addRuleSet(studioId: string, input: { name: unknown; keys: unknown; rules: Partial<SetRules> }, slots: WeeklySlot[]): Plan {
+  const studio = db.select().from(studios).where(eq(studios.id, studioId)).get();
+  if (!studio) throw new RulesError("Unknown studio");
+  const plan = planOf(studio, slots);
+  const name = String(input.name ?? "").trim().slice(0, 40);
+  if (!name || name.toLowerCase() === "standard") throw new RulesError("Give the rule set a name");
+  const known = new Set(slots.map((s) => s.key));
+  const keys = Array.isArray(input.keys) ? input.keys.filter((k): k is string => typeof k === "string" && known.has(k)) : [];
+  if (!keys.length) throw new RulesError("Pick at least one class for the rule set");
+  const existing = plan.sets.find((x) => x.name.toLowerCase() === name.toLowerCase());
+  if (!existing && plan.sets.length >= MAX_RULE_SETS) throw new RulesError(`Up to ${MAX_RULE_SETS} rule sets besides Standard`);
+  const id = existing?.id ?? `set_${Date.now().toString(36)}`;
+  const rules = pickSet(validateRules(onlySetFields(input.rules), { ...plan.rules, ...(existing?.rules ?? {}) }));
+  const sets = existing ? plan.sets.map((x) => x.id === id ? { ...x, rules } : x) : [...plan.sets, { id, name, rules }];
+  const assign = { ...plan.assign };
+  for (const k of keys) assign[k] = { set: id, overrides: plan.assign[k]?.overrides ?? {} };
+  return savePlan(studioId, { sets, assign, slots: [...new Set([...plan.slots, ...keys])] }, slots);
 }

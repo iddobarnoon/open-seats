@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Badge, Button, Simulated } from "@/components/ui";
+import { AskConcierge } from "../concierge-context";
+import { Badge, Button, Simulated, SuggestedTag, suggestedBox } from "@/components/ui";
 import { IconBolt, IconChevron, IconEdit } from "@/components/icons";
 import { usd } from "@/lib/time";
-import { card, CHANNEL, ChannelChip, SectionTitle, Spark, StackBar, useInsights, type ChannelKey } from "../kit";
+import Demand from "./Demand";
+import { card, CHANNEL, ChannelChip, SectionTitle, Segmented, Spark, StackBar, Tile, useInsights, type ChannelKey } from "../kit";
 
 type Campaign = {
   id: string; name: string; channel: ChannelKey; audience: string; status: "active" | "scheduled"; startedDaysAgo: number;
@@ -16,14 +18,17 @@ type Automation = {
 };
 type Data = { campaigns: Campaign[]; automations: Automation[]; byChannel: Record<string, number> };
 
-export default function Marketing({ studioId }: { studioId: string }) {
+export type MarketingView = "campaigns" | "automations" | "demand";
+
+export default function Marketing({ studioId, q, initialView = "demand" }: { studioId: string; q: string; initialView?: MarketingView }) {
   const d = useInsights<Data>(studioId, "marketing");
   if (!d) return <p className="t-body text-muted">Loading campaigns…</p>;
-  return <MarketingView key={studioId} studioId={studioId} d={d} />;
+  return <MarketingPage key={studioId} studioId={studioId} q={q} d={d} initialView={initialView} />;
 }
 
-function MarketingView({ studioId, d }: { studioId: string; d: Data }) {
+function MarketingPage({ studioId, q, d, initialView }: { studioId: string; q: string; d: Data; initialView: MarketingView }) {
   const [autos, setAutos] = useState(d.automations);
+  const [view, setView] = useState<MarketingView>(initialView);
   const channels = (Object.keys(CHANNEL) as ChannelKey[]).map((k) => ({ k, v: d.byChannel[k] ?? 0 }));
   const total = channels.reduce((a, c) => a + c.v, 0);
   const active = d.campaigns.filter((c) => c.status === "active");
@@ -31,40 +36,49 @@ function MarketingView({ studioId, d }: { studioId: string; d: Data }) {
 
   return (
     <section className="flex flex-col gap-6">
-      <SectionTitle eyebrow="Neighborhood OS" title="Marketing & automations" sub="Every campaign and automation running for you, across channels" />
+      <SectionTitle eyebrow="Neighborhood OS" title="Marketing" sub="Every campaign and automation running for you, and the demand they could go after" ask="Which campaigns are working, and what should I change?" />
       <div className="flex flex-wrap gap-2"><Simulated what="Campaign and automation stats simulated" /></div>
 
-      <div className={`${card} p-7`}>
-        <div className="grid gap-6 md:grid-cols-[auto_1fr] md:items-center">
-          <div className="flex gap-10">
-            <div><p className="t-mono text-[40px] leading-none tracking-[-1.5px] text-ink">{usd(total)}</p><p className="mt-2 t-small text-muted">Attributed revenue</p></div>
-            <div><p className="t-mono text-[40px] leading-none tracking-[-1.5px] text-ink">{active.length}</p><p className="mt-2 t-small text-muted">Active campaigns</p></div>
-            <div><p className="t-mono text-[40px] leading-none tracking-[-1.5px] text-ink">{running}</p><p className="mt-2 t-small text-muted">Automations running</p></div>
-          </div>
-          <div>
-            <StackBar parts={channels.map((c) => ({ label: CHANNEL[c.k].label, value: c.v, color: CHANNEL[c.k].color }))} height={18} />
-            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
-              {channels.map((c) => (
-                <span key={c.k} className="flex items-center gap-1.5 t-small text-muted">
-                  <span className="h-2.5 w-2.5 rounded-sm" style={{ background: CHANNEL[c.k].color }} />{CHANNEL[c.k].label} <span className="t-mono text-ink">{usd(c.v)}</span>
-                </span>
-              ))}
-            </div>
-          </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Tile tone="lilac" label="Attributed revenue, 30 days" value={usd(total)} />
+        <Tile tone="blue" label="Active campaigns" value={active.length} onAction={() => setView("campaigns")} active={view === "campaigns"} />
+        <Tile tone="yellow" label="Automations running" value={running} onAction={() => setView("automations")} active={view === "automations"} />
+      </div>
+
+      <div className={`${card} p-6`}>
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <span className="flex items-center gap-1 text-[17px] font-[460] tracking-[-0.2px] text-ink">Revenue by channel</span>
+          <span className="t-small text-muted">campaigns and automations</span>
+        </div>
+        <StackBar parts={channels.map((c) => ({ label: CHANNEL[c.k].label, value: c.v, color: CHANNEL[c.k].color }))} height={18} />
+        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+          {channels.map((c) => (
+            <span key={c.k} className="flex items-center gap-1.5 t-small text-muted">
+              <span className="h-2.5 w-2.5 rounded-sm" style={{ background: CHANNEL[c.k].color }} />{CHANNEL[c.k].label} <span className="t-mono text-ink">{usd(c.v)}</span>
+            </span>
+          ))}
         </div>
       </div>
 
-      <h3 className="mt-4 text-[24px] font-[460] tracking-[-0.4px] text-ink">Campaigns</h3>
-      <div className="grid gap-5 lg:grid-cols-2">
-        {d.campaigns.map((c) => <CampaignCard key={c.id} c={c} />)}
+      <div className="mt-2">
+        <Segmented label="Marketing view" value={view} onChange={setView} options={[
+          { value: "demand", label: "Demand insights" },
+          { value: "campaigns", label: "Campaigns", count: d.campaigns.length },
+          { value: "automations", label: "Automations", count: autos.length },
+        ]} />
       </div>
 
-      <h3 className="mt-4 text-[24px] font-[460] tracking-[-0.4px] text-ink">Automations</h3>
-      <div className="flex flex-col gap-5">
-        {autos.map((a) => (
-          <AutomationCard key={a.id} studioId={studioId} a={a} onSaved={(x) => setAutos((l) => l.map((y) => (y.id === x.id ? x : y)))} />
-        ))}
-      </div>
+      {view === "campaigns" ? (
+        <div className="grid gap-5 lg:grid-cols-2">
+          {d.campaigns.map((c) => <CampaignCard key={c.id} c={c} />)}
+        </div>
+      ) : view === "automations" ? (
+        <div className="flex flex-col gap-5">
+          {autos.map((a) => (
+            <AutomationCard key={a.id} studioId={studioId} a={a} onSaved={(x) => setAutos((l) => l.map((y) => (y.id === x.id ? x : y)))} />
+          ))}
+        </div>
+      ) : <Demand studioId={studioId} q={q} embedded />}
     </section>
   );
 }
@@ -156,6 +170,12 @@ function AutomationCard({ studioId, a, onSaved }: { studioId: string; a: Automat
   function cancel() { setWait(a.waitHours); setMsg(a.message); setOffer(a.offerPoints == null ? "" : String(a.offerPoints)); setEditing(false); setErr(null); }
 
   const rate = Math.round((a.converted / Math.max(1, a.triggered)) * 100);
+  // One next step the concierge would take, from this automation's own numbers (rule-based for now).
+  const tweak: { text: string; cta: string; patch: Record<string, unknown> } | null = !on
+    ? (a.converted > 0 ? { text: `It booked ${a.converted} people before it was paused. Turn it back on?`, cta: "Turn on", patch: { status: "running" } } : null)
+    : rate < 12 && a.offerPoints == null ? { text: `Only ${rate}% book. Adding a 500 pts offer usually lifts that.`, cta: "Add 500 pts", patch: { offerPoints: 500 } }
+    : a.waitHours >= 24 ? { text: `It waits ${a.waitHours} hours. Sending at ${Math.round(a.waitHours / 2)} hours catches people sooner.`, cta: `Send at ${Math.round(a.waitHours / 2)}h`, patch: { waitHours: Math.round(a.waitHours / 2) } }
+    : null;
   const field = "w-full rounded-2xl border border-hairline bg-surface px-3 py-2 text-[15px] text-ink outline-none";
 
   return (
@@ -165,6 +185,7 @@ function AutomationCard({ studioId, a, onSaved }: { studioId: string; a: Automat
         <h4 className="text-[20px] font-[460] tracking-[-0.3px] text-ink">{a.name}</h4>
         <ChannelChip channel={a.channel} />
         <span className="ml-auto flex items-center gap-3">
+          {editing && <AskConcierge label="Help me tune it" prompt={`Help me tune the "${a.name}" automation. I'm thinking: wait ${wait} hours, ${offer === "" ? "no offer" : `${offer} pts offer`}, message "${msg}". It has converted ${a.converted} of ${a.triggered}.`} />}
           {!editing && <button onClick={() => setEditing(true)} className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[15px] text-ink hover:bg-secondary"><IconEdit size={16} />Edit</button>}
           <button role="switch" aria-checked={on} aria-label={`${a.name} ${on ? "running" : "paused"}`} disabled={busy}
             onClick={() => patch({ status: on ? "paused" : "running" })}
@@ -203,6 +224,21 @@ function AutomationCard({ studioId, a, onSaved }: { studioId: string; a: Automat
         </Node>
       </div>
 
+      {!editing && (
+        <div className="mt-4 flex flex-col gap-3">
+          <p className="t-small text-muted">
+            <span className="font-medium text-ink">What the concierge did:</span>{" "}
+            {on ? `sent ${a.triggered} ${CHANNEL[a.channel].label} messages in the last 30 days; ${a.converted} people booked (${usd(a.revenueUsd)}).` : "nothing while paused. Turn it on and it runs by itself."}
+          </p>
+          {tweak && (
+            <div className={`flex flex-wrap items-center gap-3 rounded-[16px] p-3 pl-4 ${suggestedBox}`}>
+              <SuggestedTag />
+              <span className="min-w-0 flex-1 t-small text-ink">{tweak.text}</span>
+              <Button disabled={busy} onClick={() => void patch(tweak.patch)}>{tweak.cta}</Button>
+            </div>
+          )}
+        </div>
+      )}
       {err && <p className="mt-3 t-small text-warning">{err}</p>}
       {editing && (
         <div className="mt-5 flex gap-2">

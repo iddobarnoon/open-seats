@@ -5,7 +5,8 @@ import { db, recommendations, studios } from "@/db";
 import { ensureRecommendations } from "./engine";
 import { crm, marketing, overview, reports } from "./insights";
 import { rulesView } from "./offering";
-import { rulesOf, validateRules, type Rules } from "./pricing";
+import { LIMITS, loadPlan, pickSet, rulesOf, validateRules, type Rules, type SetRules } from "./pricing";
+import { findPatterns, slotLabel } from "./patterns";
 import { POINT_VALUE_USD, usd, whenLabel } from "./time";
 
 // The partner concierge: a studio owner asks about their business in plain
@@ -32,6 +33,7 @@ export type Block =
   | { kind: "automations"; automations: { id: string; name: string; channel: string; status: string; waitHours: number; offerPoints: number | null; converted: number; revenueUsd: number }[] }
   | { kind: "rules"; rules: Rules; classes: { title: string; when: string; state: string; usd: number; points: number; bonusPct: number; verdict: string | null; cpLow: number; cpHigh: number }[] }
   | { kind: "proposeRules"; changes: Partial<Rules>; before: Rules }
+  | { kind: "proposeRuleSet"; name: string; classes: { key: string; label: string }[]; rules: SetRules; standard: SetRules; replaces: boolean }
   | { kind: "proposeAuto"; automationId: string; name: string; channel: string; changes: { status?: "running" | "paused"; waitHours?: number; message?: string; offerPoints?: number | null }; before: { status: string; waitHours: number; message: string; offerPoints: number | null } };
 
 type Ctx = { studioId: string; blocks: Block[]; nos: boolean };
@@ -103,13 +105,19 @@ const TOOLS = {
     const v = await rulesView(c.studioId);
     if (!v) throw new Error("Unknown studio");
     const classes = v.classes.map((x) => ({
-      title: x.title, when: whenLabel(x.startsAt), state: x.live ? "live" : x.quote.state, usd: x.quote.usd, points: x.quote.points,
+      title: x.title, when: whenLabel(x.startsAt), ruleSet: x.setName, state: x.live ? "live" : x.quote.state, usd: x.quote.usd, points: x.quote.points,
       bonusPct: x.quote.bonusPct, verdict: x.verdict, cpLow: x.market.lowUsd, cpHigh: x.market.highUsd,
     }));
     c.blocks.push({ kind: "rules", rules: v.rules, classes });
     return {
       rules: { ...v.rules, floorUsd: Math.round(v.rules.floorPoints * POINT_VALUE_USD) },
       howPricingWorks: "Seats go on sale at the start of the release window at 10% off drop-in, then the price glides down to the floor by class time. Slow slots (forecast under half full, or weekday before 5pm) add the Bilt Cash bonus. Never-release times are never discounted.",
+      ruleSets: [
+        { name: "Standard", note: "the default; the rules above", classes: v.offered.filter((k) => !v.plan.assign[k] || v.plan.assign[k].set === "standard").length },
+        ...v.plan.sets.map((x) => ({ name: x.name, ...x.rules, floorUsd: Math.round(x.rules.floorPoints * POINT_VALUE_USD), classes: v.offered.filter((k) => v.plan.assign[k]?.set === x.id).length })),
+      ],
+      classTweaks: Object.entries(v.plan.assign).filter(([, a]) => Object.keys(a.overrides).length).map(([k, a]) => ({ class: v.week.find((w) => w.key === k)?.title ?? k, changes: a.overrides })),
+      weeklyClasses: v.week.map((w) => ({ key: w.key, when: slotLabel(w), usualFillPct: w.avgFillPct, onOpenSeats: v.offered.includes(w.key), ruleSet: v.plan.sets.find((x) => x.id === v.plan.assign[w.key]?.set)?.name ?? "Standard" })),
       classes, summary: v.summary,
       note: "ClassPass SmartRate figures are simulated estimates until the String web search is connected.",
     };
@@ -129,6 +137,26 @@ const TOOLS = {
     if (!Object.keys(changes).length) return { error: "that's already your rule" };
     c.blocks.push({ kind: "proposeRules", changes, before });
     return { proposed: true, changes, note: "Shown to the owner as a card. Nothing changes until they confirm." };
+  },
+  async propose_rule_set(c: Ctx, i: { name: string; classKeys: string[]; floorUsd?: number; releaseWindowHours?: number; maxSeats?: number; releaseBelowPct?: number }) {
+    const plan = loadPlan(c.studioId);
+    if (!plan) throw new Error("Unknown studio");
+    const v = await rulesView(c.studioId);
+    if (!v) throw new Error("Unknown studio");
+    const name = String(i.name ?? "").trim().slice(0, 40);
+    if (!name || name.toLowerCase() === "standard") return { error: "Give the rule set a name other than Standard" };
+    const classes = v.week.filter((w) => (i.classKeys ?? []).includes(w.key)).map((w) => ({ key: w.key, label: slotLabel(w) }));
+    if (!classes.length) return { error: "No known classes in classKeys. Use keys from get_offering_rules weeklyClasses." };
+    const existing = plan.sets.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    const base = { ...plan.rules, ...(existing?.rules ?? {}) };
+    const patch: Partial<Rules> = {};
+    if (i.floorUsd != null) patch.floorPoints = Math.round(i.floorUsd / POINT_VALUE_USD / 100) * 100;
+    if (i.releaseWindowHours != null) patch.releaseWindowHours = i.releaseWindowHours;
+    if (i.maxSeats != null) patch.maxSeats = i.maxSeats;
+    if (i.releaseBelowPct != null) patch.releaseBelowPct = i.releaseBelowPct;
+    const rules = pickSet(validateRules(patch, base));
+    c.blocks.push({ kind: "proposeRuleSet", name: existing?.name ?? name, classes, rules, standard: pickSet(plan.rules), replaces: Boolean(existing) });
+    return { proposed: true, note: "Shown to the owner as a card. Nothing changes until they confirm." };
   },
   propose_automation_change(c: Ctx, i: { automationId: string; status?: "running" | "paused"; waitHours?: number; message?: string; offerPoints?: number | null }) {
     const a = marketing(c.studioId)!.automations.find((x) => x.id === i.automationId);
@@ -153,7 +181,8 @@ const TOOL_DEFS: Anthropic.Tool[] = [
   { name: "get_marketing", description: "Active campaigns (funnel and revenue per channel) and automations (ids, status, wait, message, offer, results).", input_schema: { type: "object", properties: { focus: { type: "string", enum: ["campaigns", "automations", "both"] } } } },
   { name: "propose_recommendation_decision", description: "Propose approving (optionally with edited seats / points) or skipping a pending recommendation. Shows a confirm card; it does not change anything by itself.", input_schema: { type: "object", properties: { recommendationId: { type: "string" }, action: { type: "string", enum: ["approve", "skip"] }, seats: { type: "integer" }, pointsPrice: { type: "integer" } }, required: ["recommendationId", "action"] } },
   { name: "get_offering_rules", description: "The owner's offering rules (floor price, release window, max seats per class, Bilt Cash bonus on slow slots, never-release times), how seats are priced under them, the next classes' current Open Seats price, and how each compares with ClassPass SmartRate (simulated).", input_schema: { type: "object", properties: {} } },
-  { name: "propose_rules_change", description: "Propose a change to the offering rules. Pass only what changes: floorUsd (dollars) or floorPoints, releaseWindowHours (2-168), maxSeats (1-20), slowSlotBonusPct (0-0.25, e.g. 0.1 for 10%), releaseBelowPct (0.3-1: only release seats while a class is booked below this share of capacity, e.g. 0.7), neverRelease (the full new list of {dow 0=Sunday, startHour, endHour}). Shows a confirm card; it does not change anything by itself.", input_schema: { type: "object", properties: { floorUsd: { type: "number" }, floorPoints: { type: "integer" }, releaseWindowHours: { type: "integer" }, maxSeats: { type: "integer" }, slowSlotBonusPct: { type: "number" }, releaseBelowPct: { type: "number" }, neverRelease: { type: "array", items: { type: "object", properties: { dow: { type: "integer" }, startHour: { type: "integer" }, endHour: { type: "integer" } }, required: ["dow", "startHour", "endHour"] } } } } },
+  { name: "propose_rule_set", description: "Propose a named rule set for some weekly classes (\"Quiet classes\", \"Weekend afternoons\"), or a change to an existing one by passing its name. Classes in it follow its rules instead of Standard and are put on Open Seats. Get class keys from get_offering_rules weeklyClasses. Pass the rule values the set should have: floorUsd (dollars), releaseWindowHours (2-168), maxSeats (1-20), releaseBelowPct (0.3-1); values left out start from Standard (or the existing set). Shows a confirm card; it changes nothing by itself.", input_schema: { type: "object", properties: { name: { type: "string" }, classKeys: { type: "array", items: { type: "string" } }, floorUsd: { type: "number" }, releaseWindowHours: { type: "integer" }, maxSeats: { type: "integer" }, releaseBelowPct: { type: "number" } }, required: ["name", "classKeys"] } },
+  { name: "propose_rules_change", description: "Propose a change to the offering rules of the Standard rule set (the default; other rule sets and per-class tweaks are edited on the Open Seats page). Pass only what changes: floorUsd (dollars) or floorPoints, releaseWindowHours (2-168), maxSeats (1-20), slowSlotBonusPct (0-0.25, e.g. 0.1 for 10%), releaseBelowPct (0.3-1: only release seats while a class is booked below this share of capacity, e.g. 0.7), neverRelease (the full new list of {dow 0=Sunday, startHour, endHour}). Shows a confirm card; it does not change anything by itself.", input_schema: { type: "object", properties: { floorUsd: { type: "number" }, floorPoints: { type: "integer" }, releaseWindowHours: { type: "integer" }, maxSeats: { type: "integer" }, slowSlotBonusPct: { type: "number" }, releaseBelowPct: { type: "number" }, neverRelease: { type: "array", items: { type: "object", properties: { dow: { type: "integer" }, startHour: { type: "integer" }, endHour: { type: "integer" } }, required: ["dow", "startHour", "endHour"] } } } } },
   { name: "propose_automation_change", description: "Propose pausing/resuming an automation or changing its wait (hours), message, or points offer (null removes the offer). Shows a confirm card; it does not change anything by itself.", input_schema: { type: "object", properties: { automationId: { type: "string" }, status: { type: "string", enum: ["running", "paused"] }, waitHours: { type: "integer" }, message: { type: "string" }, offerPoints: { type: ["integer", "null"] } }, required: ["automationId"] } },
 ];
 
@@ -176,7 +205,8 @@ async function withClaude(c: Ctx, studioName: string, history: ChatMsg[]): Promi
     "their business in plain language. Use the tools to look things up; never invent numbers, names, or ids. Answer in " +
     "two to four short sentences, like a sharp operations friend texting back. The app shows a visual card for every " +
     "tool you call, so don't repeat whole tables: say what matters and why. To change anything (approve, skip or edit a " +
-    "recommendation; pause, resume or edit an automation; change an offering rule) call a propose_ tool and tell the owner to confirm the card. " +
+    "recommendation; pause, resume or edit an automation; change an offering rule; create or adjust a rule set for some classes) call a propose_ tool and tell the owner to confirm the card. " +
+    "When the owner brings a suggested rule set from the Open Seats page and wants it adjusted, call get_offering_rules for the class keys, then propose_rule_set with the full set (name, every class it should cover, and all four values) each time they change something. " +
     "Never claim a change was made. Mention when data is simulated if it matters to the answer (ClassPass rates are simulated). " +
     "When asked if pricing is competitive, compare each class's Open Seats price with its ClassPass range and suggest one rule change if it helps. No emoji." +
     (c.nos ? "" : " This studio is an Open Seats partner, not a full Bilt partner: it has no customer data, CRM, campaigns or automations. If asked about those, say so in one sentence and mention that becoming a Bilt partner unlocks them (Neighborhood OS).");
@@ -362,5 +392,55 @@ export async function partnerChat(studioId: string, history: ChatMsg[]) {
   const viaClaude = await withClaude(c, studio.name, history);
   if (viaClaude) return { reply: viaClaude, blocks: c.blocks, by: "claude" as const };
   c.blocks = [];
+  const ruleSet = await ruleSetByRules(c, history);
+  if (ruleSet) return { reply: ruleSet, blocks: c.blocks, by: "rules" as const };
   return { reply: await withRules(c, last), blocks: c.blocks, by: "rules" as const };
+}
+
+/**
+ * Without Claude: refine a rule set the owner brought over from the Open Seats page. The first message names it
+ * in quotes (`rule set "Quiet classes"`); later ones change it ("make it 8 seats", "$25 floor", "drop Thursday").
+ */
+async function ruleSetByRules(c: Ctx, history: ChatMsg[]): Promise<string | null> {
+  const users = history.map((m, i) => ({ ...m, i })).filter((m) => m.role === "user").slice(-6);
+  const nameOf = (t: string) => t.match(/rule set[^"“]*["“]([^"”]{1,40})["”]/i)?.[1];
+  const anchor = [...users].reverse().find((m) => nameOf(m.text));
+  const last = users[users.length - 1];
+  if (!anchor || !last) return null;
+  const edits = users.filter((m) => m.i > anchor.i).map((m) => m.text.toLowerCase());
+  if (last.i !== anchor.i && !/\d|drop|remove|add|without|include|seat|floor|hour|day|%/.test(edits[edits.length - 1] ?? "")) return null;
+
+  const name = nameOf(anchor.text)!;
+  const plan = loadPlan(c.studioId);
+  const v = await rulesView(c.studioId);
+  if (!plan || !v) return null;
+  const existing = plan.sets.find((x) => x.name.toLowerCase() === name.toLowerCase());
+  const pattern = findPatterns(v.week, plan).find((p) => p.name.toLowerCase() === name.toLowerCase());
+  if (!existing && !pattern) return null;
+  let keys = existing ? Object.entries(plan.assign).filter(([, a]) => a.set === existing.id).map(([k]) => k) : pattern!.keys;
+  let rules: SetRules = existing?.rules ?? pattern!.rules;
+
+  const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+  for (const t of edits) {
+    const n = (re: RegExp) => { const m = t.match(re); return m ? Number(m[1]) : undefined; };
+    const patch: Partial<SetRules> = {};
+    const seats = n(/(\d+)\s*seats?/), floor = n(/\$\s*(\d+)/), hours = n(/(\d+)\s*(?:h\b|hours?|hrs?)/), days = n(/(\d+)\s*days?/), pct = n(/(\d+)\s*%/);
+    if (seats != null) patch.maxSeats = Math.min(LIMITS.maxSeats[1], Math.max(LIMITS.maxSeats[0], seats));
+    if (floor != null) patch.floorPoints = Math.round(floor / POINT_VALUE_USD / 100) * 100;
+    if (hours != null || days != null) patch.releaseWindowHours = hours ?? days! * 24;
+    if (pct != null) patch.releaseBelowPct = pct / 100;
+    rules = pickSet(validateRules(patch, { ...plan.rules, ...rules }));
+    for (const [i, d] of DAYS.entries()) {
+      if (!new RegExp(`\\b${d}`).test(t)) continue;
+      const onDay = v.week.filter((w) => w.dow === i).map((w) => w.key);
+      if (/drop|remove|without|not|except/.test(t)) keys = keys.filter((k) => !onDay.includes(k));
+      else if (/add|include|also|plus/.test(t)) keys = [...new Set([...keys, ...onDay])];
+    }
+  }
+  if (!keys.length) return "That would leave the rule set with no classes. Tell me which classes to keep.";
+  const classes = v.week.filter((w) => keys.includes(w.key)).map((w) => ({ key: w.key, label: slotLabel(w) }));
+  c.blocks.push({ kind: "proposeRuleSet", name: existing?.name ?? name, classes, rules, standard: pickSet(plan.rules), replaces: Boolean(existing) });
+  const money = usd(Math.round(rules.floorPoints * POINT_VALUE_USD));
+  return `Here's “${existing?.name ?? name}” for ${classes.length} class${classes.length === 1 ? "" : "es"}: up to ${rules.maxSeats} seats, ${money} floor, on sale ${rules.releaseWindowHours}h before, stops at ${Math.round(rules.releaseBelowPct * 100)}% full. ` +
+    `Tell me what to change ("make it 8 seats", "drop Thursday") or confirm the card.`;
 }

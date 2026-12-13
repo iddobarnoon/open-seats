@@ -45,8 +45,10 @@ export function decideRecommendation(recId: string, d: Decision) {
   if (!Number.isInteger(seats) || seats < 1 || seats > Number(p.maxSeats)) {
     throw new GuardrailError(`Seats must be between 1 and ${p.maxSeats}`);
   }
-  if (!Number.isInteger(pointsPrice) || pointsPrice < studio.minPointsPrice || pointsPrice > Number(p.maxPointsPrice)) {
-    throw new GuardrailError(`Points price must be between ${studio.minPointsPrice.toLocaleString()} and ${Number(p.maxPointsPrice).toLocaleString()}`);
+  // The floor comes from the class's own rule set, saved on the recommendation.
+  const floor = Number(p.minPointsPrice ?? studio.minPointsPrice);
+  if (!Number.isInteger(pointsPrice) || pointsPrice < floor || pointsPrice > Number(p.maxPointsPrice)) {
+    throw new GuardrailError(`Points price must be between ${floor.toLocaleString()} and ${Number(p.maxPointsPrice).toLocaleString()}`);
   }
 
   let sessionId: string;

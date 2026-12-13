@@ -1,27 +1,33 @@
 @import "tailwindcss";
 
-/* Tokens from DESIGN.md (bilt.com extraction, 2026-12-12). Names follow Bilt's own
-   CSS variables where it has them. GT America is a licensed face, so Geist /
-   Geist Mono stand in with the same weights and tight tracking. */
+/* Tokens aligned with the onboarding flows on main (design/src/app/globals.css, Kaya's Figma "Colors" 5:84),
+   per the 2026-12-13 review: ink #000a14, one grey, cool off-white surfaces, a sky accent, SF Pro type. */
 :root {
-  --surface: #fdfeff;            /* page background */
+  --surface: #ffffff;            /* page background */
   --white: #ffffff;              /* cards, nav pill */
-  --ink: #030303;                /* headings */
-  --ink-body: #161616;           /* nav links, card titles, UI text */
-  --ink-muted: #717171;          /* body copy */
-  --ink-subtle: #777777;         /* legal, footnotes */
-  --divider: #e2e4e6;
-  --action-primary: #202223;
-  --action-primary-hover: #323435;
-  --action-primary-active: #3f4142;
-  --on-primary: #fdfeff;
-  --action-secondary: #f0f2f4;
-  --action-secondary-hover: #dddfe0;
-  --action-secondary-active: #ced0d2;
-  --on-secondary: #0b0c0d;
+  --ink: #000a14;                /* headings */
+  --ink-body: #000a14;           /* nav links, card titles, UI text */
+  --ink-muted: #6b6b6b;          /* body copy */
+  --ink-subtle: #8f9294;         /* legal, footnotes */
+  --divider: #e1e4e6;
+  --action-primary: #000a14;
+  --action-primary-hover: #1b2530;
+  --action-primary-active: #2a343e;
+  --on-primary: #ffffff;
+  --action-secondary: #f0f0f0;
+  --action-secondary-hover: #e6e6e6;
+  --action-secondary-active: #d9d9d9;
+  --on-secondary: #000a14;
+  --subtle-bg: #f8f8f8;
+  /* Sky: the one accent (onboarding). Suggestions from the concierge use it, nothing else does. */
+  --sky: #99d5ff;
+  --sky-soft: #eef8ff;
+  --sky-tint: #e6f4ff;
+  --blue: #2f6aa3;
+  --font-ui-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Helvetica Neue", sans-serif;
   --announce-bg: #0c2235;
   --announce-ink: #a6d3ff;
-  --positive: #1f7a4d;
+  --positive: #1f8a4c;
   --warning: #9a5b00;
   --shadow-nav: 0 2px 10px -3px rgba(0, 0, 0, 0.07);
   --shadow-card: 0 16px 56px 0 rgba(0, 0, 0, 0.16);
@@ -54,7 +60,7 @@
   --tile-other: #586f85;
   --tile-cooking: #4a4036;
   /* Member app map pins: the only category color in the UI (DESIGN.md). */
-  --pin-fitness: #6e7024;
+  --pin-fitness: #1f7a4d;
   --pin-pottery: #a65b2a;
   --pin-printmaking: #3f6b8a;
   --pin-tufting: #c4475a;
@@ -83,14 +89,19 @@
   --color-announce: var(--announce-bg);
   --color-announce-ink: var(--announce-ink);
   --color-positive: var(--positive);
+  --color-sky: var(--sky);
+  --color-sky-soft: var(--sky-soft);
+  --color-sky-tint: var(--sky-tint);
+  --color-blue: var(--blue);
+  --color-subtle-bg: var(--subtle-bg);
   --color-warning: var(--warning);
   --font-sans: var(--font-ui-sans);
-  --font-serif: var(--font-ui-serif);
+  --font-serif: var(--font-ui-sans);
   --radius-media: 16px;
   --radius-inset: 24px;  /* panels inside cards */
   --radius-tile: 32px;   /* class photo tiles */
-  --radius-card: 28px;   /* flat UI: banners, stat cards, panels */
-  --radius-panel: 28px;
+  --radius-card: 24px;   /* flat UI: banners, stat cards, panels */
+  --radius-panel: 24px;
   --radius-hero: 56px;   /* hero cards, phone */
   --radius-phone: 56px;
   --shadow-nav: var(--shadow-nav);
@@ -107,25 +118,28 @@
 body {
   background: var(--surface);
   color: var(--ink-body);
-  font-family: var(--font-ui-sans), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-ui-sans);
   font-variant-numeric: tabular-nums;
   font-feature-settings: "zero" 0;
   font-weight: 400;
-  letter-spacing: -0.32px;
+  letter-spacing: -0.005em;
+  -webkit-font-smoothing: antialiased;
 }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
 
-/* Type scale from DESIGN.md. Every heading is weight 400; 460 is for buttons only. */
-.t-display { font-size: 48px; line-height: 1.1; letter-spacing: -0.96px; font-weight: 400; }
-.t-h1 { font-size: 36px; line-height: 1.2; letter-spacing: -0.72px; font-weight: 400; }
-.t-h2 { font-size: 24px; line-height: 1.2; letter-spacing: -0.48px; font-weight: 400; }
-.t-h3 { font-size: 18px; line-height: 1.33; letter-spacing: -0.32px; font-weight: 400; }
-.t-lead { font-size: 18px; line-height: 28px; letter-spacing: -0.32px; color: var(--ink-muted); }
-.t-body { font-size: 16px; line-height: 1.5; letter-spacing: -0.32px; }
-.t-small { font-size: 14px; line-height: 1.43; letter-spacing: -0.32px; }
-.t-label { font-size: 13px; line-height: 1.23; letter-spacing: -0.32px; font-weight: 400; }
-.t-legal { font-family: var(--font-ui-sans), system-ui, sans-serif; font-size: 12px; line-height: 16px; letter-spacing: -0.32px; color: var(--ink-subtle); }
-.t-mono { font-family: var(--font-ui-sans), system-ui, sans-serif; letter-spacing: -0.32px; font-variant-numeric: tabular-nums; }
-.t-num-xl { font-family: var(--font-ui-sans), system-ui, sans-serif; font-size: 48px; line-height: 1; letter-spacing: -1.92px; font-variant-numeric: tabular-nums; }
+/* Type scale, matched to the onboarding screens: medium (500) headings with tight tracking. */
+.t-display { font-size: 40px; line-height: 1.1; letter-spacing: -0.02em; font-weight: 500; }
+.t-h1 { font-size: 34px; line-height: 1.15; letter-spacing: -0.02em; font-weight: 500; }
+.t-h2 { font-size: 24px; line-height: 1.2; letter-spacing: -0.02em; font-weight: 500; }
+.t-h3 { font-size: 18px; line-height: 1.33; letter-spacing: -0.01em; font-weight: 500; }
+.t-lead { font-size: 15px; line-height: 22px; color: var(--ink-muted); }
+.t-body { font-size: 16px; line-height: 1.5; }
+.t-small { font-size: 14px; line-height: 1.43; }
+.t-label { font-size: 13px; line-height: 1.23; font-weight: 400; }
+.t-legal { font-size: 12px; line-height: 16px; color: var(--ink-subtle); }
+.t-mono { font-variant-numeric: tabular-nums; }
+.t-num-xl { font-size: 48px; line-height: 1; letter-spacing: -1.92px; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 640px) {
   .t-display { font-size: 30px; letter-spacing: -0.6px; }
@@ -146,6 +160,14 @@ body {
   animation: slide-up var(--duration-lg) var(--ease-out-expo) both;
   animation-delay: calc(var(--i, 0) * 70ms);
 }
+/* Bars that grow in from their baseline; --i staggers them. */
+@keyframes grow-y { from { transform: scaleY(0); } to { transform: none; } }
+@keyframes grow-x { from { transform: scaleX(0); } to { transform: none; } }
+.mo-grow-y { transform-origin: bottom; animation: grow-y var(--duration-lg) var(--ease-out-expo) both; animation-delay: calc(var(--i, 0) * 30ms); }
+.mo-grow-x { transform-origin: left; animation: grow-x var(--duration-lg) var(--ease-out-expo) both; animation-delay: calc(var(--i, 0) * 90ms); }
+/* A value that just changed: a green ring that fades, so the eye finds it. */
+@keyframes changed-ring { from { box-shadow: 0 0 0 6px color-mix(in srgb, var(--positive) 35%, transparent); } to { box-shadow: 0 0 0 0 transparent; } }
+.mo-changed { animation: changed-ring 1.2s var(--ease-out-expo) both; }
 .mo-fade-in { animation: fade-in var(--duration-xl) var(--ease-standard) both; }
 .mo-landing {
   animation: hero-cards-landing var(--duration-xl) var(--ease-out-expo) both;
@@ -183,5 +205,16 @@ body {
   }
 }
 
-/* Editorial blurb on list items (member app): italic serif. */
-.t-blurb { font-family: var(--font-ui-serif), Georgia, serif; font-style: italic; font-size: 19px; line-height: 1.4; letter-spacing: -0.1px; color: var(--ink); }
+/* Blurb on list items: plain SF, one font everywhere (2026-12-13 review). */
+.t-blurb { font-family: var(--font-ui-sans); font-size: 16px; line-height: 1.45; color: var(--ink); }
+
+/* Concierge working state (from the onboarding screens): the line sweeps with a soft gradient. */
+@keyframes os-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.os-shimmer {
+  background: linear-gradient(90deg, #9aa0a6 0%, #9aa0a6 35%, #000a14 50%, #9aa0a6 65%, #9aa0a6 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: os-shimmer 1.8s linear infinite;
+}
+@keyframes os-pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
+.os-pop { animation: os-pop .25s cubic-bezier(.2,.8,.2,1) both; transform-origin: top left; }

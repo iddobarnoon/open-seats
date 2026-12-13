@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useState, type ReactNode } from "react";
 import { buttonClass, ClassTile, Live, Simulated } from "@/components/ui";
 import {
-  CategoryGlyph, IconArrowUpRight, IconBell, IconCalendar, IconHome, IconMic, IconPin, IconPlus, IconStore,
+  CategoryGlyph, IconArrowUpRight, IconBell, IconHome, IconMic, IconPin, IconPlus, IconStore,
 } from "@/components/icons";
 import { pts, usd } from "@/lib/time";
 
@@ -42,30 +42,35 @@ const RAIL: RailItem[] = [
   { href: "/partner", label: "Studio dashboard", Icon: IconStore, match: (p) => p.startsWith("/partner") },
 ];
 
-export function Rail({ items = RAIL, avatar = "ME", avatarTitle = "Simulated member" }: { items?: RailItem[]; avatar?: string; avatarTitle?: string }) {
+export function Rail({ items = RAIL, avatar = "ME", avatarTitle = "Simulated member", expandable = false }: { items?: RailItem[]; avatar?: string; avatarTitle?: string; expandable?: boolean }) {
   const path = usePathname();
+  // Expandable: the rail opens over the page on hover or keyboard focus and shows each label (2026-12-13 review: "sidebar should open").
+  const wide = expandable ? "group/rail transition-[width,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:w-60 hover:shadow-[0_16px_48px_rgba(0,10,20,0.12)] focus-within:w-60 focus-within:shadow-[0_16px_48px_rgba(0,10,20,0.12)]" : "";
+  const label = expandable ? "whitespace-nowrap text-[14px] font-medium opacity-0 transition-opacity duration-200 group-hover/rail:opacity-100 group-focus-within/rail:opacity-100" : "sr-only";
   return (
-    <nav aria-label="Main" className="fixed inset-y-0 left-0 z-30 hidden w-20 flex-col items-center border-r border-hairline bg-surface py-6 md:flex">
-      <Link href="/" aria-label="Open Seats home" className="grid h-9 w-9 grid-cols-2 gap-[2px] border-2 border-ink p-[2px]">
+    <nav aria-label="Main" className={`fixed inset-y-0 left-0 z-30 hidden w-20 flex-col overflow-hidden border-r border-hairline bg-surface py-6 md:flex ${wide}`}>
+      <Link href="/" aria-label="Open Seats home" className="ml-[22px] grid h-9 w-9 shrink-0 grid-cols-2 gap-[2px] border-2 border-ink p-[2px]">
         <span className="bg-ink" /><span /><span /><span className="bg-ink" />
       </Link>
-      <div className="mt-24 flex flex-col items-center gap-3">
-        {items.map(({ href, label, Icon, match, group, locked }, i) => (
+      <div className="mt-20 flex flex-col gap-2 px-[18px]">
+        {items.map(({ href, label: name, Icon, match, group, locked }, i) => (
           <Fragment key={href}>
-          {i > 0 && group !== items[i - 1]?.group && <span aria-hidden className="mt-2 w-10 border-t border-hairline" />}
+          {i > 0 && group !== items[i - 1]?.group && <span aria-hidden className="my-1 w-full border-t border-hairline" />}
           {group && group !== items[i - 1]?.group && (
-            <span className="w-[72px] text-center text-[11px] font-[460] leading-[1.2] text-muted">{group}</span>
+            <span className={`h-4 pl-1 text-[11px] font-medium leading-4 text-muted ${expandable ? "w-[200px] whitespace-nowrap" : "w-11 text-center"}`}>{expandable ? group : ""}</span>
           )}
-          <Link href={href} aria-label={`${label}${group ? ` (${group})` : ""}${locked ? ", for Bilt partners" : ""}`} title={`${group ? `${group}: ` : ""}${label}${locked ? " · for Bilt partners" : ""}`}
-            className={`${locked ? "opacity-40" : ""} grid h-11 w-11 place-items-center rounded-full transition-colors duration-200 ${match(path) ? "bg-secondary text-ink" : "text-primary hover:bg-secondary"}`}>
-            <Icon />
+          <Link href={href} aria-label={`${name}${group ? ` (${group})` : ""}${locked ? ", with Neighborhood OS" : ""}`} title={`${group ? `${group}: ` : ""}${name}${locked ? " · with Neighborhood OS" : ""}`}
+            className={`${locked ? "opacity-40" : ""} flex h-11 shrink-0 items-center gap-3 rounded-full px-[11px] transition-colors duration-200 ${expandable ? "w-11 group-hover/rail:w-[200px] group-focus-within/rail:w-[200px]" : "w-11"} ${match(path) ? "bg-secondary text-ink" : "text-primary hover:bg-secondary"}`}>
+            <span className="shrink-0"><Icon /></span><span className={label}>{name}</span>
           </Link>
           </Fragment>
         ))}
       </div>
-      <div className="mt-auto flex flex-col items-center gap-3">
-        <span title="This week" className="grid h-12 w-12 place-items-center rounded-full bg-secondary text-primary"><IconCalendar /></span>
-        <span title={avatarTitle} className="grid h-12 w-12 place-items-center rounded-full bg-secondary text-[17px] font-[460] text-ink">{avatar}</span>
+      <div className="mt-auto flex flex-col gap-3 px-4">
+        <span title={avatarTitle} className="flex items-center gap-3">
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-secondary text-[16px] font-medium text-ink">{avatar}</span>
+          <span className={`${label} truncate`}>{avatarTitle}</span>
+        </span>
       </div>
     </nav>
   );

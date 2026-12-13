@@ -197,3 +197,62 @@ function ruleQuery(q: string): ParsedQuery {
     timeOfDay: /morning/.test(s) ? "morning" : /afternoon/.test(s) ? "afternoon" : /evening|tonight|night/.test(s) ? "evening" : "any",
   };
 }
+
+// ---------- Partner: a pattern the owner describes → a rule set ----------
+
+export type PatternClass = { key: string; label: string; avgFillPct: number | null; onOpenSeats: boolean };
+export type PatternStandard = { floorUsd: number; releaseWindowHours: number; maxSeats: number; releaseBelowPct: number };
+export type InterpretedPattern = {
+  name: string; keys: string[]; observation: string; why: string;
+  floorUsd?: number; releaseWindowHours?: number; maxSeats?: number; releaseBelowPct?: number; by: "claude";
+  lean?: "quiet" | "busy";
+};
+
+/**
+ * Read what the owner sees ("Sunday evenings never fill, open them earlier") and pick the
+ * classes it means plus any rule values it names. Null without a key or on failure; the
+ * caller falls back to keyword matching. Numbers are checked against limits by the caller.
+ */
+export async function interpretPattern(text: string, classes: PatternClass[], standard: PatternStandard): Promise<InterpretedPattern | { question: string } | null> {
+  const schema = z.object({
+    clear: z.boolean(),
+    question: z.string(),
+    name: z.string(),
+    classKeys: z.array(z.string()),
+    observation: z.string(),
+    why: z.string(),
+    floorUsd: z.number().nullable(),
+    releaseWindowHours: z.number().nullable(),
+    maxSeats: z.number().nullable(),
+    releaseBelowPct: z.number().nullable(),
+    lean: z.enum(["quiet", "busy", "neither"]),
+  });
+  const out = await parse(
+    schema,
+    "A studio owner describes a pattern in their weekly classes that they want Open Seats (discounted last-minute seats " +
+      "for Bilt members) to handle differently. Pick the classes they mean from the list, by key, and set up a rule set for them.\n" +
+      "Rules: floorUsd = lowest a seat can go, in dollars. releaseWindowHours = how long before class seats go on sale (2-168). " +
+      "maxSeats = most seats per class at the Open Seats price (1-20). releaseBelowPct = only release seats while the class is " +
+      "less full than this percent (30-100).\n" +
+      "lean: \"quiet\" if the owner says these classes struggle to fill, \"busy\" if they say they sell out, else \"neither\".\n" +
+      "Set a rule only if the owner asked for it or the pattern clearly calls for it (\"needs more time to sell\" → a longer " +
+      "window; \"don't undercut regulars\" → fewer seats or a higher floor). Leave the rest null; they'll be worked out from the " +
+      "classes' fill. Use only numbers the owner gave or that follow directly from what they said.\n" +
+      "name: 2-3 words, sentence case, naming the classes (\"Sunday evenings\"). observation: one line under 10 words with the " +
+      "classes' real fill (\"Usually 40% full, and slower in winter.\"); the card already shows which classes and the rules, so don't list them. why: one sentence on why the rules fit. Speak to the owner as \"your\".\n" +
+      "If you can't tell which classes they mean, set clear=false and ask one short question; otherwise question is \"\".",
+    `Standard rules now: ${JSON.stringify(standard)}\n\nClasses (key | when and title | usual fill | on Open Seats):\n` +
+      classes.map((c) => `${c.key} | ${c.label} | ${c.avgFillPct == null ? "new" : `${c.avgFillPct}%`} | ${c.onOpenSeats ? "yes" : "no"}`).join("\n") +
+      `\n\nOwner: ${text}`,
+  );
+  if (!out) return null;
+  if (!out.clear) return { question: out.question || "Which classes do you mean?" };
+  return {
+    by: "claude", name: out.name, keys: out.classKeys, observation: out.observation, why: out.why,
+    ...(out.floorUsd != null ? { floorUsd: out.floorUsd } : {}),
+    ...(out.releaseWindowHours != null ? { releaseWindowHours: out.releaseWindowHours } : {}),
+    ...(out.maxSeats != null ? { maxSeats: out.maxSeats } : {}),
+    ...(out.releaseBelowPct != null ? { releaseBelowPct: out.releaseBelowPct } : {}),
+    ...(out.lean !== "neither" ? { lean: out.lean } : {}),
+  };
+}

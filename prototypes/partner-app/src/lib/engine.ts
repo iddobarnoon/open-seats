@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, gte, lt, desc, inArray } from "drizzle-orm";
 import crypto from "node:crypto";
 import { db, studios, classSessions, demandSignals, recommendations, listings } from "@/db";
-import { rulesOf, pointsAt, quoteSeat, offeredSlots, weeklySlots } from "./pricing";
+import { rulesOf, pointsAt, quoteSeat, planOf, rulesFor, weeklySlots } from "./pricing";
 import { DAY_NAMES, hourLabel, nyParts, whenLabel, POINT_VALUE_USD, pointsToUsd, pts, usd } from "./time";
 import { phraseRecommendations } from "./claude";
 
@@ -113,21 +113,22 @@ export function computeRecommendations(studio: Studio, now = new Date()): Draft[
     db.select({ sid: listings.sessionId }).from(listings).where(inArray(listings.status, ["live", "sold-out", "approved"])).all().map((r) => r.sid),
   );
   // Only seats inside the owner's release window, outside never-release times.
-  const rules = rulesOf(studio);
-  const offered = new Set(offeredSlots(studio, weeklySlots(all, now)));
+  // Each class follows its own rule set (and any tweaks the owner made for it).
+  const plan = planOf(studio, weeklySlots(all, now));
+  const offered = new Set(plan.slots);
   const fillCandidates = all
     .filter((s) => offered.has(s.slotKey))
-    .map((s) => ({ s, f: forecastSession(s, all, now) }))
-    .map((x) => ({ ...x, q: quoteSeat(rules, x.s, x.f.fill, now) }))
+    .map((s) => ({ s, f: forecastSession(s, all, now), rules: rulesFor(plan, s.slotKey) }))
+    .map((x) => ({ ...x, q: quoteSeat(x.rules, x.s, x.f.fill, now) }))
     .filter(({ s, f, q }) => q.state === "on-sale" && f.fill < FILL_THRESHOLD && !liveSessionIds.has(s.id))
     .sort((a, b) => a.f.fill - b.f.fill);
   const best = fillCandidates[0];
   if (best) {
-    const { s, f, q } = best;
+    const { s, f, q, rules } = best;
     const expectedSeats = Math.round(f.fill * s.capacity);
     // Never post past the owner's release-below cap.
     const underCap = Math.ceil(s.capacity * rules.releaseBelowPct) - s.booked;
-    const seats = Math.max(1, Math.min(studio.maxDiscountSeatsPerClass, underCap, s.capacity - Math.max(expectedSeats, s.booked)));
+    const seats = Math.max(1, Math.min(rules.maxSeats, underCap, s.capacity - Math.max(expectedSeats, s.booked)));
     const price = q.points;
     const priceUsd = q.usd;
     const impact = Math.round(seats * priceUsd);
@@ -143,7 +144,7 @@ export function computeRecommendations(studio: Studio, now = new Date()): Draft[
         seats, pointsPrice: price, priceUsd, forecastPct: Math.round(f.fill * 100), sessionTitle: s.title,
         bonusPct: q.bonusPct, offPct: q.offPct,
         startsAt: s.startsAt, cashPrice: s.cashPrice, capacity: s.capacity, booked: s.booked,
-        maxSeats: Math.min(studio.maxDiscountSeatsPerClass, s.capacity - s.booked), minPointsPrice: studio.minPointsPrice,
+        maxSeats: Math.min(rules.maxSeats, s.capacity - s.booked), minPointsPrice: Math.min(rules.floorPoints, Math.round(s.cashPrice / POINT_VALUE_USD / 100) * 100),
         maxPointsPrice: Math.round(s.cashPrice / POINT_VALUE_USD),
       },
     });

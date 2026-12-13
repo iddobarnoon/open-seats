@@ -20,7 +20,7 @@ type Data = {
 
 const TENDER = [
   { key: "points", label: "Points", color: "#202223" },
-  { key: "biltCash", label: "Bilt Cash", color: "#6e7024" },
+  { key: "biltCash", label: "Bilt Cash", color: "#1f7a4d" },
   { key: "card", label: "Card", color: "#ced0d2" },
 ];
 
@@ -31,7 +31,7 @@ export default function Reports({ studioId }: { studioId: string }) {
 
   return (
     <section className="flex flex-col gap-6">
-      <SectionTitle eyebrow="Open Seats" title="Reports" sub="What your empty seats earned once you offered them to Bilt members" />
+      <SectionTitle eyebrow="Open Seats" title="Reports" sub="What Open Seats has done for you so far." />
 
       <div className={`${card} grid grid-cols-2 gap-6 p-7 md:grid-cols-4`}>
         <Stat label="Open Seats revenue, all time" value={usd(Math.round(d.totals.revenue))} />
@@ -42,12 +42,11 @@ export default function Reports({ studioId }: { studioId: string }) {
 
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className={`${card} p-7`}>
-          <CardTitle>Revenue by week</CardTitle>
+          <CardTitle sub="What Open Seats earned you each week.">Revenue by week</CardTitle>
           <Bars data={d.weekly.map((w) => ({ label: w.label, value: w.usd }))} format={(n) => (n ? usd(Math.round(n)) : "")} label="Open Seats revenue by week" highlightLast />
-          <p className="mt-2 t-label text-muted">Week starting. Latest week in dark.</p>
         </div>
         <div className={`${card} p-7`}>
-          <CardTitle>How members paid</CardTitle>
+          <CardTitle sub="Points, Bilt Cash or card: Bilt pays you the same either way.">How members paid</CardTitle>
           <StackBar parts={TENDER.map((t) => ({ label: t.label, value: d.tender[t.key] ?? 0, color: t.color }))} height={18} />
           <div className="mt-6 flex flex-col gap-4">
             {TENDER.map((t) => (
@@ -64,7 +63,7 @@ export default function Reports({ studioId }: { studioId: string }) {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className={`${card} p-7`}>
-          <CardTitle right={<Simulated what="Seeded history" />}>Fill rate by class, last 6 weeks</CardTitle>
+          <CardTitle sub="How full each class was. Low bars are the classes to put on Open Seats." right={<Simulated what="Seeded history" />}>Fill rate by class, last 6 weeks</CardTitle>
           <div className="flex flex-col gap-5">
             {d.classes.map((c) => (
               <div key={c.title} className="flex flex-col gap-2">
@@ -80,13 +79,13 @@ export default function Reports({ studioId }: { studioId: string }) {
           <Legend items={[{ label: "Under 60%: Open Seats steps in", color: "#a65b2a" }, { label: "60% target", color: "#9a9c9e" }]} />
         </div>
         <div className={`${card} p-7`}>
-          <CardTitle right={<Simulated what="Seeded history" />}>Before and after Open Seats</CardTitle>
+          <CardTitle sub="One weekly class, before you posted seats and since." right={<Simulated what="Seeded history" />}>Before and after Open Seats</CardTitle>
           {d.fill.slot ? <FillChart slot={d.fill.slot} /> : <p className="t-body text-muted">Post seats to see before and after for that class.</p>}
         </div>
       </div>
 
       <div className={`${card} p-7`}>
-        <CardTitle>Open Seats drops</CardTitle>
+        <CardTitle sub="Each time you put empty seats on sale, and how many sold.">Open Seats drops</CardTitle>
         {d.fill.listings.length === 0 ? <p className="t-body text-muted">No drops yet.</p> : (
           <div className="flex flex-col">
             {d.fill.listings.map((l, i) => (
@@ -117,8 +116,8 @@ function Competitors({ list }: { list: Competitor[] }) {
 
   return (
     <div className={`${card} p-7`}>
-      <CardTitle right={<Simulated what="Nearby studios partly simulated" />}>Competitor analysis</CardTitle>
-      <p className="-mt-2 mb-6 t-body text-muted">Studios in your category within about a mile. Fill rate against drop-in price; you&apos;re the dark dot.</p>
+      <CardTitle ask="How do I compare to studios nearby? Is my pricing competitive with ClassPass?" right={<Simulated what="Nearby studios partly simulated" />} sub="How full studios near you are, and what they charge.">Competitor analysis</CardTitle>
+      <p className="-mt-2 mb-6 t-body text-muted">Studios within a mile. You&apos;re the dark dot.</p>
       <div className="grid gap-8 lg:grid-cols-[1fr_1.1fr]">
         <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Competitors: fill rate against price">
           {[0, 50, 100].map((g) => (
@@ -127,7 +126,7 @@ function Competitors({ list }: { list: Competitor[] }) {
           <text x={W - 8} y={H - 8} fontSize={11} textAnchor="end" fill={MUTED}>Drop-in price →</text>
           {list.map((c) => (
             <g key={c.name}>
-              <circle cx={x(c.avgPrice)} cy={y(c.fillPct)} r={c.you ? 9 : 7} fill={c.you ? INK : c.biltPartner ? "#6e7024" : SOFT} stroke="#fff" strokeWidth={2} />
+              <circle cx={x(c.avgPrice)} cy={y(c.fillPct)} r={c.you ? 9 : 7} fill={c.you ? INK : c.biltPartner ? "#1f7a4d" : SOFT} stroke="#fff" strokeWidth={2} />
               <text x={x(c.avgPrice)} y={y(c.fillPct) - 13} fontSize={11} textAnchor="middle" fill={c.you ? INK : MUTED}>{c.you ? "You" : c.name.split(" ")[0]}</text>
             </g>
           ))}
@@ -152,7 +151,7 @@ function Competitors({ list }: { list: Competitor[] }) {
           ))}
         </div>
       </div>
-      <Legend items={[{ label: "You", color: INK }, { label: "Bilt partner", color: "#6e7024" }, { label: "Not on Bilt", color: SOFT }]} />
+      <Legend items={[{ label: "You", color: INK }, { label: "Bilt partner", color: "#1f7a4d" }, { label: "Not on Bilt", color: SOFT }]} />
     </div>
   );
 }

@@ -1,19 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Badge, Button, buttonClass, ClassTile, Simulated } from "@/components/ui";
-import { IconBolt, IconChart, IconChevron, IconHome, IconMessage, IconSpark, IconTag, IconUser } from "@/components/icons";
+import { Badge, Button, buttonClass, Simulated } from "@/components/ui";
+import { IconBell, IconBolt, IconChart, IconChevron, IconHome, IconMessage, IconTag, IconUsers } from "@/components/icons";
 import { MemberFrame, Rail, type RailItem } from "@/app/member/shared";
-import { usd, whenLabel } from "@/lib/time";
-import { card, DailyBars, Delta, Meter, MetricWidget, Money, StackBar } from "./kit";
+import { usd } from "@/lib/time";
+import { card, DailyBars, DateRangeChip, Delta, Meter, MetricWidget, Money, OccupancyGrid, StackBar, useInsights, type OccupancyDay } from "./kit";
+import { NextWeekSchedule, type ScheduleSuggestion } from "./tabs/Demand";
 import Reports from "./tabs/Reports";
-import Crm from "./tabs/Crm";
 import Marketing from "./tabs/Marketing";
-import Concierge from "./tabs/Concierge";
+import Concierge, { ConciergeDrawer } from "./tabs/Concierge";
+import { AskConcierge, ConciergeProvider } from "./concierge-context";
 import OpenSeats from "./tabs/OpenSeats";
 import NeighborhoodOsUpsell from "./tabs/NeighborhoodOsUpsell";
+import Guests from "./tabs/Guests";
 
 type Studio = { id: string; name: string; category: string; neighborhood: string; isBiltPartner: boolean; hasNeighborhoodOs: boolean };
 type Rec = {
@@ -27,7 +29,7 @@ type NextClass = {
 };
 type Overview = {
   revenue30: number; revenuePrev30: number; seats30: number; newCustomers30: number; cumulative: number[];
-  days: number; drops30: number; posted30: number; sold30: number; daily: number[];
+  days: number; drops30: number; posted30: number; sold30: number; daily: number[]; occupancy: OccupancyDay[];
   prev: { seats: number; drops: number; posted: number; sold: number };
   projection: { pace: number; postedUnsold: number; pendingUsd: number; total: number }; next3: NextClass[];
 };
@@ -36,15 +38,17 @@ type Home = {
   expiringBiltCashUsd: number; recommendations: Rec[]; sms: Sms[]; claudeEnabled: boolean; overview: Overview | null;
 };
 const OS = "Open Seats", NOS = "Neighborhood OS";
-// The three onboarding stories, one seeded studio each.
+// The three demo stories, one seeded studio each. A merchant never picks their tier, so these sit in one quiet
+// "Demo" dropdown at the top right instead of tabs (2026-12-13 review).
 const STORIES = [
   { id: "studio_kitchen", label: "New to Open Seats" },
   { id: "studio_inkpress", label: "Open Seats" },
   { id: "studio_kiln", label: "Open Seats + Neighborhood OS" },
 ];
-export type Tab = "home" | "reports" | "crm" | "marketing" | "open-seats" | "concierge";
+export type Tab = "home" | "reports" | "crm" | "marketing" | "open-seats" | "concierge" | "demand" | "guests";
+const NOS_TABS: Tab[] = ["crm", "marketing", "demand", "guests"];
 
-const PATH: Record<Tab, string> = { home: "/partner", reports: "/partner/reports", crm: "/partner/crm", marketing: "/partner/marketing", "open-seats": "/partner/open-seats", concierge: "/partner/concierge" };
+const PATH: Record<Tab, string> = { home: "/partner", reports: "/partner/reports", crm: "/partner/crm", marketing: "/partner/marketing", "open-seats": "/partner/open-seats", concierge: "/partner/concierge", demand: "/partner/demand", guests: "/partner/guests" };
 
 export default function PartnerApp({ studioId, tab }: { studioId: string; tab: Tab }) {
   const router = useRouter();
@@ -76,126 +80,118 @@ export default function PartnerApp({ studioId, tab }: { studioId: string; tab: T
     { href: `${PATH.home}${q}`, label: "Home", Icon: IconHome, match: (p) => p === "/partner", group: OS },
     { href: `${PATH["open-seats"]}${q}`, label: "Open seats", Icon: IconTag, match: (p) => p.startsWith("/partner/open-seats"), group: OS },
     { href: `${PATH.reports}${q}`, label: "Reports", Icon: IconChart, match: (p) => p.startsWith("/partner/reports"), group: OS },
-    { href: `${PATH.crm}${q}`, label: "CRM", Icon: IconUser, match: (p) => p.startsWith("/partner/crm"), group: NOS, locked: !hasNos },
-    { href: `${PATH.marketing}${q}`, label: "Marketing & automations", Icon: IconBolt, match: (p) => p.startsWith("/partner/marketing"), group: NOS, locked: !hasNos },
-    { href: `${PATH.concierge}${q}`, label: "Concierge", Icon: IconSpark, match: (p) => p.startsWith("/partner/concierge") },
+    // Neighborhood OS: the CRM is its home; Marketing holds campaigns, automations and demand insights.
+    // The older /partner/guests and /partner/demand links still land on these two pages.
+    { href: `${PATH.crm}${q}`, label: "Guests", Icon: IconUsers, match: (p) => p.startsWith("/partner/crm") || p.startsWith("/partner/guests"), group: NOS, locked: !hasNos },
+    { href: `${PATH.marketing}${q}`, label: "Marketing", Icon: IconBolt, match: (p) => p.startsWith("/partner/marketing") || p.startsWith("/partner/demand"), group: NOS, locked: !hasNos },
+    { href: `${PATH.concierge}${q}`, label: "Concierge", Icon: IconBell, match: (p) => p.startsWith("/partner/concierge") },
   ];
   const initials = (current?.name ?? "OS").split(/\s+/).filter((w) => /^[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
   const picker = (
     <span className="relative inline-flex max-w-full items-center">
-      <select id="studio" aria-label="Studio" value={studioId} onChange={(e) => router.push(`${PATH[tab]}?studio=${e.target.value}`)}
-        className="h-11 max-w-full min-w-0 appearance-none rounded-full border border-hairline bg-surface pl-5 pr-10 text-[16px] text-ink outline-none hover:bg-secondary">
-        {studios.map((s) => <option key={s.id} value={s.id}>{s.name}{!s.isBiltPartner ? " (not on Open Seats)" : s.hasNeighborhoodOs ? "" : " (Open Seats only)"}</option>)}
+      <select id="studio" aria-label="Demo view" value={studioId} onChange={(e) => router.push(`${PATH[tab]}?studio=${e.target.value}`)}
+        className="h-10 max-w-[280px] min-w-0 appearance-none truncate rounded-full border border-hairline bg-surface pl-4 pr-9 text-[14px] font-medium text-ink outline-none hover:border-[#b3b7bb]">
+        <optgroup label="Demo stories">
+          {STORIES.map((st) => <option key={st.id} value={st.id}>Demo: {st.label}</option>)}
+        </optgroup>
+        <optgroup label="Other studios">
+          {studios.filter((s) => !STORIES.some((st) => st.id === s.id)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </optgroup>
       </select>
-      <span aria-hidden className="pointer-events-none absolute right-4 text-muted">▾</span>
+      <span aria-hidden className="pointer-events-none absolute right-3.5 text-[12px] text-muted">▾</span>
     </span>
   );
 
-
   return (
-    <MemberFrame rail={<Rail items={items} avatar={initials} avatarTitle={current?.name ?? "Studio"} />}>
-      <main className={`mx-auto flex w-full flex-col gap-12 px-6 pb-24 pt-14 max-w-[1180px]`}>
-        <nav aria-label="Demo story" className="-mb-6 flex flex-wrap gap-1.5">
-          {STORIES.map((st) => (
-            <Link key={st.id} href={`${PATH[tab]}?studio=${st.id}`} aria-current={st.id === studioId ? "page" : undefined}
-              className={`inline-flex h-9 items-center rounded-full px-4 text-[15px] ${st.id === studioId ? "bg-primary text-on-primary" : "bg-secondary text-ink hover:bg-secondary-hover"}`}>
-              {st.label}
-            </Link>
-          ))}
-        </nav>
-        <header className="flex flex-wrap items-center gap-3">
+    <ConciergeProvider key={studioId} studioId={studioId} inline={tab === "concierge"}>
+    <MemberFrame rail={<Rail items={items} avatar={initials} avatarTitle={current?.name ?? "Studio"} expandable />}>
+      <main className={`mx-auto flex w-full flex-col gap-10 px-6 pb-24 pt-8 max-w-[1180px]`}>
+        <header className="-mb-4 flex flex-wrap items-center justify-end gap-3">
+          {current && !current.isBiltPartner && <Badge>Not on Open Seats yet</Badge>}
           {picker}
-          {current && (!current.isBiltPartner ? <Badge>Not on Open Seats yet</Badge> : current.hasNeighborhoodOs ? <Badge tone="dark">Bilt partner</Badge> : <Badge>Open Seats partner</Badge>)}
-          <Simulated what="Simulated studio data" />
         </header>
         {!isPartner ? (
           <AcquisitionPreview studioId={studioId} />
         ) : tab === "home" ? (
           error ? <p className="t-body text-warning">{error}</p>
             : !home?.overview ? <p className="t-body text-muted">Running the forecast…</p>
-            : <HomeTab home={home} overview={home.overview} reload={load} category={current?.category ?? "fitness"} q={q} hasNos={hasNos} days={days} setDays={setDays} />
+            : <HomeTab studioId={studioId} home={home} overview={home.overview} q={q} hasNos={hasNos} days={days} setDays={setDays} />
         ) : tab === "reports" ? <Reports studioId={studioId} />
-          : (tab === "crm" || tab === "marketing") && !hasNos ? <NeighborhoodOsUpsell key={studioId} studioId={studioId} focus={tab} />
-          : tab === "crm" ? <Crm studioId={studioId} />
-          : tab === "marketing" ? <Marketing studioId={studioId} />
+          : NOS_TABS.includes(tab) && !hasNos ? <NeighborhoodOsUpsell key={studioId} studioId={studioId} focus={tab === "demand" || tab === "guests" || tab === "marketing" ? tab : "crm"} />
+          : tab === "crm" || tab === "guests" ? <Guests key={studioId} studioId={studioId} />
+          : tab === "marketing" || tab === "demand" ? <Marketing key={studioId} studioId={studioId} q={q} initialView="demand" />
           : tab === "open-seats" ? <OpenSeats key={studioId} studioId={studioId} />
-          : <Concierge key={studioId} studioId={studioId} studioName={current?.name ?? "your studio"} hasNos={hasNos} />}
+          : <Concierge studioName={current?.name ?? "your studio"} hasNos={hasNos} />}
+        <footer className="mt-4 flex flex-wrap items-center gap-2 border-t border-hairline pt-6">
+          <Simulated what="Simulated studio data" />
+          <span className="t-label text-subtle">Hackathon prototype. Studios, classes and demand are seeded.</span>
+        </footer>
       </main>
     </MemberFrame>
+    {tab !== "concierge" && <ConciergeDrawer studioName={current?.name ?? "your studio"} hasNos={hasNos} fullHref={`${PATH.concierge}${q}`} />}
+    </ConciergeProvider>
   );
 }
 
 // ---------------- Home ----------------
 
-const DAYS = [7, 30, 90] as const;
-type Days = (typeof DAYS)[number];
+type Days = number;
 
-function HomeTab({ home, overview: o, reload, category, q, hasNos, days, setDays }: {
-  home: Home; overview: Overview; reload: (regenerate?: boolean) => void; category: string; q: string; hasNos: boolean; days: Days; setDays: (d: Days) => void;
+function HomeTab({ studioId, home, overview: o, q, hasNos, days, setDays }: {
+  studioId: string; home: Home; overview: Overview; q: string; hasNos: boolean; days: Days; setDays: (d: Days) => void;
 }) {
-  const recs = home.recommendations;
-  const pending = recs.filter((r) => r.status === "pending");
-  const byId = new Map(recs.map((r) => [r.id, r]));
-  const other = pending.filter((r) => !o.next3.some((c) => c.recId === r.id));
   const sellThrough = o.posted30 ? Math.round((o.sold30 / o.posted30) * 100) : 0;
   const prevSellThrough = o.prev.posted ? Math.round((o.prev.sold / o.prev.posted) * 100) : 0;
   const vsLabel = `vs the ${o.days} days before`;
   const parts = [
-    { label: "At current pace", value: o.projection.pace, color: "#202223" },
-    { label: "Posted", value: o.projection.postedUnsold, color: "#6e7024" },
-    { label: "Waiting on you", value: o.projection.pendingUsd, color: "#ced0d2" },
+    { label: "At current pace", value: o.projection.pace, color: "#000a14" },
+    { label: "Posted", value: o.projection.postedUnsold, color: "#2f6aa3" },
+    { label: "Waiting on you", value: o.projection.pendingUsd, color: "#99d5ff" },
   ];
 
   return (
     <>
-      {/* Hero: who, what to do, and the one number */}
-      <section className="grid items-end gap-8 lg:grid-cols-[1fr_400px]">
-        <div className="flex flex-col gap-6">
-          <div>
+      {/* Hero: the studio first, then the window, then the one number (2026-12-13 review). */}
+      <section className="grid items-stretch gap-6 lg:grid-cols-[1fr_400px]">
+        <div className="flex flex-col justify-between gap-6">
+          <div className="flex flex-col gap-4">
+            <h1 className="t-h1 text-ink">{home.studio.name}</h1>
             <div className="flex flex-wrap items-center gap-3">
-              <p className="t-lead">Your empty seats, last</p>
-              <div role="radiogroup" aria-label="Timescale" className="inline-flex rounded-full bg-secondary p-1">
-                {DAYS.map((d) => (
-                  <button key={d} role="radio" aria-checked={d === days} onClick={() => setDays(d)}
-                    className={`h-8 rounded-full px-3.5 text-[14px] tabular-nums ${d === days ? "bg-surface text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-muted hover:text-ink"}`}>
-                    {d} days
-                  </button>
-                ))}
-              </div>
+              <p className="t-small text-muted">Your empty seats over</p>
+              <DateRangeChip days={days} onChange={setDays} />
             </div>
-            <h1 className="mt-1 t-display text-ink">{home.studio.name}</h1>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Link href={`/partner/open-seats${q}`} className={buttonClass("primary", "lg")}><IconTag size={18} />Post seats</Link>
-            <Link href={`/partner/concierge${q}`} className={buttonClass("secondary", "lg")}><IconSpark size={18} />Ask the concierge</Link>
+            <Link href={`/partner/open-seats${q}`} className={buttonClass("primary", "lg")}><IconTag size={16} />Post seats</Link>
+            <AskConcierge prompt="What needs me before my next classes?" label="Ask the concierge" size="lg" />
           </div>
         </div>
-        <div className="relative pt-4">
-          <span aria-hidden className={`absolute inset-x-8 top-0 h-10 ${card} bg-secondary`} />
-          <span aria-hidden className={`absolute inset-x-4 top-2 h-10 ${card}`} />
-          <div className={`mo-slide-up relative ${card} flex flex-col gap-4 p-7`}>
-            <span className="t-small text-muted">Open Seats revenue</span>
-            <Money value={o.revenue30} className="text-[52px] tracking-[-2px]" />
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="positive">{o.seats30} empty seats sold</Badge>
-              <Delta now={o.revenue30} prev={o.revenuePrev30} label={vsLabel} />
-            </div>
+        <div className="mo-slide-up relative flex flex-col gap-4 overflow-hidden rounded-[24px] border border-sky bg-[linear-gradient(160deg,#e6f4ff_0%,#f4faff_55%,#ffffff_100%)] p-7">
+          <span aria-hidden className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-sky/40 blur-2xl" />
+          <span className="relative t-small font-medium text-blue">Open Seats revenue</span>
+          <Money value={o.revenue30} countUp className="relative text-[48px] font-medium tracking-[-1.5px] tabular-nums" />
+          <div className="relative flex flex-wrap items-center gap-2">
+            <span className="inline-flex h-6 items-center rounded-full bg-surface px-2.5 t-label text-ink">{o.seats30} empty seats sold</span>
+            <Delta now={o.revenue30} prev={o.revenuePrev30} label={vsLabel} />
           </div>
         </div>
       </section>
+
+      {/* Suggestions: classes to add, move or pause next week */}
+      {hasNos ? <ScheduleIdeas studioId={studioId} q={q} /> : <ScheduleIdeasLocked studioId={studioId} q={q} />}
 
       {/* Overview chart + four metrics */}
       <section className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
         <div className={`${card} flex flex-col gap-6 p-7`}>
           <div className="flex items-start justify-between gap-4">
             <div className="flex flex-col gap-3">
-              <span className="text-[17px] font-[460] tracking-[-0.2px] text-ink">Revenue by day</span>
-              <span className="flex items-baseline gap-2"><Money value={o.revenue30 / o.days} className="text-[40px] tracking-[-1.5px]" /><span className="t-small text-muted">a day on average</span></span>
+              <span className="flex items-center gap-1 text-[17px] font-[460] tracking-[-0.2px] text-ink">Revenue by day</span>
+              <span className="flex items-baseline gap-2"><Money value={o.revenue30 / o.days} className="text-[40px] tracking-[-1.5px]" /><span className="t-small text-muted">a day</span></span>
             </div>
             <Link href={`/partner/reports${q}`} className="t-small text-muted underline-offset-4 hover:underline">Reports</Link>
           </div>
-          <DailyBars values={o.daily} endDate={new Date()} format={(n) => usd(Math.round(n))} label="Open Seats revenue by day, last 30 days" />
+          <DailyBars values={o.daily} endDate={new Date()} format={(n) => usd(Math.round(n))} label={`Open Seats revenue by day, last ${o.days} days`} />
         </div>
         <div className="grid grid-cols-2 gap-4">
           <MetricWidget title="Seats posted" value={o.posted30} sub={`in ${o.drops30} drop${o.drops30 === 1 ? "" : "s"}`}><Delta now={o.posted30} prev={o.prev.posted} label={vsLabel} /></MetricWidget>
@@ -204,206 +200,57 @@ function HomeTab({ home, overview: o, reload, category, q, hasNos, days, setDays
             <Meter pct={sellThrough} />
             <Delta now={sellThrough} prev={prevSellThrough} label={vsLabel} />
           </MetricWidget>
-          <MetricWidget title="Next 30 days" value={usd(Math.round(o.projection.total))} sub={`${usd(Math.round(o.projection.pendingUsd))} waiting on you`}>
+          <MetricWidget title="Next 30 days" value={usd(Math.round(o.projection.total))}>
             <StackBar parts={parts} height={8} />
           </MetricWidget>
         </div>
       </section>
 
-      {/* Seats to fill + side widgets */}
-      <section className="grid items-start gap-4 lg:grid-cols-[1.35fr_1fr]">
-        <div className={`${card} flex flex-col p-7`}>
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-[17px] font-[460] tracking-[-0.2px] text-ink">Seats to fill</span>
-            <button onClick={() => reload(true)} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-secondary px-4 t-small text-ink hover:bg-secondary-hover"><IconSpark size={16} />Re-run forecast</button>
-          </div>
-          <SeatRows classes={o.next3} recs={byId} category={category} q={q} reload={reload} />
-          {other.length > 0 && (
-            <div className="mt-6 flex flex-col gap-3">
-              <span className="t-small text-muted">Also waiting on you</span>
-              {other.map((r) => <RecCard key={r.id} rec={r} onDone={() => reload()} compact />)}
-            </div>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-4">
-          <div className={`${card} flex flex-col gap-3 p-6`}>
-            <div className="flex items-start justify-between gap-3">
-              <span className="text-[17px] font-[460] tracking-[-0.2px] text-ink">Demand nearby</span>
-            </div>
-            <Money value={home.expiringBiltCashUsd} className="mt-4 text-[40px] tracking-[-1.5px]" />
-            <span className="t-small text-muted">Bilt Cash expiring within a mile this month</span>
-            <span className="self-start"><Simulated what="Simulated demand signals" /></span>
-          </div>
-          <Link href={`/partner/crm${q}`} className={`lift ${card} flex flex-col gap-3 p-6`}>
-            <div className="flex items-start justify-between gap-3">
-              <span className="text-[17px] font-[460] tracking-[-0.2px] text-ink">Neighborhood OS</span>
-              {!hasNos && <Badge>Bilt partners</Badge>}
-            </div>
-            <span className="mt-4 t-mono text-[40px] leading-none tracking-[-1.5px] text-ink">{o.newCustomers30}</span>
-            <span className="t-small text-muted">guests new to you, last {o.days} days</span>
-            <span className="inline-flex items-center gap-1 t-small text-ink">{hasNos ? "Message them" : "See who they are"}<IconChevron dir="right" size={14} /></span>
-          </Link>
-        </div>
+      <section className={`${card} flex flex-col gap-2 p-7`}>
+        <span className="text-[17px] font-medium tracking-[-0.2px] text-ink">Seats filled</span>
+        <span className="-mt-1 mb-2 t-small text-muted">Every class, every day. Darker means fuller.</span>
+        <OccupancyGrid days={o.occupancy} />
       </section>
     </>
   );
 }
 
-/**
- * The next classes, each marked on or off Open Seats. Resting on a row (or clicking it) slides a panel open
- * under it with what to do; the rows below move down instead of being covered.
- */
-function SeatRows({ classes, recs, category, q, reload }: {
-  classes: NextClass[]; recs: Map<string, Rec>; category: string; q: string; reload: (regenerate?: boolean) => void;
-}) {
-  const [open, setOpen] = useState<string | null>(null);
-  const [pinned, setPinned] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const later = (fn: () => void, ms: number) => { if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(fn, ms); };
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+// ---------------- Next week's schedule, on Home ----------------
 
-  // Hover intent: open after a brief rest (enough to skip a mouse passing over), close only when the pointer leaves the whole list.
-  const enter = (id: string) => { if (!pinned) later(() => setOpen(id), 50); };
-  const leave = () => { if (!pinned) later(() => setOpen(null), 150); };
-  const toggle = (id: string) => {
-    if (timer.current) clearTimeout(timer.current);
-    if (open === id && pinned) { setPinned(false); setOpen(null); } else { setOpen(id); setPinned(true); }
-  };
-  const close = () => { setPinned(false); setOpen(null); };
-
+/** Every schedule idea for next week, full width under the hero, with the demand behind them one click away. */
+function ScheduleIdeas({ studioId, q }: { studioId: string; q: string }) {
+  const d = useInsights<{ suggestions: ScheduleSuggestion[] }>(studioId, "demand");
+  if (!d) return <div className={`${card} h-[320px]`} aria-busy />;
+  if (d.suggestions.length === 0) return null;
   return (
-    <div className="mt-4 flex flex-col gap-3" onMouseLeave={leave}>
-      {classes.map((c) => {
-        const rec = c.recId ? recs.get(c.recId) : undefined;
-        const sold = c.listing ? c.listing.seatsPosted - c.listing.seats : 0;
-        const status = c.listing ? { text: "On Open Seats", tone: "positive" as const }
-          : rec ? { text: "Add to Open Seats?", tone: "dark" as const }
-          : { text: "Not on Open Seats", tone: "neutral" as const };
-        const isOpen = open === c.id;
-        return (
-          <div key={c.id} onMouseEnter={() => enter(c.id)}
-            className={`rounded-[24px] transition-colors duration-300 ${isOpen ? "bg-secondary" : "bg-[#f7f8f9]"}`}>
-            <button type="button" aria-expanded={isOpen} aria-controls={`row-${c.id}`} onClick={() => toggle(c.id)}
-              className="flex w-full items-center gap-4 rounded-[24px] p-4 text-left">
-              <ClassTile category={category} label={false} className="h-12 w-12 shrink-0 rounded-full" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[16px] font-[460] text-ink">{c.title}</span>
-                <span className="block t-small text-muted">{whenLabel(c.startsAt)}</span>
-              </span>
-              <Badge tone={status.tone}>{status.text}</Badge>
-              <span className="hidden w-[120px] flex-col items-end gap-1.5 sm:flex">
-                <span className="t-mono text-[15px] text-ink">{c.booked}/{c.capacity}</span>
-                <Meter pct={Math.round((c.booked / c.capacity) * 100)} marker={c.forecastPct} color={c.forecastPct < 60 ? "#a65b2a" : "#202223"} />
-              </span>
-            </button>
-            <div id={`row-${c.id}`} inert={!isOpen}
-              className={`grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-              <div className="min-h-0 overflow-hidden">
-                <div className="mx-4 mb-4 rounded-[20px] bg-surface p-5">
-                  <p className="t-small text-muted">Forecast {c.forecastPct}% full · {c.booked} of {c.capacity} booked</p>
-                  {rec ? (
-                    <div className="mt-3"><RecCard rec={rec} onDone={() => { close(); reload(); }} bare /></div>
-                  ) : c.listing ? (
-                    <>
-                      <p className="mt-2 text-[18px] font-[460] text-ink">No action needed</p>
-                      <p className="t-body text-muted">{c.listing.seatsPosted} seats on Open Seats at {c.listing.pointsPrice.toLocaleString()} pts. {sold} sold so far.</p>
-                    </>
-                  ) : c.forecastPct >= 60 ? (
-                    <>
-                      <p className="mt-2 text-[18px] font-[460] text-ink">No action needed</p>
-                      <p className="t-body text-muted">On pace to fill without Open Seats.</p>
-                    </>
-                  ) : (
-                    <>
-                      <p className="mt-2 text-[18px] font-[460] text-ink">Consider adding it to Open Seats</p>
-                      <p className="t-body text-muted">{c.reason}</p>
-                      <div className="mt-4 flex gap-2">
-                        <Link href={`/partner/open-seats${q}`} className={buttonClass("primary", "lg")}>Add to Open Seats</Link>
-                        <Button size="lg" variant="ghost" onClick={close}>No action</Button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      })}
-    </div>
+    <NextWeekSchedule studioId={studioId} items={d.suggestions} more={
+      <Link href={`/partner/demand${q}`} className="mt-4 inline-flex items-center gap-1 self-start t-small text-ink">
+        See demand<IconChevron dir="right" size={14} />
+      </Link>
+    } />
   );
 }
 
-function RecCard({ rec, onDone, compact, bare }: { rec: Rec; onDone: () => void; compact?: boolean; bare?: boolean }) {
-  const p = rec.payload;
-  const [editing, setEditing] = useState(false);
-  const [seats, setSeats] = useState(Number(p.seats));
-  const [price, setPrice] = useState(Number(p.pointsPrice));
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const pending = rec.status === "pending";
-
-  async function decide(action: "approve" | "skip", edit = false) {
-    setBusy(true); setErr(null);
-    const r = await fetch(`/api/partner/recommendations/${rec.id}`, {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify(edit ? { action, seats, pointsPrice: price } : { action }),
-    });
-    setBusy(false);
-    if (!r.ok) { setErr((await r.json()).error ?? "Failed"); return; }
-    onDone();
-  }
-
-  const field = "h-11 rounded-full border border-hairline bg-surface px-4 text-[16px] tabular-nums text-ink outline-none";
+/** For Open Seats partners: the count and the dollars, with the ideas themselves held back for Bilt partners. */
+function ScheduleIdeasLocked({ studioId, q }: { studioId: string; q: string }) {
+  const d = useInsights<{ scheduleIdeas?: { count: number; weeklyUsd: number } }>(studioId, "nos-teaser");
+  const ideas = d?.scheduleIdeas;
+  if (ideas && ideas.count === 0) return null;
   return (
-    <article className={bare ? "" : compact ? "rounded-[24px] bg-secondary p-5" : `lift ${card} p-7`}>
-      <div className="flex items-start gap-3">
-        <h3 className="flex-1 text-[20px] font-[460] leading-[1.35] tracking-[-0.3px] text-ink">{rec.reasoning}</h3>
-        {!pending && <Badge tone="positive">{rec.status}{rec.decidedVia === "sms" ? " by text" : rec.decidedVia === "chat" ? " in chat" : ""}</Badge>}
+    <Link href={`/partner/demand${q}`} className={`lift ${card} flex flex-wrap items-center gap-x-8 gap-y-3 p-7`}>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="flex items-center gap-2 text-[17px] font-medium tracking-[-0.2px] text-ink">Suggestions<Badge>With Neighborhood OS</Badge></span>
+        <span className="t-small text-muted">{ideas ? `${ideas.count} class idea${ideas.count === 1 ? "" : "s"} from what nearby members book and ask for` : "Class ideas from what nearby members book and ask for"}</span>
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className="inline-flex h-8 items-center rounded-full bg-[#e8f5ee] px-3 text-[15px] tabular-nums text-positive">
-          +{usd(rec.estimatedImpactUsd)}{rec.type === "create" ? " a class" : rec.type === "shift" ? " a week" : ""}
-        </span>
-        {Number(rec.payload.bonusPct) > 0 && <span className="inline-flex h-8 items-center rounded-full bg-secondary px-3 text-[15px] text-ink">+{Math.round(Number(rec.payload.bonusPct) * 100)}% Bilt Cash back</span>}
-        <span className="t-body text-muted">{rec.topReason}</span>
-      </div>
-
-      {editing && pending && (
-        <div className={`mt-5 grid grid-cols-2 gap-4 rounded-[24px] p-5 ${compact ? "bg-surface" : "bg-secondary"}`}>
-          <label className="flex flex-col gap-1.5 t-small text-muted">
-            Seats (max {p.maxSeats})
-            <input type="number" min={1} max={Number(p.maxSeats)} value={seats} onChange={(e) => setSeats(Number(e.target.value))} className={field} />
-          </label>
-          <label className="flex flex-col gap-1.5 t-small text-muted">
-            Points price ({Number(p.minPointsPrice).toLocaleString()}–{Number(p.maxPointsPrice).toLocaleString()})
-            <input type="number" step={100} min={Number(p.minPointsPrice)} max={Number(p.maxPointsPrice)} value={price}
-              onChange={(e) => setPrice(Number(e.target.value))} className={field} />
-          </label>
-          <p className="col-span-2 t-small text-muted">Guardrails: your max discounted seats per class and your points floor.</p>
-        </div>
-      )}
-      {err && <p className="mt-3 t-small text-warning">{err}</p>}
-
-      {pending && (
-        <div className="mt-6 flex flex-wrap gap-2">
-          {editing ? (
-            <>
-              <Button size="lg" disabled={busy} onClick={() => decide("approve", true)}>Save and post</Button>
-              <Button size="lg" variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
-            </>
-          ) : (
-            <>
-              <Button size="lg" disabled={busy} onClick={() => decide("approve")}>{rec.type === "fill" ? "Add to Open Seats" : "Approve"}</Button>
-              <Button size="lg" variant={compact ? "ghost" : "secondary"} disabled={busy} onClick={() => setEditing(true)}>Edit</Button>
-              <Button size="lg" variant="ghost" disabled={busy} onClick={() => decide("skip")}>No action</Button>
-            </>
-          )}
-        </div>
-      )}
-    </article>
+      <span className="flex flex-col items-end">
+        <span className="t-mono text-[32px] leading-none tracking-[-1px] text-ink">{ideas ? `+${usd(ideas.weeklyUsd)}` : "—"}</span>
+        <span className="t-label text-muted">a week if you add them all</span>
+      </span>
+      <span className="inline-flex items-center gap-1 t-small text-ink">See what they are<IconChevron dir="right" size={14} /></span>
+    </Link>
   );
 }
+
 
 // ---------------- Non-partner preview ----------------
 
@@ -434,13 +281,11 @@ function AcquisitionPreview({ studioId }: { studioId: string }) {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             {joined ? <p className="t-body text-ink">Bilt will text you to set it up.</p> : (
-              <><Button size="lg" onClick={() => setJoined(true)}>Join Open Seats</Button><span className="t-small text-muted">Works with {d.studio.bookingTool}</span></>
+              <><Button size="lg" onClick={() => setJoined(true)}>Join Open Seats</Button><AskConcierge label="What would I earn?" prompt={`What would Open Seats earn ${d.studio.name}, and how does it work with ${d.studio.bookingTool}?`} /><span className="t-small text-muted">Works with {d.studio.bookingTool}</span></>
             )}
           </div>
         </div>
         <div className="relative pt-4">
-          <span aria-hidden className={`absolute inset-x-8 top-0 h-10 ${card} bg-secondary`} />
-          <span aria-hidden className={`absolute inset-x-4 top-2 h-10 ${card}`} />
           <div className={`mo-slide-up relative ${card} flex flex-col gap-4 p-7`}>
             <span className="t-small text-muted">Empty seats, next 2 weeks</span>
             <span className="t-mono text-[52px] leading-none tracking-[-2px] text-ink">{d.openSeatsNext2Weeks}</span>

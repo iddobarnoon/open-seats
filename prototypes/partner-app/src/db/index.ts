@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/better-sqlite3";
 import path from "node:path";
 import fs from "node:fs";
 import * as schema from "./schema";
+import { RULE_SET_DDL } from "./ddl";
 
 const DB_PATH = path.join(process.cwd(), "data", "open-seats.db");
 
@@ -17,7 +18,7 @@ function open() {
   return drizzle(sqlite, { schema });
 }
 
-/** Bring an older seeded database up to date (Neighborhood OS tier, offered slots, release-below cap), keeping its data. */
+/** Bring an older seeded database up to date (Neighborhood OS tier, offered slots, release-below cap, rule sets), keeping its data. */
 function migrate(sqlite: Database.Database) {
   const cols = sqlite.prepare("PRAGMA table_info(studio)").all() as { name: string }[];
   if (!cols.some((c) => c.name === "neighborhood_os")) {
@@ -27,6 +28,7 @@ function migrate(sqlite: Database.Database) {
   }
   if (!cols.some((c) => c.name === "offered_slots")) sqlite.exec("ALTER TABLE studio ADD COLUMN offered_slots TEXT");
   if (!cols.some((c) => c.name === "release_below_pct")) sqlite.exec("ALTER TABLE studio ADD COLUMN release_below_pct REAL NOT NULL DEFAULT 0.7");
+  sqlite.exec(RULE_SET_DDL);
 }
 
 const g = globalThis as unknown as { __openSeatsDb?: ReturnType<typeof open> };

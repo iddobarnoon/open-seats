@@ -79,8 +79,23 @@ export function overview(studioId: string, days = 30) {
   const postedPrev30 = dropsPrev30.reduce((a, l) => a + l.seatsPosted, 0);
   const soldPrev30 = dropsPrev30.reduce((a, l) => a + (l.seatsPosted - l.seats), 0);
 
+  // Seats filled per day, for the occupancy grid on Home: Monday-first weeks up to today, darker = fuller.
+  const WEEKS = 8;
+  const today = new Date(new Date(now).toLocaleDateString("en-CA", { timeZone: "America/New_York" }) + "T00:00:00Z");
+  const dowMon = (today.getUTCDay() + 6) % 7;
+  const gridStart = today.getTime() - (dowMon + (WEEKS - 1) * 7) * DAY;
+  const ny = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  const occupancy = Array.from({ length: WEEKS * 7 }, (_, i) => {
+    const t = gridStart + i * DAY;
+    const date = new Date(t).toISOString().slice(0, 10);
+    if (t > today.getTime()) return { date, pct: null, booked: 0, capacity: 0, future: true };
+    const day = sessions.filter((s) => ny(s.startsAt) === date && new Date(s.startsAt).getTime() <= now);
+    const booked = day.reduce((a, s) => a + s.booked, 0), capacity = day.reduce((a, s) => a + s.capacity, 0);
+    return { date, pct: capacity ? Math.round((booked / capacity) * 100) : null, booked, capacity, future: false };
+  });
+
   return {
-    days, revenue30, revenuePrev30: r2(prev30.reduce((a, b) => a + b.pricePaid, 0)),
+    days, revenue30, occupancy, revenuePrev30: r2(prev30.reduce((a, b) => a + b.pricePaid, 0)),
     seats30: in30.length, newCustomers30: in30.filter((b) => b.isNewCustomer).length,
     drops30: drops30.length, posted30, sold30,
     prev: { seats: prev30.length, drops: dropsPrev30.length, posted: postedPrev30, sold: soldPrev30 },

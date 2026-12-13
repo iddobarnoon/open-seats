@@ -1,10 +1,18 @@
 // Plain DDL kept next to the Drizzle schema so the seed can rebuild the db
 // without a migration step.
+export const RULE_SET_DDL = `
+CREATE TABLE IF NOT EXISTS rule_set (id TEXT PRIMARY KEY, studio_id TEXT NOT NULL, name TEXT NOT NULL, position INTEGER NOT NULL,
+  floor_points INTEGER NOT NULL, release_window_hours INTEGER NOT NULL, max_seats INTEGER NOT NULL,
+  slow_slot_bonus_pct REAL NOT NULL, release_below_pct REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS slot_rule (studio_id TEXT NOT NULL, slot_key TEXT NOT NULL, rule_set_id TEXT NOT NULL,
+  overrides TEXT NOT NULL, PRIMARY KEY (studio_id, slot_key));`;
+
 export const DDL = `
 DROP TABLE IF EXISTS studio; DROP TABLE IF EXISTS class_session; DROP TABLE IF EXISTS listing;
 DROP TABLE IF EXISTS recommendation; DROP TABLE IF EXISTS demand_signal; DROP TABLE IF EXISTS booking;
 DROP TABLE IF EXISTS visit_history; DROP TABLE IF EXISTS merchant_aggregate; DROP TABLE IF EXISTS checkout_draft;
 DROP TABLE IF EXISTS sms_message; DROP TABLE IF EXISTS automation;
+DROP TABLE IF EXISTS rule_set; DROP TABLE IF EXISTS slot_rule;
 CREATE TABLE studio (id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, neighborhood TEXT NOT NULL,
   lat REAL NOT NULL, lng REAL NOT NULL, is_bilt_partner INTEGER NOT NULL, booking_tool TEXT NOT NULL,
   min_points_price INTEGER NOT NULL, max_discount_seats_per_class INTEGER NOT NULL, discount_pct REAL NOT NULL,
@@ -39,4 +47,5 @@ CREATE TABLE sms_message (id TEXT PRIMARY KEY, studio_id TEXT NOT NULL, directio
 CREATE TABLE automation (id TEXT PRIMARY KEY, studio_id TEXT NOT NULL, name TEXT NOT NULL, channel TEXT NOT NULL,
   trigger TEXT NOT NULL, wait_hours INTEGER NOT NULL, message TEXT NOT NULL, offer_points INTEGER, audience TEXT NOT NULL,
   status TEXT NOT NULL, triggered INTEGER NOT NULL, converted INTEGER NOT NULL, revenue_usd REAL NOT NULL, updated_at TEXT NOT NULL);
+${RULE_SET_DDL}
 `;

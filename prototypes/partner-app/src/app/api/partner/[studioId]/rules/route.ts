@@ -12,7 +12,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/partner/[studio
 export async function POST(req: Request, ctx: RouteContext<"/api/partner/[studioId]/rules">) {
   const { studioId } = await ctx.params;
   try {
-    const view = await rulesView(studioId, (await req.json()) as Partial<Rules>);
+    const view = await rulesView(studioId, { rules: (await req.json()) as Partial<Rules> });
     return view ? Response.json(view) : Response.json({ error: "Unknown studio" }, { status: 404 });
   } catch (e) {
     return Response.json({ error: e instanceof RulesError ? e.message : "Invalid rules" }, { status: 422 });

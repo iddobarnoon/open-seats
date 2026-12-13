@@ -4,14 +4,15 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 type Variant = "primary" | "secondary" | "ghost";
 type Size = "sm" | "lg";
 
-/** Pill buttons from DESIGN.md: primary #202223, secondary #F0F2F4, weight 460. */
+/** Pill buttons, onboarding style: ink #000a14 or soft grey #f0f0f0. One height everywhere (40px), so every
+ *  button, chip and Ask pill lines up (2026-12-13 review: "make the height of the buttons consistent"). */
+export const CONTROL_H = "h-10";
 export function buttonClass(variant: Variant = "primary", size: Size = "sm") {
-  // 13px / 460 label, 8px 16px padding; press springs back (transform 200ms ease-out-expo).
-  const base = "inline-flex items-center justify-center gap-1.5 rounded-full text-[13px] leading-4 tracking-[-0.32px] font-[460] whitespace-nowrap " +
+  const base = `inline-flex ${CONTROL_H} items-center justify-center gap-1.5 rounded-full text-[14px] leading-4 font-medium whitespace-nowrap ` +
     "transition-[transform,background-color,color] duration-200 ease-out-expo active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100";
-  const s = size === "lg" ? "h-[42px] px-5 text-[14px]" : "h-[34px] px-4";
+  const s = size === "lg" ? "px-5" : "px-4";
   const v = {
-    primary: "border border-primary bg-primary text-on-primary hover:bg-primary-hover active:bg-primary-active",
+    primary: "bg-primary text-on-primary hover:bg-primary-hover active:bg-primary-active",
     secondary: "bg-secondary text-on-secondary hover:bg-secondary-hover active:bg-secondary-active",
     ghost: "text-ink-body hover:bg-secondary",
   }[variant];
@@ -74,6 +75,29 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
   return <div className={`rounded-[var(--radius-card)] border border-hairline bg-surface ${className}`}>{children}</div>;
 }
 
+/** The concierge suggests this, and nobody has acted on it yet: sky dashed outline. The only place the spark appears. */
+export function SuggestedTag({ label = "Suggested" }: { label?: string }) {
+  return (
+    <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-dashed border-sky bg-sky-soft px-2.5 t-label text-ink">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden className="text-blue"><path d="M12 2c.5 0 .9.3 1 .8l1.3 4.6a3 3 0 0 0 2.1 2.1l4.6 1.3a1 1 0 0 1 0 2l-4.6 1.3a3 3 0 0 0-2.1 2.1L13 20.8a1 1 0 0 1-2 0l-1.3-4.6a3 3 0 0 0-2.1-2.1L3 12.8a1 1 0 0 1 0-2l4.6-1.3a3 3 0 0 0 2.1-2.1L11 2.8c.1-.5.5-.8 1-.8Z" /></svg>
+      {label}
+    </span>
+  );
+}
+
+/** Already decided and in the owner's plan: solid ink with a check. */
+export function PlannedTag({ label = "In your plan" }: { label?: string }) {
+  return (
+    <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-primary px-2.5 t-label text-on-primary">
+      <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden><path d="M3.5 8.5 6.5 11.5 12.5 4.5" /></svg>
+      {label}
+    </span>
+  );
+}
+
+/** Container look for a suggestion card or row. */
+export const suggestedBox = "border border-dashed border-sky bg-sky-soft";
+
 /** Visible marker wherever seeded or simulated data is shown. */
 export function Simulated({ what = "Simulated data" }: { what?: string }) {
   return (
@@ -92,8 +116,8 @@ export function Live({ what }: { what: string }) {
   );
 }
 
-export function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "dark" | "positive" }) {
-  const t = { neutral: "bg-secondary text-on-secondary", dark: "bg-primary text-on-primary", positive: "bg-[#e8f5ee] text-positive" }[tone];
+export function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "dark" | "positive" | "sky" }) {
+  const t = { neutral: "bg-secondary text-on-secondary", dark: "bg-primary text-on-primary", positive: "bg-[#e8f5ee] text-positive", sky: "bg-sky-tint text-ink" }[tone];
   return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 t-label ${t}`}>{children}</span>;
 }
 

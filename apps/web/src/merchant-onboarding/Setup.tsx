@@ -10,7 +10,7 @@ import LiveScreen from "./LiveScreen.tsx";
 import { gsap } from "../lib/gsap.ts";
 import { NEIGHBORHOODS, estimate, money } from "./merchants.ts";
 
-import { STORAGE_KEY, freshState, loadState, typeById, type State } from "./draft.ts"
+import { STORAGE_KEY, freshState, loadState, typeById, updateEstimate, updateProfile, type State } from "./draft.ts"
 
 type Business = State["business"]
 type Rules = State["rules"]
@@ -191,7 +191,7 @@ export default function Setup() {
               photo={type.scenes[0].src}
               alt={type.scenes[0].alt}
             >
-              <KnownProfile business={state.business} onChange={(business) => setState(s => ({ ...s, business, est: { ...s.est, neighborhood: business.neighborhood } }))} />
+              <KnownProfile business={state.business} onChange={(business) => setState(s => updateProfile(s, business))} />
             </StepIntro>
           )}
 
@@ -221,22 +221,7 @@ export default function Setup() {
                 initial={state.est}
                 businessName={state.business.name}
                 bookingSystem={state.business.bookingSystem}
-                onChange={(v) =>
-                  setState((s) => {
-                    const t = typeById(v.typeId);
-                    const same = s.business.typeId === v.typeId;
-                    return {
-                      ...s,
-                      est: v,
-                      business: same
-                        ? { ...s.business, neighborhood: v.neighborhood }
-                        : { ...t.sample, typeId: v.typeId, neighborhood: v.neighborhood },
-                      release: same
-                        ? s.release
-                        : { ...s.release, title: t.chip.title, price: t.avgPrice, capacity: v.spots },
-                    };
-                  })
-                }
+                onChange={(v) => setState(s => updateEstimate(s, v))}
               />
             </div>
           )}

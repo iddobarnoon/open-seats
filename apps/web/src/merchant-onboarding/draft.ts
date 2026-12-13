@@ -3,9 +3,11 @@ import { DateTime, Option, Schema } from "effect"
 import { DEFAULT_FLOOR, MERCHANT_TYPES, NEIGHBORHOODS, defaultWeek } from "./merchants.ts"
 
 export const STORAGE_KEY = "openseats.onboarding.v4"
+const sampleFields = ["name", "address", "bookingSystem"] as const
 
 const Draft = Schema.Struct({
   screen: Schema.Int,
+  editedProfileFields: Schema.optional(Schema.Array(Schema.Literals(sampleFields))),
   requestId: Schema.optional(Schema.String.check(Schema.isUUID(4))),
   studioId: Schema.optional(Schema.String),
   est: Schema.Struct({
@@ -45,6 +47,42 @@ const decodeDraft = Schema.decodeUnknownOption(Schema.fromJsonString(Draft))
 
 export function typeById(id: string) {
   return MERCHANT_TYPES.find(m => m.id === id) ?? MERCHANT_TYPES[0]
+}
+
+// Older drafts have no edit history. Infer overrides before replacing the current sample.
+function profileEdits(state: State) {
+  const sample = typeById(state.business.typeId).sample
+  return state.editedProfileFields ?? sampleFields.filter(key => state.business[key] !== sample[key])
+}
+
+export function updateProfile(state: State, business: State["business"]): State {
+  const edited = profileEdits(state)
+  return {
+    ...state,
+    business,
+    editedProfileFields: sampleFields.filter(key => edited.includes(key) || business[key] !== state.business[key]),
+    est: { ...state.est, neighborhood: business.neighborhood }
+  }
+}
+
+export function updateEstimate(state: State, est: State["est"]): State {
+  const { typeId, neighborhood } = est
+  if (typeId === state.business.typeId) {
+    return { ...state, est, business: { ...state.business, neighborhood } }
+  }
+
+  const type = typeById(typeId)
+  const business = { ...type.sample, typeId, neighborhood }
+  // A chosen value can match the next sample (e.g. Resy). Remember it across switches.
+  const editedProfileFields = profileEdits(state)
+  for (const key of editedProfileFields) business[key] = state.business[key]
+  return {
+    ...state,
+    est,
+    business,
+    editedProfileFields,
+    release: { ...state.release, title: type.chip.title, price: type.avgPrice, capacity: est.spots }
+  }
 }
 
 /** The next 7:30 PM that is at least two hours away: a typical slow evening session. */

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { freshState, loadState, STORAGE_KEY } from "../src/merchant-onboarding/draft.ts"
+import { freshState, loadState, STORAGE_KEY, updateEstimate, updateProfile } from "../src/merchant-onboarding/draft.ts"
 import Landing from "../src/merchant-onboarding/Landing.tsx"
 
 afterEach(() => vi.unstubAllGlobals())
@@ -24,6 +24,42 @@ describe("merchant onboarding", () => {
     const next = loadState(new URLSearchParams("type=music&hood=Harlem"), 12)
     expect(next.screen).toBe(0)
     expect(next.business).toMatchObject({ typeId: "music", neighborhood: "Harlem" })
+  })
+
+  it("keeps profile edits across business type changes and reloads even when a sample matches", () => {
+    const pottery = freshState(new URLSearchParams())
+    const restaurant = freshState(new URLSearchParams("type=restaurant&hood=Harlem"))
+    const profile = { name: "Test Studio", address: "42 Test St", neighborhood: "Harlem", bookingSystem: "Resy" }
+    const edited = updateProfile(pottery, { ...pottery.business, ...profile })
+    expect(edited.est.neighborhood).toBe("Harlem")
+    const switched = updateEstimate(edited, restaurant.est)
+    expect(switched.business).toEqual({ ...restaurant.business, ...profile })
+    expect(switched.release).toEqual({ ...restaurant.release, startsAt: pottery.release.startsAt })
+
+    vi.stubGlobal("localStorage", { getItem: () => JSON.stringify(switched) })
+    const resumed = loadState(new URLSearchParams(), 12)
+    const back = updateEstimate(resumed, { ...pottery.est, neighborhood: resumed.est.neighborhood })
+    expect(back.business).toEqual({ ...pottery.business, ...profile })
+  })
+
+  it("updates untouched sample fields and preserves individual overrides from older drafts", () => {
+    const pottery = freshState(new URLSearchParams())
+    const restaurant = freshState(new URLSearchParams("type=restaurant"))
+    expect(updateEstimate(pottery, restaurant.est).business).toEqual(restaurant.business)
+
+    const old = { ...pottery, business: { ...pottery.business, address: "42 Test St" } }
+    vi.stubGlobal("localStorage", { getItem: () => JSON.stringify(old) })
+    const resumed = loadState(new URLSearchParams(), 12)
+    const switched = updateEstimate(resumed, restaurant.est)
+    expect(switched.business).toEqual({ ...restaurant.business, address: old.business.address })
+  })
+
+  it("syncs estimator neighborhood changes without resetting the profile or release", () => {
+    const draft = freshState(new URLSearchParams())
+    const edited = updateProfile(draft, { ...draft.business, name: "Test Studio" })
+    const changed = updateEstimate(edited, { ...edited.est, neighborhood: "Harlem", spots: 12 })
+    expect(changed.business).toEqual({ ...edited.business, neighborhood: "Harlem" })
+    expect(changed.release).toEqual(edited.release)
   })
 
   it("lets a browser-only completion publish once before showing the live screen", () => {

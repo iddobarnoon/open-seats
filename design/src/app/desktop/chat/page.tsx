@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Chips, Countdown, L, Serif, TimeBtn, Why, price } from "@/components/directions/Kit";
-import { pointsFor } from "@/lib/listings";
+import { LISTINGS, pointsFor } from "@/lib/listings";
 import { Composer, Icon, RoundBtn, Wordmark, type Ctx } from "@/components/desktop/Shell";
 import { Art } from "@/components/SeatCard";
 import { useCountdown } from "@/components/concierge/Replies";
@@ -527,12 +527,22 @@ function Working({ steps, at, sources }: { steps: string[]; at: number; sources?
   );
 }
 
+function ctxKind(q: string): Kind {
+  const s = q.toLowerCase();
+  if (/hold|book|grab|reserve/.test(s)) return "hold";
+  if (/similar|cheaper|else|other|like this/.test(s)) return "similar";
+  if (/watch|next week|tell me|notify|again/.test(s)) return "watch";
+  return "about";
+}
+
 function Chat() {
   const params = useSearchParams();
   // The "Bilt today / With Open Seats" toggle was removed (Kaya, Dec 12); chat always shows the Open Seats version.
   const mode = "proposed" as "current" | "proposed";
   const [turns, setTurns] = useState<Turn[]>(() => {
     const q = params.get("q");
+    const c = params.get("ctx");
+    if (q && c && LISTINGS.some((l) => l.id === c)) return [{ you: q, kind: ctxKind(q), ctx: c }];
     return q ? [{ you: STARTER[q] ?? q, kind: STARTER[q] ? (q as Kind) : route(q) }] : [];
   });
   const [draft, setDraft] = useState("");
@@ -541,7 +551,8 @@ function Chat() {
   const [booked, setBooked] = useState<{ id: string; slot: string } | null>(null);
   const [following, setFollowing] = useState(false);
   const [sidebar, setSidebar] = useState(true);
-  const [ctx, setCtx] = useState<string | null>(null);
+  // A bell tapped on the dashboard arrives as ?ctx=<listing id> and stays attached as the context node.
+  const [ctx, setCtx] = useState<string | null>(() => { const c = params.get("ctx"); return c && LISTINGS.some((l) => l.id === c) ? c : null; });
   const [progress, setProgress] = useState<Record<number, number>>({});
   const count = useRef(turns.length);
   const run = (ti: number, kind: Kind) => {
@@ -553,17 +564,16 @@ function Chat() {
 
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [turns, held, progress]);
   useEffect(() => {
-    if (turns.length) { const t = setTimeout(() => run(0, turns[0].kind), 0); return () => clearTimeout(t); }
+    if (turns.length) {
+      const first = turns[0];
+      const t = setTimeout(() => run(0, first.kind), 0);
+      const h = first.kind === "hold" && first.ctx ? setTimeout(() => setHeld({ turn: -1, id: first.ctx as string, slot: SLOT_OF(first.ctx as string) }), STEPS.hold.length * 800) : undefined;
+      return () => { clearTimeout(t); if (h) clearTimeout(h); };
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const ctxRoute = (q: string): Kind => {
-    const s = q.toLowerCase();
-    if (/hold|book|grab|reserve/.test(s)) return "hold";
-    if (/similar|cheaper|else|other|like this/.test(s)) return "similar";
-    if (/watch|next week|tell me|notify|again/.test(s)) return "watch";
-    return "about";
-  };
+  const ctxRoute = ctxKind;
   const send = (text: string, kind?: Kind) => {
     const ti = count.current;
     count.current += 1;

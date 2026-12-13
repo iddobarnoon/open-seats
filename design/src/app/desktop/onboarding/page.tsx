@@ -2,10 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useState } from "react";
-import { Wordmark } from "@/components/desktop/Shell";
-import { pointsFor } from "@/lib/listings";
-import { L } from "@/components/directions/Kit";
-import { Art } from "@/components/SeatCard";
+import { Icon, Wordmark } from "@/components/desktop/Shell";
 import { LaunchIntro } from "@/components/LaunchIntro";
 
 /* Onboarding, final direction (Kaya, Dec 12: picked "Tap what you like" for the scope it shows, with the concierge
@@ -152,7 +149,6 @@ export default function Onboarding() {
   const [budget, setBudget] = useState(50);
   const [ping, setPing] = useState("Only when it’s worth it");
   const matches = likes.length ? Math.min(23, 4 + likes.length * 3) : 0;
-  const picks = [...new Set([...likes.map((n) => TILES.find((t) => t[0] === n)?.[2]).filter(Boolean), "late-set", "sauna-social", "reformer-9"])].slice(0, 3).map((id) => L(id as string));
   const whenText = describe(grid);
   /* Short version for the summary pill: which days, and the slot they picked most. */
   const whenShort = (() => {
@@ -171,8 +167,9 @@ export default function Onboarding() {
   const toggleLine = (keys: string[]) => setGrid((g) => (keys.every((k) => g.includes(k)) ? g.filter((x) => !keys.includes(x)) : [...new Set([...g, ...keys])]));
   const canNext = step === 0 ? likes.length > 0 : step === 1 ? grid.length > 0 : true;
 
+  // Pinned to the visible window so the right panel always reaches the bottom edge (Kaya, Dec 13).
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-white text-[#000a14] [&>main]:overflow-y-auto">
+    <div className="fixed inset-0 flex flex-col overflow-hidden bg-white text-[#000a14] [&>main]:overflow-y-auto">
       {intro && <LaunchIntro onDone={endIntro} />}
       <header className="grid grid-cols-[1fr_auto_1fr] items-center px-8 py-6">
         <Link href="/desktop" aria-label="Back to Neighborhood" className="justify-self-start"><Wordmark /></Link>
@@ -197,7 +194,7 @@ export default function Onboarding() {
         {step === 1 && (
           <>
             <Concierge sub="Tap the times that usually work. I’ll only look in these windows.">When are you usually free?</Concierge>
-            <div className="os-rise mt-8 w-full max-w-[760px] select-none" style={{ animationDelay: "120ms" }} onPointerUp={() => setPaint(null)} onPointerLeave={() => setPaint(null)}>
+            <div className="os-rise mt-8 w-full max-w-[640px] select-none" style={{ animationDelay: "120ms" }} onPointerUp={() => setPaint(null)} onPointerLeave={() => setPaint(null)}>
               <div className="mb-5 flex flex-wrap justify-center gap-2">
                 {[
                   ["Weeknight evenings", ["Mon", "Tue", "Wed", "Thu", "Fri"].map((d) => `${d}-Evening`)],
@@ -209,7 +206,8 @@ export default function Onboarding() {
                 })}
                 {grid.length > 0 && <button onClick={() => setGrid([])} className="flex h-10 items-center gap-1.5 rounded-full px-4 text-[14px] font-medium text-[#6b6b6b] hover:bg-[#f0f0f0] hover:text-[#000a14]">Clear all</button>}
               </div>
-              <div className="grid grid-cols-[120px_repeat(7,minmax(0,1fr))] gap-2">
+              {/* Squares spaced like the brand mark: small cells, roomy gaps (Kaya, Dec 13). */}
+              <div className="grid grid-cols-[120px_repeat(7,44px)] justify-center gap-x-4 gap-y-4">
                 <span />
                 {DAYS.map((d) => {
                   const keys = SLOTS.map(([sl]) => `${d}-${sl}`), full = keys.every((k) => grid.includes(k));
@@ -229,7 +227,7 @@ export default function Onboarding() {
                             onPointerDown={(e) => { e.preventDefault(); setPaint(!on); setCell(k, !on); }}
                             onPointerEnter={() => { if (paint !== null) setCell(k, paint); }}
                             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setCell(k, !on); } }}
-                            className={`h-14 rounded-[12px] border-2 outline-none transition-all duration-150 focus-visible:ring-2 focus-visible:ring-[#99d5ff] active:scale-90 ${on ? "border-[#99d5ff] bg-[#99d5ff]" : "border-[#e1e4e6] bg-white hover:border-[#8f9294]"}`} />
+                            className={`size-11 rounded-[13px] border-2 outline-none transition-all duration-150 focus-visible:ring-2 focus-visible:ring-[#99d5ff] active:scale-90 ${on ? "border-[#99d5ff] bg-[#99d5ff]" : "border-[#e1e4e6] bg-white hover:border-[#8f9294]"}`} />
                         );
                       })}
                     </div>
@@ -312,16 +310,20 @@ export default function Onboarding() {
         )}
 
         {step === LAST && (() => {
-          /* Same energy as the alerts screen (Kaya, Dec 12): a visual summary instead of a row of pills, then a preview of
-             the first ping. Kaya tried a ping-as-hero version and asked to revert to this one. */
+          /* Kaya, Dec 13: back to the four-tile summary on its own, with the concierge copy kept. The context chips,
+             chat bubble and ping preview were "too cluttered" and are gone. */
           const tile = "flex flex-col items-center gap-4 rounded-[24px] bg-[#f8f8f8] px-4 pb-5 pt-6";
           const art = "flex h-[76px] w-full items-center justify-center";
-          const first = picks.find((x) => x.image) ?? picks[0];
           const n = ping.startsWith("Only") ? 1 : ping.startsWith("Every") ? 3 : 0;
           return (
             <div className="flex w-full max-w-[760px] flex-col items-center text-center">
-              <h1 className="os-rise text-[34px] font-medium tracking-[-0.02em]">You&rsquo;re all set</h1>
-              <p className="os-rise mt-2 text-[15px] text-[#6b6b6b]" style={{ animationDelay: "80ms" }}>I&rsquo;ll ping you when a seat fits. Nothing gets booked without your yes.</p>
+              {/* Same ringing bell as the intro's last scene, so the flow opens and closes on the concierge (Kaya, Dec 13). */}
+              <span className="os-pop relative mb-7 grid size-[84px] place-items-center rounded-full bg-[#f0f7fe] text-[#000a14]">
+                <span className="absolute inset-0 rounded-full animate-[os-ring_1.4s_ease-out_0.9s_1]" />
+                <span className="animate-[vx-bell_.9s_ease-in-out_0.6s_both] origin-[50%_20%]"><Icon name="bell" size={40} /></span>
+              </span>
+              <h1 className="os-rise text-[34px] font-medium tracking-[-0.02em]">Your concierge is ready</h1>
+              <p className="os-rise mt-2 max-w-[460px] text-balance text-[15px] text-[#6b6b6b]" style={{ animationDelay: "80ms" }}>It&rsquo;ll use what you shared to suggest experiences, answer questions and hold seats for you. Nothing gets booked without your yes.</p>
               <div className="os-rise mt-9 grid w-full grid-cols-4 gap-3" style={{ animationDelay: "160ms" }}>
                 <div className={tile}>
                   <span className={art}>
@@ -356,18 +358,6 @@ export default function Onboarding() {
                   <span><span className="block text-[15px] font-medium">Alerts</span><span className="mt-0.5 block text-[12.5px] leading-snug text-[#6b6b6b]">{ping}</span></span>
                 </div>
               </div>
-              {first && (
-                <div className="os-rise mt-8 flex w-full max-w-[460px] flex-col items-center" style={{ animationDelay: "320ms" }}>
-                  <p className="mb-2.5 text-[13px] text-[#6b6b6b]">Your first ping could look like this</p>
-                  <div className="flex w-full items-center gap-3 rounded-[20px] bg-white p-3 text-left shadow-[0_6px_24px_rgba(0,10,20,0.12)]">
-                    <span className="size-12 shrink-0 overflow-hidden rounded-[12px]"><Art l={first} small /></span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center justify-between text-[12px] text-[#8f9294]"><span className="font-medium text-[#000a14]">Bilt concierge</span>now</span>
-                      <span className="mt-0.5 block text-[14px] leading-snug">A seat opened: {first.title}, tonight. {first.price ? `${pointsFor(first.price).toLocaleString()} pts or $${first.price}` : "Free"}. Hold it?</span>
-                    </span>
-                  </div>
-                </div>
-              )}
             </div>
           );
         })()}

@@ -26,7 +26,7 @@ const PATHS: Record<string, string> = {
   bed: "M3 15V6M3 11h14v4M17 15v-4M6 11V9h4v2",
   gift: "M3.5 8h13v3h-13zM4.5 11h11v6h-11zM10 8v9M10 8S8.5 4 6.8 5s.7 3 3.2 3Zm0 0s1.5-4 3.2-3-.7 3-3.2 3Z",
   expand: "M4 9V4h5M16 11v5h-5", list: "M5 6h10M5 10h10M5 14h10",
-  bell: "M10 4.5a6 6 0 0 0-6 6V13h12v-2.5a6 6 0 0 0-6-6ZM3 14h14M9 3h2",
+  bell: "M10 7V5.2M8.3 5h3.4M4 14.5a6 6 0 0 1 12 0M2.5 14.5h15",
   plus: "M10 4v12M4 10h12", mic: "M10 2.5a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0V5A2.5 2.5 0 0 1 10 2.5ZM5 9.5a5 5 0 0 0 10 0M10 14.5v3",
   compose: "M11 4H4v12h12V9M8 12l1-3 6-6 2 2-6 6Z", sidebar: "M3 3.5h14v13H3zM8 3.5v13M12.5 8 11 10l1.5 2",
   collapse: "M9 3v6H3M11 17v-6h6", up: "M7 9.5V5.5M7 5.5 5 7.5M7 5.5l2 2", pharmacy: "M5 6h10v10H5zM8 3h4v3H8zM10 8.5v5M7.5 11h5", dumbbell: "M3 10h14M5 7v6M15 7v6M3 8.5v3M17 8.5v3",
@@ -61,7 +61,7 @@ export function RoundBtn({ icon, label, size = 32, href, onClick }: { icon: stri
   );
 }
 
-export type Ctx = { title: string; place: string; img?: string };
+export type Ctx = { title: string; place: string; img?: string; bg?: string; glyph?: string };
 
 /* Composer. With `context`, a node sits above the input, like Bilt's concierge does today when you tap a listing's bell
    (Kaya's screenshot, Dec 12): thumbnail, title, place, and an x to drop it. Questions then refer to that listing. */
@@ -70,7 +70,7 @@ export function Composer({ value, onChange, onSend, placeholder = "Ask anything.
     <form onSubmit={(e) => { e.preventDefault(); onSend(); }} className="flex flex-col gap-2 rounded-[29px] border border-[#eceff1] bg-[#ffffff] p-[7px] pr-[18px] shadow-[0_7px_14px_rgba(0,0,0,0.17)] transition-colors focus-within:border-[#c4c8cc]" style={{ width }}>
       {context && (
         <div className="flex w-[320px] max-w-full items-center gap-3 rounded-[20px] border border-[#e1e3e4] p-2 pr-3">
-          <span className="size-12 shrink-0 overflow-hidden rounded-[12px] bg-[#f0f0f0]" style={context.img ? { background: `url(${context.img}) center/cover` } : undefined} />
+          <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-[12px] bg-[#f0f0f0] text-[26px]" style={context.img ? { background: `url(${context.img}) center/cover` } : context.bg ? { background: context.bg } : undefined}>{!context.img && context.glyph}</span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[14px] font-medium text-[#000a14]">{context.title}</span>
             <span className="flex items-center gap-1 text-[12.5px] text-[#6b6b6b]"><Icon name="pin" size={12} />{context.place}</span>

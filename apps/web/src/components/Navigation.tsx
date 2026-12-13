@@ -39,7 +39,7 @@ export function Navigation() {
           <div className="flex flex-col gap-2">
             {pathname !== "/concierge" && <>
               <RoundBtn icon="cal" label="Calendar" size={48} href="/orders" />
-              <RoundBtn icon="map" label="Map" size={48} href="/desktop#location" />
+              <RoundBtn icon="map" label="Map" size={48} href="/desktop#map" />
             </>}
             <Link to="/account" aria-label="Your account" className="grid size-12 place-items-center rounded-full bg-[#f0f0f0] text-[17px] font-semibold">{initials}</Link>
           </div>

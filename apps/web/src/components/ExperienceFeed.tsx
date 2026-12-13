@@ -107,7 +107,7 @@ function Row({ title, sub, children }: { title: string; sub?: string; children: 
   );
 }
 
-export function ExperienceFeed({ listings, near, place, radius, query = "", onClearQuery, onLocate, filters = NO_FILTERS, onFilters, cat = null, mapOn = true, onMapOn }: { radius: number; place: Place; listings: readonly Listing[]; near: string; query?: string; onClearQuery?: () => void; onLocate?: (at: Coordinates) => void; filters?: FilterState; onFilters?: (f: FilterState) => void; cat?: string | null; mapOn?: boolean; onMapOn?: (on: boolean) => void }) {
+export function ExperienceFeed({ listings, near, place, radius, query = "", onClearQuery, onLocate, filters = NO_FILTERS, onFilters, cat = null, mapOn = true, onMapOn, results = false, onResults }: { radius: number; place: Place; listings: readonly Listing[]; near: string; query?: string; onClearQuery?: () => void; onLocate?: (at: Coordinates) => void; filters?: FilterState; onFilters?: (f: FilterState) => void; cat?: string | null; mapOn?: boolean; onMapOn?: (on: boolean) => void; results?: boolean; onResults?: () => void }) {
   const setMapOn = (on: boolean) => onMapOn?.(on)
   const [sort, setSort] = useState<SortKey>("closest")
   const setFilters = (f: FilterState) => onFilters?.(f)
@@ -191,22 +191,30 @@ export function ExperienceFeed({ listings, near, place, radius, query = "", onCl
       <Notice error={save.error} />
       {booking && <BookingModal key={booking.id} listing={booking} onClose={closeBooking} />}
       <ActivityChips group={cat} value={filters} onChange={setFilters} />
-      <div className="mt-10 flex items-center justify-between gap-3">
-        {/* The browse view (map off, nothing searched or filtered) is curated rows, so a total count says nothing there. */}
-        {mapOn || q || cat || filters.activities.length > 0 || filters.times.length > 0 || filters.day !== null ? <p className="text-[14px] text-[#6b6b6b]">
-          <span className="font-medium text-[#000a14]">{pool.length} {pool.length === 1 ? "experience" : "experiences"}</span> near {near}
-          {(filters.activities.length > 0 || filters.times.length > 0 || filters.day !== null) && <> · <button onClick={() => setFilters(NO_FILTERS)} className="font-medium text-[#000a14] underline underline-offset-4">Clear filters</button></>}
-        </p> : <span />}
-        <div className="flex items-center gap-4">
-        {(mapOn || q) && pool.length > 1 && <SortMenu value={by} onChange={setSort} disabled={sortOff} />}
-        <label className="flex cursor-pointer select-none items-center gap-2.5 text-[14px] font-medium">
-          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden><path d="m2.5 5 5-2 5 2 5-2v12l-5 2-5-2-5 2V5ZM7.5 3v12M12.5 5v12" /></svg>
-          Map
-          <input type="checkbox" role="switch" className="peer sr-only" checked={mapOn} onChange={e => setMapOn(e.target.checked)} />
-          <span className="relative h-6 w-10 rounded-full bg-[#d5d8db] transition-colors peer-checked:bg-[#2f6aa3] peer-focus-visible:ring-2 peer-focus-visible:ring-[#99d5ff] after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-4" />
-        </label>
+      {results ? (
+        <div className="mt-10 flex items-center justify-between gap-3">
+          <p className="text-[14px] text-[#6b6b6b]">
+            <span className="font-medium text-[#000a14]">{pool.length} {pool.length === 1 ? "experience" : "experiences"}</span>{q ? <> for “{query.trim()}”</> : null} near {near}
+            {(filters.activities.length > 0 || filters.times.length > 0 || filters.day !== null) && <> · <button onClick={() => setFilters(NO_FILTERS)} className="font-medium text-[#000a14] underline underline-offset-4">Clear filters</button></>}
+          </p>
+          <div className="flex items-center gap-4">
+            {pool.length > 1 && <SortMenu value={by} onChange={setSort} disabled={sortOff} />}
+            <label className="flex cursor-pointer select-none items-center gap-2.5 text-[14px] font-medium">
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden><path d="m2.5 5 5-2 5 2 5-2v12l-5 2-5-2-5 2V5ZM7.5 3v12M12.5 5v12" /></svg>
+              Map
+              <input type="checkbox" role="switch" className="peer sr-only" checked={mapOn} onChange={e => setMapOn(e.target.checked)} />
+              <span className="relative h-6 w-10 rounded-full bg-[#d5d8db] transition-colors peer-checked:bg-[#2f6aa3] peer-focus-visible:ring-2 peer-focus-visible:ring-[#99d5ff] after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-4" />
+            </label>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="mt-8 flex items-center justify-end">
+          <button onClick={onResults} className="flex h-10 items-center gap-2 rounded-full border border-[#dddfe1] bg-white px-4 text-[14px] font-medium transition-colors hover:border-[#b5b8bb] hover:bg-[#f8f8f8]">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden><path d="m2.5 5 5-2 5 2 5-2v12l-5 2-5-2-5 2V5ZM7.5 3v12M12.5 5v12" /></svg>
+            See all {pool.length} on the map
+          </button>
+        </div>
+      )}
 
       {pool.length === 0 ? (
         <div className="mt-16 flex flex-col items-center text-center">
@@ -216,15 +224,11 @@ export function ExperienceFeed({ listings, near, place, radius, query = "", onCl
             <button onClick={() => { setFilters(NO_FILTERS); onClearQuery?.() }} className="mt-5 h-10 rounded-full border border-[#2f6aa3] px-5 text-[14px] font-medium text-[#2f6aa3] hover:bg-[#f0f7fe]">Clear filters</button>
           )}
         </div>
-      ) : mapOn ? (
+      ) : results && mapOn ? (
         <MapSplit listings={ranked} me={place.coords ?? null} home={place.id === "home" ? coordsFor(place.short) : null} onLocate={at => onLocate?.(at)} onBook={setBooking} />
-      ) : q ? (
-        <section className="mt-9">
-          <div className="flex items-baseline justify-between gap-4">
-            <h2 className="text-[21px] font-medium leading-[28px]">{pool.length === 0 ? "No results" : `${pool.length} ${pool.length === 1 ? "result" : "results"}`} for “{query.trim()}”</h2>
-            {onClearQuery && <button onClick={onClearQuery} className="text-[14px] font-medium text-[#6b6b6b] underline underline-offset-4 hover:text-[#000a14]">Clear search</button>}
-          </div>
-          <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-4 [&>article]:w-full">{cards(ranked, "plain")}</div>
+      ) : results ? (
+        <section className="mt-5">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-4 [&>article]:w-full">{cards(ranked, "plain")}</div>
         </section>
       ) : <>
       {top.length > 0 && <Row title="Top picks near you" sub="Bilt partners first">{cards(top)}</Row>}

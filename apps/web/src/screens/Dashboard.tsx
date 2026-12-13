@@ -34,14 +34,23 @@ export function Dashboard() {
   const [query, setQuery] = useState("")
   const [filters, setFilters] = useState<FilterState>(NO_FILTERS)
   const [cat, setCat] = useState<string | null>(null)
+  // Two views. Explore (the default) is curated card rows. Results is every match as a list next to a
+  // map, with sort. Searching, picking a category or setting a filter moves you into results;
+  // so does "See all on the map". "Book an Experience" in the breadcrumb brings you back to explore.
+  const [results, setResults] = useState(false)
   const [mapOn, setMapOn] = useState(true)
-  // "Book an Experience" in the breadcrumb takes you back to the start: the browsable card rows,
-  // with no search, category or filters, scrolled to the top.
+  const narrowed = query.trim() !== "" || cat !== null || filters.activities.length > 0 || filters.times.length > 0 || filters.day !== null
+  useEffect(() => { if (narrowed) setResults(true) }, [narrowed])
+  const showResults = () => {
+    setResults(true)
+    setMapOn(true)
+  }
   const startOver = () => {
     setQuery("")
     setCat(null)
     setFilters(NO_FILTERS)
-    setMapOn(false)
+    setResults(false)
+    setMapOn(true)
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
   const pickCat = (next: string | null) => {
@@ -81,6 +90,7 @@ export function Dashboard() {
   const [picking, setPicking] = useState(false)
   useEffect(() => {
     if (hash === "#location") setPicking(true)
+    if (hash === "#map") { setResults(true); setMapOn(true) }
     if (hash === "#explore" && listings.data) document.getElementById("explore")?.scrollIntoView()
   }, [hash, key, !!listings.data])
   const [ask, setAsk] = useState<AskCtx | null>(null)
@@ -116,7 +126,11 @@ export function Dashboard() {
               <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[14px]">
                 <a href="https://www.bilt.com/rewards/neighborhood" className="text-[#6b6b6b] transition-colors hover:text-[#000a14]">Concierge services</a>
                 <span className="text-[#b5b8bb]"><Icon name="right" size={14} /></span>
-                <button onClick={startOver} aria-current="page" className="font-medium text-[#000a14] hover:underline hover:underline-offset-4">Book an Experience</button>
+                <button onClick={startOver} aria-current={results ? undefined : "page"} className={`transition-colors ${results ? "text-[#6b6b6b] hover:text-[#000a14]" : "font-medium text-[#000a14]"}`}>Book an Experience</button>
+                {results && <>
+                  <span className="text-[#b5b8bb]"><Icon name="right" size={14} /></span>
+                  <span aria-current="page" className="font-medium text-[#000a14]">{query.trim() ? `“${query.trim()}”` : CATS.find(c => c.key === cat)?.label ?? "All experiences"}</span>
+                </>}
               </nav>
             </div>
             <div className="col-span-2 row-start-2 xl:col-span-1 xl:col-start-2 xl:row-start-1">
@@ -136,7 +150,7 @@ export function Dashboard() {
 
 
           <h1 className="sr-only">Book an Experience</h1>
-          <form ref={formRef} role="search" onSubmit={e => { e.preventDefault(); searchRef.current?.blur() }} className="mx-auto flex h-[64px] max-w-[860px] items-center rounded-full border border-[#dddfe1] bg-white pl-1.5 pr-2 shadow-[0_2px_10px_rgba(0,10,20,0.07)] transition-shadow focus-within:shadow-[0_4px_18px_rgba(0,10,20,0.12)]">
+          <form ref={formRef} role="search" onSubmit={e => { e.preventDefault(); searchRef.current?.blur(); showResults() }} className="mx-auto flex h-[64px] max-w-[860px] items-center rounded-full border border-[#dddfe1] bg-white pl-1.5 pr-2 shadow-[0_2px_10px_rgba(0,10,20,0.07)] transition-shadow focus-within:shadow-[0_4px_18px_rgba(0,10,20,0.12)]">
             <label className="flex min-w-0 flex-[1.15] basis-0 cursor-text flex-col rounded-full py-2 pl-6 pr-4 transition-colors hover:bg-[#f5f5f5] focus-within:bg-[#f5f5f5]">
               <span className="text-[12px] font-medium">What</span>
               <span className="flex items-center gap-2">
@@ -163,7 +177,7 @@ export function Dashboard() {
           </form>
 
           <section className="mt-6">
-            <Result query={listings}>{rows => <ExperienceFeed near={near} listings={rows} place={place} radius={radius} query={query} onClearQuery={() => setQuery("")} filters={filters} onFilters={setFilters} cat={cat} mapOn={mapOn} onMapOn={setMapOn} onLocate={at => setPlace({ id: "now", label: "Near me now", area: "Current location", short: "you", icon: "pin", coords: at })} />}</Result>
+            <Result query={listings}>{rows => <ExperienceFeed near={near} listings={rows} place={place} radius={radius} query={query} onClearQuery={() => setQuery("")} filters={filters} onFilters={setFilters} cat={cat} mapOn={mapOn} onMapOn={setMapOn} results={results} onResults={showResults} onLocate={at => setPlace({ id: "now", label: "Near me now", area: "Current location", short: "you", icon: "pin", coords: at })} />}</Result>
           </section>
         </main>
 

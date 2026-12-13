@@ -91,6 +91,7 @@ body {
 .btn:active { transform: translateY(1px); }
 .btn-primary { background: var(--ink); color: #fff; }
 .btn-lg { font-size: 17px; padding: 18px 40px; }
+.btn-nav { font-size: 15px; }
 .btn-primary:hover { background: #262628; }
 .btn-primary:disabled { background: var(--surface-active); color: #fff; cursor: not-allowed; }
 .btn-secondary { background: var(--surface-2); color: var(--ink); }

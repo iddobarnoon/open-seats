@@ -38,7 +38,7 @@ export const topicMatches = (
 export const partySize = (rule: Pick<WatchRule, "partySize">): number => Math.max(1, Math.trunc(rule.partySize))
 
 export const matchesRule = (rule: WatchRule, listing: Listing): boolean =>
-  listing.status === "open" &&
+  listing.id !== rule.excludeListingId && listing.status === "open" &&
   startsInsideWindow(rule, listing.startsAt) &&
   topicMatches(rule, listing) &&
   (rule.neighborhoods.length === 0 || rule.neighborhoods.some((wanted) => neighborhoodMatches(wanted, listing))) &&

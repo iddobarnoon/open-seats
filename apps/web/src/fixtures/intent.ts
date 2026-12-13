@@ -170,7 +170,7 @@ export const parseIntent = (
 
 export const matches = (rule: WatchRule, listing: Listing, now: number): boolean => {
   const start = toMillis(listing.startsAt)
-  if (listing.status !== "open" || start <= now) return false
+  if (listing.id === rule.excludeListingId || listing.status !== "open" || start <= now) return false
   if (listing.seatsLeft !== null && listing.seatsLeft < rule.partySize) return false
   const inWindow =
     rule.windows.length === 0 ||

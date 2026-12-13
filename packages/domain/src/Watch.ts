@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { Model } from "effect/schema"
-import { MemberId, OrderId, WatchId } from "./Ids.ts"
+import { ListingId, MemberId, OrderId, WatchId } from "./Ids.ts"
 import { Category } from "./Listing.ts"
 
 export const TimeWindow = Schema.Struct({
@@ -11,6 +11,7 @@ export type TimeWindow = typeof TimeWindow.Type
 
 export const WatchRule = Schema.Struct({
   summary: Schema.String,
+  excludeListingId: Schema.optionalKey(ListingId),
   windows: Schema.Array(TimeWindow),
   categories: Schema.Array(Category),
   keywords: Schema.Array(Schema.String),

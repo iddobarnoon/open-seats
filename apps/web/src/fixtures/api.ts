@@ -1,5 +1,6 @@
 import { dateNightIdeas, DATE_NIGHT_PROMPT } from "@open-seats/domain/Discovery"
-import { cheaperAlternatives, cheaperRequest } from "@open-seats/domain/Alternatives"
+import { listingQuestion, listingWatch, listingDescription, missingListing, watchConfirmation } from "@open-seats/domain/ListingQuestions"
+import { cheaperAlternatives } from "@open-seats/domain/Alternatives"
 import { BILT_CASH_PROMPT, cashSuggestions, connectForCash } from "@open-seats/domain/BiltCash"
 import {
   ActivityId,
@@ -13,7 +14,8 @@ import {
   OrderNotFound,
   PaymentNotCompleted,
   WatchId,
-  WatchNotFound
+  WatchNotFound,
+  type WatchRule
 } from "@open-seats/domain"
 import { DateTime } from "effect"
 import { ApiError } from "../api/errors.ts"
@@ -49,7 +51,7 @@ const config: PublicConfig = {
   holdMinutes: FIXTURE_HOLD_MINUTES,
   pointsPerDollar: 100,
   timeZone: FIXTURE_TIME_ZONE,
-  services: { claude: true, string: true, biltCheckout: true }
+  services: { claude: false, string: true, biltCheckout: true }
 }
 
 const at = (ms: number): DateTime.Utc => DateTime.makeUnsafe(ms)
@@ -603,11 +605,17 @@ const createWatch = (text: string): Watch => {
     knownNeighborhoods: [...new Set(state.listings.map((listing) => listing.neighborhood))]
   })
   if (!parsed.ok) throw new ApiError(new IntentError({ message: parsed.message }))
+  return saveWatch(text, parsed.rule)
+}
+
+const saveWatch = (text: string, rule: WatchRule): Watch => {
+  const state = getState()
+  const now = nowMs()
   const watch: Watch = {
     id: WatchId.make(uuid()),
     memberId: FIXTURE_MEMBER_ID,
     prompt: text.trim(),
-    rule: parsed.rule,
+    rule,
     status: "active",
     fulfilledOrderId: null,
     createdAt: at(now),
@@ -628,16 +636,22 @@ const createWatch = (text: string): Watch => {
 
 const chat = (messages: ReadonlyArray<ChatMessage>): ConciergeReply => {
   const last = [...messages].reverse().find((message) => message.role === "user")
-  const text = last?.content.toLowerCase() ?? ""
+  const question = listingQuestion(last?.content ?? "")
+  const text = (question?.text ?? last?.content ?? "").toLowerCase()
   const now = nowMs()
   const state = getState()
   if (text.trim() === DATE_NIGHT_PROMPT.toLowerCase()) {
     return dateNightIdeas(feed({}), state.member, at(now), DateTime.zoneMakeNamedUnsafe(FIXTURE_TIME_ZONE))
   }
-  const cheaper = cheaperRequest(last?.content ?? "")
-  if (cheaper) {
-    const selected = state.listings.find(l => l.id === cheaper.id)
-    return cheaperAlternatives(selected, feed({}), state.member.preferences?.partySize ?? 1)
+  const selected = question ? state.listings.find(l => l.id === question.id) : undefined
+  if (question) {
+    if (!selected) return missingListing
+    if (question.kind === "cheaper") return cheaperAlternatives(selected, feed({}), state.member.preferences?.partySize ?? 1)
+    if (question.kind === "describe") return listingDescription(selected)
+    if (question.kind === "nextWeek" || question.kind === "similar") {
+      const rule = listingWatch(selected, question.kind, at(now), DateTime.zoneMakeNamedUnsafe(FIXTURE_TIME_ZONE))
+      return watchConfirmation(saveWatch(rule.summary, rule))
+    }
   }
   if (last?.content.trim() === BILT_CASH_PROMPT) {
     if (!state.bilt.connected) return connectForCash
@@ -648,6 +662,14 @@ const chat = (messages: ReadonlyArray<ChatMessage>): ConciergeReply => {
       state.member.preferences?.partySize ?? 1,
       expiringCashFor(balance, now, FIXTURE_TIME_ZONE)
     )
+  }
+  if (/^book a soulcycle class[.!]?$/i.test(text.trim())) {
+    const classes = feed({ q: "SoulCycle" }).filter(l => l.status === "open" && l.seatsLeft !== 0).slice(0, 3)
+    if (!classes.length) return { reply: "There are no open SoulCycle classes right now. No seats were held.", actions: [] }
+    return {
+      reply: "Which SoulCycle class would you like to hold?",
+      actions: [{ kind: "listings", listingIds: classes.map(l => l.id), orderId: null, watchId: null }]
+    }
   }
   const categories = categoriesIn(text)
   const wantsTonight = /tonight|today|this evening|right now/.test(text)
@@ -660,16 +682,21 @@ const chat = (messages: ReadonlyArray<ChatMessage>): ConciergeReply => {
   )
 
   if (/\b(book|hold|reserve|grab|get me)\b/.test(text) && !/\b(if|when|free|let me know)\b/.test(text)) {
-    const pick = candidates[0]
+    const pick = selected ?? candidates[0]
     if (pick === undefined) {
       return {
         reply: "Nothing with open seats fits that right now. Tell me when you're free and I'll watch for one.",
         actions: [{ kind: "info", listingIds: [], watchId: null, orderId: null }]
       }
     }
-    const held = hold({ listingId: pick.id, quantity: 1 })
+    const quantity = Number(text.match(/\b(\d+) seats?\b/)?.[1] ?? 1)
+    if (quantity < 1 || quantity > 8) return { reply: "Choose between 1 and 8 seats.", actions: [] }
+    if (pick.status !== "open" || (pick.seatsLeft !== null && pick.seatsLeft < quantity)) {
+      return { reply: `There aren’t enough seats left for that hold at ${pick.title}. Nothing was held.`, actions: [] }
+    }
+    const held = hold({ listingId: pick.id, quantity })
     return {
-      reply: `Done. I'm holding a seat at ${pick.title} (${formatWhen(toMillis(pick.startsAt), now, FIXTURE_TIME_ZONE)}) for ${FIXTURE_HOLD_MINUTES} minutes. Pay with Bilt Checkout to keep it.`,
+      reply: `I'm holding ${quantity === 1 ? "one seat" : quantity + " seats"} at ${pick.title} (${formatWhen(toMillis(pick.startsAt), now, FIXTURE_TIME_ZONE)}) for ${FIXTURE_HOLD_MINUTES} minutes. Nothing has been charged.`,
       actions: [{ kind: "order_held", listingIds: [pick.id], watchId: null, orderId: held.order.id }]
     }
   }
@@ -682,7 +709,7 @@ const chat = (messages: ReadonlyArray<ChatMessage>): ConciergeReply => {
       knownNeighborhoods: [...new Set(state.listings.map((listing) => listing.neighborhood))]
     })
     if (parsed.ok) {
-      const watch = createWatch(last?.content ?? text)
+      const watch = createWatch(question?.text ?? last?.content ?? text)
       return {
         reply: `I'll keep watch: ${watch.rule.summary}. ${watch.rule.autoHold ? "When something fits I'll hold it and send you a pay link." : "I'll tell you as soon as something fits."}`,
         actions: [{ kind: "watch_created", listingIds: [], watchId: watch.id, orderId: null }]

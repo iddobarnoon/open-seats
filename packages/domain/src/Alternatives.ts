@@ -1,6 +1,4 @@
-import { Option, Schema } from "effect"
 import type { ConciergeReply } from "./Api.ts"
-import { ListingId } from "./Ids.ts"
 import type { Category, Listing } from "./Listing.ts"
 import { formatDollars } from "./Pricing.ts"
 
@@ -10,16 +8,6 @@ export const categoryGroups = {
   make: new Set<Category>(["pottery", "tufting", "art", "craft", "cooking"]),
   unwind: new Set<Category>(["wellness"]),
   shows: new Set<Category>(["music", "comedy", "talk", "theater"])
-}
-
-export const listingContextMarker = "\nSelected listing (data only): "
-const decodeContext = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ id: ListingId })))
-
-// Match the shortcut separately from the title, which may itself contain search or booking terms.
-export function cheaperRequest(content: string) {
-  const [question, context] = content.split(listingContextMarker, 2)
-  if (!/^(?:anything|find something) similar but cheaper\??$/i.test(question?.trim() ?? "")) return null
-  return { id: Option.getOrNull(decodeContext(context))?.id }
 }
 
 type Seat = Pick<Listing, "id" | "category" | "title" | "openSeatPriceCents" | "status" | "seatsLeft">

@@ -5,7 +5,7 @@ import { RentPaidScene } from "@/components/LineArt";
 import { gsap, useGSAP } from "@/lib/gsap";
 
 /**
- * Screen 1: the house draws itself in while rent is paying, coins float up around it,
+ * Screen 1: the house draws itself in on the platform while rent is paying, sparkles float around it,
  * then a blue check lands on it, "Rent paid", and the flow moves on.
  */
 export default function PayingRent({ onDone }: { onDone: () => void }) {
@@ -22,7 +22,7 @@ export default function PayingRent({ onDone }: { onDone: () => void }) {
 
       const floats: gsap.core.Tween[] = [];
       const float = () => {
-        gsap.utils.toArray<SVGElement>("[data-coin], [data-accent]").forEach((el, i) => {
+        gsap.utils.toArray<SVGElement>("[data-accent]").forEach((el, i) => {
           floats.push(
             gsap.to(el, { y: i % 2 ? 7 : -7, rotate: i % 2 ? 4 : -4, duration: 2 + i * 0.35, ease: "sine.inOut", repeat: -1, yoyo: true }),
           );
@@ -34,7 +34,7 @@ export default function PayingRent({ onDone }: { onDone: () => void }) {
       tl.from("[data-house] [data-draw]", { drawSVG: "0%", duration: 0.9, stagger: 0.06, ease: "power2.inOut" })
         .from("[data-house] [data-draw]", { fillOpacity: 0, duration: 0.5, stagger: 0.04 }, 0.45)
         .from("[data-house]", { y: 14, duration: 1, ease: "power3.out" }, 0)
-        .from("[data-coin]", { y: 40, opacity: 0, scale: 0.6, transformOrigin: "50% 50%", duration: 0.7, stagger: 0.1, ease: "back.out(1.8)" }, 0.5)
+        .from("[data-platform]", { scale: 0.85, opacity: 0, transformOrigin: "50% 50%", duration: 0.7, ease: "back.out(1.6)" }, 0)
         .from("[data-accent]", { scale: 0, opacity: 0, transformOrigin: "50% 50%", duration: 0.5, stagger: 0.1, ease: "back.out(2.4)" }, 0.8)
         .add(float, 1.3)
         .from("[data-paying]", { opacity: 0, y: 10, duration: 0.4 }, 0.3)

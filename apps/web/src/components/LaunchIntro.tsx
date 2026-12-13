@@ -2,9 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon, Wordmark } from "./Shell.tsx";
 import { dollars, points } from "../lib/format.ts"
 
-const INTRO_RATE = 2.6
-const FADE_MS = 400 / INTRO_RATE
-const SCENES = [
+const INTRO_MS = 20_000
+const ORIGINAL_SCENES = [
   { label: "Open Seats", ms: 2400 },
   { label: "Introducing", ms: 7500 },
   { label: "Every night", ms: 8200 },
@@ -12,7 +11,11 @@ const SCENES = [
   { label: "First dibs", ms: 6200 },
   { label: "Your week", ms: 8000 },
   { label: "Make it yours", ms: 0 }, // waits for "Get started"
-].map(scene => ({ ...scene, ms: scene.ms / INTRO_RATE }))
+]
+const INTRO_RATE = ORIGINAL_SCENES.reduce((total, scene) => total + scene.ms, 0) / INTRO_MS
+const SCENES = ORIGINAL_SCENES.map(scene => ({ ...scene, ms: scene.ms / INTRO_RATE }))
+const FADE_MS = 400 / INTRO_RATE
+
 export const d = (ms: number) => ({ animationDelay: `${ms}ms` });
 
 export const Title = ({ children, sub, delay = 0 }: { children: React.ReactNode; sub?: React.ReactNode; delay?: number }) => (

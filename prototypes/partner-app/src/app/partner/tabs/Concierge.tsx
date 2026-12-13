@@ -144,7 +144,7 @@ function ConciergeChat({ hasNos, compact }: { hasNos: boolean; compact?: boolean
             </div>
           ) : (
             <div key={i} className="mo-slide-up flex flex-col gap-4">
-              <p className={`text-[17px] leading-[1.55] ${t.err ? "text-warning" : "text-ink"}`}>{t.text}</p>
+              <p className={`text-[16px] leading-[1.55] ${t.err ? "text-warning" : "text-ink"}`}>{t.text}</p>
               {t.blocks?.map((b, k) => <BlockView key={k} b={b} studioId={studioId} onDone={note} />)}
               {t.by === "rules" && <span className="t-label text-muted">Answered by rules (no ANTHROPIC_API_KEY set)</span>}
             </div>
@@ -175,13 +175,13 @@ function BlockView({ b, studioId, onDone }: { b: Block; studioId: string; onDone
         <div className={`${box} grid gap-5 sm:grid-cols-2`}>
           <div>
             <p className="t-label text-muted">Bilt brought you, last 30 days</p>
-            <p className="t-mono text-[36px] leading-tight tracking-[-1px] text-ink">{usd(Math.round(b.revenue30))}</p>
+            <p className="t-metric text-ink">{usd(Math.round(b.revenue30))}</p>
             <p className="t-small text-muted">{b.seats30} seats · {b.newCustomers30} first-time customers</p>
             <div className="mt-2 h-12"><Spark values={b.cumulative} height={48} label="Cumulative revenue, last 30 days" /></div>
           </div>
           <div>
             <p className="t-label text-muted">Projected next 30 days</p>
-            <p className="t-mono text-[36px] leading-tight tracking-[-1px] text-ink">{usd(Math.round(b.projection.total))}</p>
+            <p className="t-metric text-ink">{usd(Math.round(b.projection.total))}</p>
             <div className="mt-3"><StackBar parts={parts} /></div>
             <div className="mt-3 flex flex-col gap-1">
               {parts.map((p) => <span key={p.label} className="flex items-center gap-2 t-small text-muted"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: p.color }} />{p.label}<span className="ml-auto t-mono text-ink">{usd(Math.round(p.value))}</span></span>)}
@@ -200,7 +200,7 @@ function BlockView({ b, studioId, onDone }: { b: Block; studioId: string; onDone
                 <Badge tone={c.status === "decision needed" ? "dark" : c.status === "watching" ? "neutral" : "positive"}>{c.status}</Badge>
                 <span className="ml-auto t-small text-muted">{c.when}</span>
               </div>
-              <Meter pct={(c.booked / c.capacity) * 100} marker={c.forecastPct} color={c.forecastPct < 60 ? "#a65b2a" : INK} />
+              <Meter pct={(c.booked / c.capacity) * 100} marker={c.forecastPct} color={c.forecastPct < 60 ? "#6fa8d8" : INK} />
               <span className="t-label text-muted">{c.booked} of {c.capacity} booked · forecast {c.forecastPct}%</span>
             </div>
           ))}
@@ -221,9 +221,9 @@ function BlockView({ b, studioId, onDone }: { b: Block; studioId: string; onDone
       return (
         <div className={`${box} flex flex-col gap-3`}>
           {b.classes.map((c) => (
-            <div key={c.title}>
-              <div className="mb-1 flex justify-between text-[15px] text-ink"><span>{c.title}</span><span className="t-mono">{c.fillPct}%</span></div>
-              <Meter pct={c.fillPct} marker={60} color={c.fillPct < 60 ? "#a65b2a" : INK} />
+            <div key={`${c.title} ${c.when}`}>
+              <div className="mb-1 flex justify-between text-[15px] text-ink"><span>{c.title} <span className="text-muted">{c.when}</span></span><span className="t-mono">{c.fillPct == null ? "New" : `${c.fillPct}%`}</span></div>
+              <Meter pct={c.fillPct ?? 0} marker={50} color={(c.fillPct ?? 0) < 50 ? "#6fa8d8" : INK} />
             </div>
           ))}
         </div>
@@ -234,7 +234,7 @@ function BlockView({ b, studioId, onDone }: { b: Block; studioId: string; onDone
         <div className={`${box} flex flex-col gap-3`}>
           {b.list.map((c) => (
             <div key={c.name} className="grid grid-cols-[1.3fr_2fr_auto] items-center gap-3">
-              <span className={`truncate text-[15px] ${c.you ? "font-[460] text-ink" : "text-ink"}`}>{c.you ? "You" : c.name}{c.biltPartner && !c.you ? " · Bilt" : ""}</span>
+              <span className={`truncate text-[15px] ${c.you ? "font-medium text-ink" : "text-ink"}`}>{c.you ? "You" : c.name}{c.biltPartner && !c.you ? " · Bilt" : ""}</span>
               <span className="h-2.5 rounded-full bg-secondary"><span className="block h-2.5 rounded-full" style={{ width: `${(c.fillPct / max) * 100}%`, background: c.you ? INK : c.biltPartner ? "#2f6aa3" : "#d0d3d6" }} /></span>
               <span className="t-small text-muted"><span className="t-mono text-ink">{c.fillPct}%</span> · {usd(Math.round(c.avgPrice))}</span>
             </div>
@@ -249,7 +249,7 @@ function BlockView({ b, studioId, onDone }: { b: Block; studioId: string; onDone
           {b.segments.map((s) => (
             <div key={s.key} className={box}>
               <p className="t-small text-muted">{s.label}</p>
-              <p className="t-mono text-[30px] leading-tight text-ink">{s.count}</p>
+              <p className="t-metric text-ink">{s.count}</p>
               <p className="t-label text-muted">{Math.round((s.count / Math.max(1, b.total)) * 100)}% · avg {usd(Math.round(s.avgSpend))}</p>
             </div>
           ))}
@@ -258,7 +258,7 @@ function BlockView({ b, studioId, onDone }: { b: Block; studioId: string; onDone
     case "segment":
       return (
         <div className={box}>
-          <div className="mb-3 flex items-baseline justify-between"><p className="text-[17px] font-[460] text-ink">{b.label}</p><span className="t-small text-muted">{b.count} contacts · {b.desc}</span></div>
+          <div className="mb-3 flex items-baseline justify-between"><p className="t-h3 text-ink">{b.label}</p><span className="t-small text-muted">{b.count} contacts · {b.desc}</span></div>
           {b.contacts.map((c) => (
             <div key={c.name} className="grid grid-cols-[1.4fr_1fr_auto] items-center gap-3 border-t border-hairline py-2.5">
               <span className="truncate text-[15px] text-ink">{c.name}</span>
@@ -274,7 +274,7 @@ function BlockView({ b, studioId, onDone }: { b: Block; studioId: string; onDone
         <div className="grid gap-3 sm:grid-cols-2">
           {b.campaigns.map((c) => (
             <div key={c.name} className={`${box} flex flex-col gap-3`}>
-              <div className="flex items-center gap-2"><ChannelChip channel={c.channel} /><span className="ml-auto t-mono text-[17px] text-ink">{c.status === "active" ? usd(c.revenueUsd) : "Scheduled"}</span></div>
+              <div className="flex items-center gap-2"><ChannelChip channel={c.channel} /><span className="ml-auto t-mono text-[16px] text-ink">{c.status === "active" ? usd(c.revenueUsd) : "Scheduled"}</span></div>
               <p className="text-[15px] text-ink">{c.name}</p>
               {c.status === "active" && (
                 <div className="flex items-end gap-1.5">
@@ -305,7 +305,7 @@ function BlockView({ b, studioId, onDone }: { b: Block; studioId: string; onDone
         </div>
       );
     case "rules": {
-      const VC: Record<string, string> = { competitive: "#2f6aa3", above: "#a65b2a", below: "#3f6b8a" };
+      const VC: Record<string, string> = { competitive: "#2f6aa3", above: "#6fa8d8", below: "#17385a" };
       const VL: Record<string, string> = { competitive: "In range", above: "Above", below: "Below" };
       return (
         <div className={box}>

@@ -1,9 +1,13 @@
 import "server-only";
 import crypto from "node:crypto";
 import { and, asc, eq, gte } from "drizzle-orm";
-import { db, studios, classSessions, bookings, listings, recommendations, visitHistory, automations } from "@/db";
+import { db, studios, classSessions, bookings, recommendations, visitHistory, automations } from "@/db";
 import { forecastSession, miles } from "./engine";
 import { liveListingsFor, results } from "./partner";
+import { offeredSlots, weeklySlots } from "./pricing";
+import { DAY_NAMES, hourLabel } from "./time";
+
+const slotWhen = (dow: number, hour: number) => `${DAY_NAMES[dow].slice(0, 3)} ${hourLabel(hour)}`;
 import { flowsFor } from "./flows";
 
 // Everything the four partner tabs show. Revenue, bookings, fill and
@@ -49,13 +53,23 @@ export function overview(studioId: string, days = 30) {
   let run = 0;
   const cumulative = daily.map((d) => r2((run += d)));
 
-  // Projection for the next 30 days, in three honest parts.
-  const live = liveListingsFor(studioId).filter((l) => l.status === "live" && new Date(l.session.startsAt).getTime() > now);
-  const postedUnsold = r2(live.reduce((a, l) => a + l.seats * l.pointsPrice * 0.0125, 0) * 0.7);
+  // Projection of Open Seats revenue for the next 30 days, in three parts that don't overlap:
+  //   postedUnsold: seats already on sale for upcoming classes, times the studio's own sell-through so far;
+  //   pendingUsd: seat drops Open Seats suggested that wait on the owner's yes, at the same sell-through;
+  //   pace: the rest of what the last 30 days earned, assuming the owner keeps posting like that.
+  // Schedule suggestions (new classes, packs) are full-price studio revenue, not Open Seats, so they stay out.
+  const listingsAll = liveListingsFor(studioId);
+  const postedAll = listingsAll.reduce((a, l) => a + l.seatsPosted, 0);
+  const sellRate = postedAll ? listingsAll.reduce((a, l) => a + (l.seatsPosted - l.seats), 0) / postedAll : 0.5;
+  const live = listingsAll.filter((l) => l.status === "live" && new Date(l.session.startsAt).getTime() > now);
+  const postedUnsold = r2(live.reduce((a, l) => a + l.seats * l.pointsPrice * 0.0125, 0) * sellRate);
   const pending = db.select().from(recommendations)
     .where(and(eq(recommendations.studioId, studioId), eq(recommendations.status, "pending"))).all();
-  const pendingUsd = r2(pending.reduce((a, r) => a + r.estimatedImpactUsd, 0));
-  const pace = last30Revenue; // same pace as the last 30 days
+  const pendingUsd = r2(pending.filter((r) => r.type === "fill").reduce((a, r) => {
+    const p = JSON.parse(r.payload) as Record<string, number | string>;
+    return a + Number(p.seats ?? 0) * Number(p.pointsPrice ?? 0) * 0.0125 * sellRate;
+  }, 0));
+  const pace = r2(Math.max(0, last30Revenue - postedUnsold));
 
   // The next three classes and what (if anything) needs a decision.
   const sessions = db.select().from(classSessions).where(eq(classSessions.studioId, studioId)).orderBy(asc(classSessions.startsAt)).all();
@@ -133,34 +147,67 @@ export function reports(studioId: string) {
   const tender = { points: 0, biltCash: 0, card: 0 } as Record<string, number>;
   for (const b of all) tender[b.paidWith] = (tender[b.paidWith] ?? 0) + b.pricePaid;
 
-  // Fill by class over the last 6 weeks, and the lift on nights with an Open Seats drop.
-  const sessions = db.select().from(classSessions)
-    .where(and(eq(classSessions.studioId, studioId), gte(classSessions.startsAt, new Date(now - 42 * DAY).toISOString()))).all()
-    .filter((s) => new Date(s.startsAt).getTime() < now);
-  const listed = new Set(db.select({ sid: listings.sessionId }).from(listings).all().map((x) => x.sid));
-  const byTitle = new Map<string, { title: string; cap: number; booked: number; n: number; price: number; osBooked: number }>();
-  for (const s of sessions) {
-    const e = byTitle.get(s.title) ?? { title: s.title, cap: 0, booked: 0, n: 0, price: s.cashPrice, osBooked: 0 };
-    e.cap += s.capacity; e.booked += s.booked; e.n += 1;
-    if (listed.has(s.id)) e.osBooked += 1;
-    byTitle.set(s.title, e);
+  // How full each weekly class ran over its last six dates, from the same pricing.weeklySlots figure the schedule
+  // editor and Marketing use. A seat sold on Open Seats counts as a booked seat.
+  const allSessions = db.select().from(classSessions).where(eq(classSessions.studioId, studioId)).all();
+  const week = weeklySlots(allSessions);
+  const offered = new Set(offeredSlots(studio, week));
+  const studioListings = liveListingsFor(studioId);
+  const soldBySession = new Map<string, { posted: number; sold: number }>();
+  for (const l of studioListings) {
+    const e = soldBySession.get(l.sessionId) ?? { posted: 0, sold: 0 };
+    e.posted += l.seatsPosted; e.sold += l.seatsPosted - l.seats; soldBySession.set(l.sessionId, e);
   }
-  const classes = [...byTitle.values()].map((e) => ({
-    title: e.title, fillPct: Math.round((e.booked / e.cap) * 100), sessions: e.n, cashPrice: e.price, openSeatsNights: e.osBooked,
-  })).sort((a, b) => a.fillPct - b.fillPct);
+  const pastOf = (slotKey: string) => allSessions.filter((s) => s.slotKey === slotKey && new Date(s.startsAt).getTime() < now)
+    .sort((a, b) => b.startsAt.localeCompare(a.startsAt)).slice(0, 6).reverse();
+  const classes = week.map((w) => {
+    const past = pastOf(w.key);
+    return {
+      key: w.key, title: w.title, when: slotWhen(w.dow, w.hour), fillPct: w.avgFillPct, sessions: past.length, cashPrice: w.cashPrice,
+      onOpenSeats: offered.has(w.key), openSeatsNights: past.filter((s) => soldBySession.has(s.id)).length,
+      firstDate: w.avgFillPct == null ? w.next?.startsAt ?? null : null,
+    };
+  }).sort((a, b) => (a.fillPct ?? -1) - (b.fillPct ?? -1));
 
-  const drops = liveListingsFor(studioId);
+  // Before and after: the weekly class with the most past dates that had seats posted. Each week splits its
+  // bookings into the studio's own and the seats sold on Open Seats.
+  const focus = [...week].map((w) => ({ w, n: pastOf(w.key).filter((s) => soldBySession.has(s.id)).length }))
+    .filter((x) => x.n > 0).sort((a, b) => b.n - a.n)[0]?.w;
+  const beforeAfter = focus ? (() => {
+    const weeks = pastOf(focus.key).map((s) => {
+      const os = soldBySession.get(s.id);
+      const sold = Math.min(s.booked, os?.sold ?? 0);
+      return {
+        label: new Date(s.startsAt).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" }),
+        own: s.booked - sold, sold, capacity: s.capacity, fillPct: Math.round((s.booked / s.capacity) * 100), posted: Boolean(os),
+      };
+    });
+    const avg = (l: typeof weeks) => (l.length ? Math.round(l.reduce((a, x) => a + x.fillPct, 0) / l.length) : null);
+    return {
+      title: focus.title, when: slotWhen(focus.dow, focus.hour), capacity: focus.capacity, weeks,
+      withPct: avg(weeks.filter((x) => x.posted)), withoutPct: avg(weeks.filter((x) => !x.posted)),
+      soldTotal: weeks.reduce((a, x) => a + x.sold, 0),
+    };
+  })() : null;
+
+  const drops = studioListings;
   const seatsPosted = drops.reduce((a, l) => a + l.seatsPosted, 0);
   const seatsSold = drops.reduce((a, l) => a + (l.seatsPosted - l.seats), 0);
 
-  // Competitors: other studios in our data with the same category, plus simulated ones.
-  const avgPrice = classes.length ? r2(classes.reduce((a, c) => a + c.cashPrice, 0) / classes.length) : 0;
-  const yourFill = classes.length ? Math.round(classes.reduce((a, c) => a + c.fillPct, 0) / classes.length) : 0;
+  // Competitors: every studio's share of seats booked over the same last six weeks, and its average drop-in price.
+  const since42 = now - 42 * DAY;
+  const fillOf = (ss: { startsAt: string; capacity: number; booked: number }[]) => {
+    const inWindow = ss.filter((x) => { const t = new Date(x.startsAt).getTime(); return t < now && t >= since42; });
+    const cap = inWindow.reduce((a, x) => a + x.capacity, 0), bk = inWindow.reduce((a, x) => a + x.booked, 0);
+    return cap ? Math.round((bk / cap) * 100) : 0;
+  };
+  const avgPrice = week.length ? r2(week.reduce((a, c) => a + c.cashPrice, 0) / week.length) : 0;
+  const yourFill = fillOf(allSessions);
   const real = db.select().from(studios).where(eq(studios.category, studio.category)).all().filter((s) => s.id !== studio.id).map((s) => {
-    const ss = db.select().from(classSessions).where(eq(classSessions.studioId, s.id)).all().filter((x) => new Date(x.startsAt).getTime() < now);
-    const cap = ss.reduce((a, x) => a + x.capacity, 0), bk = ss.reduce((a, x) => a + x.booked, 0);
-    return { name: s.name, miles: r2(miles(studio, s)), avgPrice: ss.length ? r2(ss.reduce((a, x) => a + x.cashPrice, 0) / ss.length) : 0,
-      fillPct: cap ? Math.round((bk / cap) * 100) : 0, biltPartner: s.isBiltPartner, memberShare: Math.round(8 + h01(s.id) * 20), simulated: false };
+    const ss = db.select().from(classSessions).where(eq(classSessions.studioId, s.id)).all();
+    const w = weeklySlots(ss);
+    return { name: s.name, miles: r2(miles(studio, s)), avgPrice: w.length ? r2(w.reduce((a, x) => a + x.cashPrice, 0) / w.length) : 0,
+      fillPct: fillOf(ss), biltPartner: s.isBiltPartner, memberShare: Math.round(8 + h01(s.id) * 20), simulated: false };
   });
   const fake = (COMPETITOR_NAMES[studio.category] ?? []).map((name) => ({
     name, miles: r2(0.3 + h01(name + "mi") * 1.2), avgPrice: Math.round(avgPrice * (0.8 + h01(name + "p") * 0.5)),
@@ -176,7 +223,7 @@ export function reports(studioId: string) {
       revenue: r2(all.reduce((a, b) => a + b.pricePaid, 0)), seats: all.length,
       drops: drops.length, seatsPosted, seatsSold,
     },
-    weekly, tender, classes, competitors, fill: results(studioId),
+    weekly, tender, classes, competitors, beforeAfter, fill: results(studioId),
   };
 }
 
@@ -282,6 +329,7 @@ export function marketing(studioId: string) {
   const os30 = db.select().from(bookings).where(and(eq(bookings.studioId, studioId), gte(bookings.createdAt, new Date(now - 30 * DAY).toISOString()))).all();
   const bilt = campaigns.find((c) => c.channel === "bilt");
   if (bilt) {
+    bilt.startedDaysAgo = 30;
     bilt.booked = os30.length;
     bilt.revenueUsd = Math.round(os30.reduce((a, b) => a + b.pricePaid, 0));
     bilt.clicked = Math.max(bilt.clicked, bilt.booked * 3);

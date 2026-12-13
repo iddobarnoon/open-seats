@@ -164,3 +164,14 @@ Same frame as the member app: icon rail in two labelled groups, Open Seats (Home
 - **Photos:** there are no class photos, so photo slots are colored tiles (`ClassTile`) with Bilt's sheen and scrim gradients. Swap in real photos when there are some.
 - **Map:** a stylized sketch (grey land, white grid, pale parks and water) drawn in CSS/SVG, not Google Maps. Pins and home are placed from real studio coordinates.
 - **Earn badge:** shows "1X pts" and is labelled simulated.
+
+## Partner app: type, spacing, color (2026-12-13 audit)
+
+Supersedes the sizes, colors and motion above for `/partner`.
+
+- **Type:** eight sizes, two weights (400, 500), nothing under 12px, after Ramp's product type: label 12/16, small 14/20, body 15/22, card title 16/24, section title 20/28, page title 28/32, KPI figure 32/36, hero figure 48/52. Use the `t-*` classes in `globals.css` (they sit in `@layer components`, so utilities override them), not raw `text-[Npx]`.
+- **Page header:** the product as a quiet 14px line, a 28px title, a 14px muted sub, actions right-aligned on the same row. Home's studio name is the same 28px.
+- **KPI cards:** muted 14px label, the figure 8px under it, context pinned to the bottom so a row of cards lines up.
+- **Spacing:** 4px grid. Cards pad 24px; 16px between cards in a grid; 24px between stacked sections; card title to content 16px.
+- **Color:** one hue. Every color is a step of Bilt blue (`--blue-50` … `--blue-900`, sky `#99d5ff` is `--blue-300`) or a neutral grey. No greens, oranges, reds, yellows or pastels, including chart series, segments and status.
+- **No AI tells:** no gradients (backgrounds, text, scrims, sheens, legends), no blurred glow blobs, no sparkle icons, no dashed "AI" outlines, no shimmering text, no staggered fade-up entrances, drifting cards, hover float-ups or count-up numbers. Suggestions are a flat `blue-50` box with a `blue-100` "Suggested" label.

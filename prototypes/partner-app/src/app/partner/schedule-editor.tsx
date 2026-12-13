@@ -23,12 +23,12 @@ export type ScheduleData = {
   audiences: Record<Audience, string>; audienceSizes: Record<Audience, number>;
 };
 export type EditorMode = "add" | "move" | "pause" | "pack";
-export type EditorOpen = { mode: EditorMode; action?: SuggestionAction; suggestionId?: string; title?: string };
+export type EditorOpen = { mode: EditorMode; action?: SuggestionAction; suggestionId?: string; title?: string; only?: boolean };
 
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 const HOURS = Array.from({ length: 17 }, (_, i) => 6 + i);
 // Filled, borderless inputs on a soft grey: the field reads as a place to type, not a box to inspect.
-const control = "w-full bg-[#f2f4f5] px-4 text-[15px] text-ink outline-none placeholder:text-[#9a9ea2] transition-[background-color,box-shadow] duration-150 hover:bg-[#eceef0] focus:bg-surface focus:shadow-[0_0_0_1.5px_#000a14] aria-[invalid=true]:shadow-[0_0_0_1.5px_#c4462f]";
+const control = "w-full bg-[#f2f4f5] px-4 text-[15px] text-ink outline-none placeholder:text-[#9a9ea2] transition-[background-color,box-shadow] duration-150 hover:bg-[#eceef0] focus:bg-surface focus:shadow-[0_0_0_1.5px_#000a14] aria-[invalid=true]:shadow-[0_0_0_1.5px_#1f4f80]";
 const field = `h-11 rounded-full ${control}`;
 const when = (dow: number, hour: number) => `${DAY_NAMES[dow].slice(0, 3)} ${hourLabel(hour)}`;
 const LENGTHS = [30, 45, 60, 75, 90, 120, 150, 180, 240];
@@ -63,11 +63,11 @@ async function send(url: string, method: string, body?: unknown) {
 function Field({ label, children, hint, optional, error, wide }: { label: string; children: ReactNode; hint?: ReactNode; optional?: boolean; error?: string | null; wide?: boolean }) {
   return (
     <label className={`flex min-w-0 flex-col gap-2 ${wide ? "col-span-2" : ""}`}>
-      <span className="flex items-baseline gap-1.5 text-[13px] font-medium text-ink">
+      <span className="flex items-baseline gap-1.5 text-[12px] font-medium text-ink">
         {label}{optional && <span className="font-normal text-muted">Optional</span>}
       </span>
       {children}
-      {error ? <span className="text-[12px] text-[#c4462f]">{error}</span> : hint && <span className="text-[12px] leading-[1.4] text-muted">{hint}</span>}
+      {error ? <span className="text-[12px] text-[#1f4f80]">{error}</span> : hint && <span className="text-[12px] leading-[1.4] text-muted">{hint}</span>}
     </label>
   );
 }
@@ -141,7 +141,7 @@ function Dropdown({ value, options, onChange, invalid, renderValue, label }: {
     <span className="relative block" onKeyDown={onKey}>
       <button ref={trigger} type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={label}
         onClick={() => (open ? setOpen(false) : show())}
-        className={`${field} flex items-center justify-between gap-3 text-left ${open ? "bg-surface shadow-[0_0_0_1.5px_#000a14]" : invalid ? "shadow-[0_0_0_1.5px_#c4462f]" : ""}`}>
+        className={`${field} flex items-center justify-between gap-3 text-left ${open ? "bg-surface shadow-[0_0_0_1.5px_#000a14]" : invalid ? "shadow-[0_0_0_1.5px_#1f4f80]" : ""}`}>
         <span className="min-w-0 flex-1 truncate">{renderValue ? renderValue(current) : current?.label}</span>
         <Chevron up={open} />
       </button>
@@ -159,7 +159,7 @@ function Dropdown({ value, options, onChange, invalid, renderValue, label }: {
                 <button type="button" role="option" aria-selected={on} data-i={i} onMouseEnter={() => setActive(i)} onClick={() => choose(o.value)}
                   className={`flex w-full items-center gap-3 rounded-[14px] px-3 py-2.5 text-left text-[15px] text-ink ${i === active ? "bg-[#f2f4f5]" : ""}`}>
                   <span className="min-w-0 flex-1 truncate">{o.label}</span>
-                  {o.sub && <span className="shrink-0 text-[13px] text-muted">{o.sub}</span>}
+                  {o.sub && <span className="shrink-0 text-[12px] text-muted">{o.sub}</span>}
                   <span className={`w-[14px] ${on ? "text-ink" : "text-transparent"}`}><Check /></span>
                 </button>
               </div>
@@ -339,7 +339,7 @@ export function ScheduleEditor({ studioId, data, open, onClose }: { studioId: st
     }
   }
 
-  const heading = { add: "New class", move: "Move a class", pause: "Pause a class", pack: "New class pack" }[mode];
+  const heading = { add: "New class", move: "Move a class", pause: "Pause a class", pack: open.only ? "New bundle" : "New class pack" }[mode];
   const cta = { add: `Add ${weeks} week${weeks === 1 ? "" : "s"}`, move: "Move class", pause: `Pause ${weeks} week${weeks === 1 ? "" : "s"}`, pack: "Start selling" }[mode];
   const noClasses = (mode === "move" || mode === "pause") && !data.classes.length;
 
@@ -350,12 +350,12 @@ export function ScheduleEditor({ studioId, data, open, onClose }: { studioId: st
         <header className="flex flex-col gap-5 px-8 pb-6 pt-7">
           <div className="flex items-start justify-between gap-4">
             <div className="flex flex-col gap-1">
-              <h2 className="text-[22px] font-medium tracking-[-0.4px] text-ink">{heading}</h2>
+              <h2 className="t-h2 text-ink">{heading}</h2>
               {open.title && <p className="t-small text-muted">From the suggestion: {open.title}</p>}
             </div>
             <button onClick={onClose} aria-label="Close" className="-mr-2 grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted hover:bg-secondary hover:text-ink"><IconClose size={16} /></button>
           </div>
-          {!open.suggestionId && (
+          {!open.suggestionId && !open.only && (
             <Segmented label="What to do" value={mode} onChange={(m) => { setMode(m); setErr(null); setTried(false); }} options={[
               { value: "add", label: "Add" }, { value: "move", label: "Move" }, { value: "pause", label: "Pause" }, { value: "pack", label: "Class pack" },
             ]} />
@@ -471,7 +471,7 @@ export function ScheduleEditor({ studioId, data, open, onClose }: { studioId: st
                       ))}
                     </div>
                   )}
-                  {show("covers") && <span className="text-[12px] text-[#c4462f]">{show("covers")}</span>}
+                  {show("covers") && <span className="text-[12px] text-[#1f4f80]">{show("covers")}</span>}
                 </div>
               </Section>
               {quote && (
@@ -489,7 +489,7 @@ export function ScheduleEditor({ studioId, data, open, onClose }: { studioId: st
         </div>
 
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline px-8 py-5">
-          <span className={`min-w-0 flex-1 text-[13px] ${err || (tried && firstMissing) ? "text-[#c4462f]" : "text-muted"}`} role={err ? "alert" : undefined}>
+          <span className={`min-w-0 flex-1 text-[12px] ${err || (tried && firstMissing) ? "text-[#1f4f80]" : "text-muted"}`} role={err ? "alert" : undefined}>
             {err ?? (firstMissing ? (tried ? firstMissing : "Fields not marked Optional are required") : "")}
           </span>
           <div className="flex gap-2">
@@ -552,7 +552,7 @@ export function YourPlan({ studioId, data }: { studioId: string; data: ScheduleD
       <span className="t-small font-medium text-ink">In your plan</span>
       {active.map((c) => (
         <div key={c.id} className="flex flex-wrap items-center gap-3 rounded-[16px] border border-primary bg-surface p-3 pl-4">
-          <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary text-[13px] text-on-primary">✓</span>
+          <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary text-[12px] text-on-primary">✓</span>
           <span className="min-w-0 flex-1 t-small text-ink">{c.summary}</span>
           <Button variant="ghost" disabled={busy === c.id} onClick={() => void run(c.id, () => send(`/api/partner/${studioId}/schedule/${c.id}`, "DELETE"))}>Undo</Button>
           {c.followUps.length > 0 && (
@@ -608,10 +608,10 @@ export function ScheduleCard({ studioId }: { studioId: string }) {
   const data = useScheduleData(studioId);
   const [editor, setEditor] = useState<EditorOpen | null>(null);
   return (
-    <div className={`${card} flex flex-col p-7`}>
+    <div className={`${card} flex flex-col p-6`}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <span className="text-[17px] font-medium tracking-[-0.2px] text-ink">Your schedule</span>
+          <span className="t-h3 text-ink">Your schedule</span>
           <span className="t-small text-muted">{data ? `${data.classes.length} weekly class${data.classes.length === 1 ? "" : "es"}. Add, move or pause one, or sell a class pack.` : "Loading your classes…"}</span>
         </div>
         <ScheduleButtons onOpen={setEditor} />

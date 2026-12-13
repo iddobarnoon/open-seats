@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { PillSelect } from "@/components/select";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Badge, Button, buttonClass, Simulated } from "@/components/ui";
 import { IconBell, IconBolt, IconChart, IconChevron, IconHome, IconMessage, IconTag, IconUsers } from "@/components/icons";
 import { MemberFrame, Rail, type RailItem } from "@/app/member/shared";
 import { usd } from "@/lib/time";
-import { card, DailyBars, DateRangeChip, Delta, Meter, MetricWidget, Money, OccupancyGrid, StackBar, useInsights, type OccupancyDay } from "./kit";
+import { card, DailyBars, DateRangeChip, Delta, MetricWidget, RevenueHero, StackBar, useInsights, type OccupancyDay } from "./kit";
 import { NextWeekSchedule, type ScheduleSuggestion } from "./tabs/Demand";
 import Reports from "./tabs/Reports";
 import Marketing from "./tabs/Marketing";
@@ -51,7 +52,7 @@ const NOS_TABS: Tab[] = ["crm", "marketing", "demand", "guests"];
 
 const PATH: Record<Tab, string> = { home: "/partner", reports: "/partner/reports", crm: "/partner/crm", marketing: "/partner/marketing", "open-seats": "/partner/open-seats", concierge: "/partner/concierge", demand: "/partner/demand", guests: "/partner/guests" };
 
-export default function PartnerApp({ studioId, tab }: { studioId: string; tab: Tab }) {
+export default function PartnerApp({ studioId, tab, focus }: { studioId: string; tab: Tab; focus?: string }) {
   const router = useRouter();
   const [studios, setStudios] = useState<Studio[]>([]);
   const [home, setHome] = useState<Home | null>(null);
@@ -90,24 +91,17 @@ export default function PartnerApp({ studioId, tab }: { studioId: string; tab: T
   const initials = (current?.name ?? "OS").split(/\s+/).filter((w) => /^[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
   const picker = (
-    <span className="relative inline-flex max-w-full items-center">
-      <select id="studio" aria-label="Demo view" value={studioId} onChange={(e) => router.push(`${PATH[tab]}?studio=${e.target.value}`)}
-        className="h-10 max-w-[280px] min-w-0 appearance-none truncate rounded-full border border-hairline bg-surface pl-4 pr-9 text-[14px] font-medium text-ink outline-none hover:border-[#b3b7bb]">
-        <optgroup label="Demo stories">
-          {STORIES.map((st) => <option key={st.id} value={st.id}>Demo: {st.label}</option>)}
-        </optgroup>
-        <optgroup label="Other studios">
-          {studios.filter((s) => !STORIES.some((st) => st.id === s.id)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </optgroup>
-      </select>
-      <span aria-hidden className="pointer-events-none absolute right-3.5 text-[12px] text-muted">▾</span>
-    </span>
+    <PillSelect label="Demo view" value={studioId} onChange={(v) => router.push(`${PATH[tab]}?studio=${v}`)} className="max-w-[300px]" menuWidth={280}
+      options={[
+        ...STORIES.map((st) => ({ value: st.id, label: `Demo: ${st.label}`, group: "Demo stories" })),
+        ...studios.filter((s) => !STORIES.some((st) => st.id === s.id)).map((s) => ({ value: s.id, label: s.name, group: "Other studios" })),
+      ]} />
   );
 
   return (
     <ConciergeProvider key={studioId} studioId={studioId} inline={tab === "concierge"}>
     <MemberFrame rail={<Rail items={items} avatar={initials} avatarTitle={current?.name ?? "Studio"} expandable />}>
-      <main className={`mx-auto flex w-full flex-col gap-10 px-6 pb-24 pt-8 max-w-[1180px]`}>
+      <main className="mx-auto flex w-full max-w-[1180px] flex-col gap-8 px-8 pb-24 pt-6">
         <header className="-mb-4 flex flex-wrap items-center justify-end gap-3">
           {current && !current.isBiltPartner && <Badge>Not on Open Seats yet</Badge>}
           {picker}
@@ -121,7 +115,7 @@ export default function PartnerApp({ studioId, tab }: { studioId: string; tab: T
         ) : tab === "reports" ? <Reports studioId={studioId} />
           : NOS_TABS.includes(tab) && !hasNos ? <NeighborhoodOsUpsell key={studioId} studioId={studioId} focus={tab === "demand" || tab === "guests" || tab === "marketing" ? tab : "crm"} />
           : tab === "crm" || tab === "guests" ? <Guests key={studioId} studioId={studioId} />
-          : tab === "marketing" || tab === "demand" ? <Marketing key={studioId} studioId={studioId} q={q} initialView="demand" />
+          : tab === "marketing" || tab === "demand" ? <Marketing key={`${studioId}:${focus ?? ""}`} studioId={studioId} q={q} initialView="demand" {...(focus ? { focus } : {})} />
           : tab === "open-seats" ? <OpenSeats key={studioId} studioId={studioId} />
           : <Concierge studioName={current?.name ?? "your studio"} hasNos={hasNos} />}
         <footer className="mt-4 flex flex-wrap items-center gap-2 border-t border-hairline pt-6">
@@ -146,37 +140,26 @@ function HomeTab({ studioId, home, overview: o, q, hasNos, days, setDays }: {
   const prevSellThrough = o.prev.posted ? Math.round((o.prev.sold / o.prev.posted) * 100) : 0;
   const vsLabel = `vs the ${o.days} days before`;
   const parts = [
-    { label: "At current pace", value: o.projection.pace, color: "#000a14" },
-    { label: "Posted", value: o.projection.postedUnsold, color: "#2f6aa3" },
-    { label: "Waiting on you", value: o.projection.pendingUsd, color: "#99d5ff" },
-  ];
+    // Plain names (2026-12-13 review asked what "current pace" and "waiting on you" meant). Empty parts are hidden.
+    { label: "If sales match the last 30 days", value: o.projection.pace, color: "#0c2235", detail: "New seats you'd post and sell at last month's rate" },
+    { label: "Seats on sale now", value: o.projection.postedUnsold, color: "#2f6aa3", detail: "Already listed, at the half that usually sells" },
+    { label: "Seat drops waiting for your yes", value: o.projection.pendingUsd, color: "#99d5ff", detail: "Approve them on Open Seats to post them" },
+  ].filter((x) => Math.round(x.value) > 0);
 
   return (
-    <>
-      {/* Hero: the studio first, then the window, then the one number (2026-12-13 review). */}
-      <section className="grid items-stretch gap-6 lg:grid-cols-[1fr_400px]">
-        <div className="flex flex-col justify-between gap-6">
-          <div className="flex flex-col gap-4">
-            <h1 className="t-h1 text-ink">{home.studio.name}</h1>
-            <div className="flex flex-wrap items-center gap-3">
-              <p className="t-small text-muted">Your empty seats over</p>
-              <DateRangeChip days={days} onChange={setDays} />
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
+    <div className="flex flex-col gap-6">
+      {/* Hero: the studio, its actions, then one full-width revenue card with a chart you can scrub. */}
+      <section className="flex flex-col gap-6">
+        <div className="flex flex-col gap-4">
+          <h1 className="t-h1 text-ink">{home.studio.name}</h1>
+          <div className="flex flex-wrap items-center gap-2">
             <Link href={`/partner/open-seats${q}`} className={buttonClass("primary", "lg")}><IconTag size={16} />Post seats</Link>
             <AskConcierge prompt="What needs me before my next classes?" label="Ask the concierge" size="lg" />
+            <DateRangeChip days={days} onChange={setDays} />
           </div>
         </div>
-        <div className="mo-slide-up relative flex flex-col gap-4 overflow-hidden rounded-[24px] border border-sky bg-[linear-gradient(160deg,#e6f4ff_0%,#f4faff_55%,#ffffff_100%)] p-7">
-          <span aria-hidden className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-sky/40 blur-2xl" />
-          <span className="relative t-small font-medium text-blue">Open Seats revenue</span>
-          <Money value={o.revenue30} countUp className="relative text-[48px] font-medium tracking-[-1.5px] tabular-nums" />
-          <div className="relative flex flex-wrap items-center gap-2">
-            <span className="inline-flex h-6 items-center rounded-full bg-surface px-2.5 t-label text-ink">{o.seats30} empty seats sold</span>
-            <Delta now={o.revenue30} prev={o.revenuePrev30} label={vsLabel} />
-          </div>
-        </div>
+        <RevenueHero daily={o.daily} total={o.revenue30} seats={o.seats30} endDate={new Date()}
+          delta={<Delta now={o.revenue30} prev={o.revenuePrev30} label={vsLabel} />} />
       </section>
 
       {/* Suggestions: classes to add, move or pause next week */}
@@ -184,35 +167,67 @@ function HomeTab({ studioId, home, overview: o, q, hasNos, days, setDays }: {
 
       {/* Overview chart + four metrics */}
       <section className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
-        <div className={`${card} flex flex-col gap-6 p-7`}>
+        <div className={`${card} flex flex-col gap-6 p-6`}>
           <div className="flex items-start justify-between gap-4">
-            <div className="flex flex-col gap-3">
-              <span className="flex items-center gap-1 text-[17px] font-[460] tracking-[-0.2px] text-ink">Revenue by day</span>
-              <span className="flex items-baseline gap-2"><Money value={o.revenue30 / o.days} className="text-[40px] tracking-[-1.5px]" /><span className="t-small text-muted">a day</span></span>
+            <div className="flex flex-col">
+              <span className="flex h-6 items-center t-small text-muted">Revenue by day</span>
+              <span className="mt-2 flex items-baseline gap-2"><span className="t-metric text-ink">{o.daily.filter((v) => v > 0).length}</span><span className="t-small text-muted">of {o.days} days had sales</span></span>
             </div>
-            <Link href={`/partner/reports${q}`} className="t-small text-muted underline-offset-4 hover:underline">Reports</Link>
+            <Link href={`/partner/reports${q}`} className="inline-flex h-6 items-center gap-0.5 t-small text-ink underline-offset-4 hover:underline">Reports<IconChevron dir="right" size={14} /></Link>
           </div>
           <DailyBars values={o.daily} endDate={new Date()} format={(n) => usd(Math.round(n))} label={`Open Seats revenue by day, last ${o.days} days`} />
         </div>
-        <div className="grid grid-cols-2 gap-4">
-          <MetricWidget title="Seats posted" value={o.posted30} sub={`in ${o.drops30} drop${o.drops30 === 1 ? "" : "s"}`}><Delta now={o.posted30} prev={o.prev.posted} label={vsLabel} /></MetricWidget>
-          <MetricWidget title="Seats sold" value={o.sold30} sub={`of ${o.posted30} posted`} />
-          <MetricWidget title="Sell-through" value={`${sellThrough}%`}>
-            <Meter pct={sellThrough} />
-            <Delta now={sellThrough} prev={prevSellThrough} label={vsLabel} />
-          </MetricWidget>
-          <MetricWidget title="Next 30 days" value={usd(Math.round(o.projection.total))}>
-            <StackBar parts={parts} height={8} />
-          </MetricWidget>
+        {/* Two cards, each explained in plain words (2026-12-13 review: "what drop and posted mean is not clear"). */}
+        <div className="flex flex-col gap-4">
+          <SeatsCard posted={o.posted30} sold={o.sold30} classes={o.drops30} days={o.days} delta={<Delta now={sellThrough} prev={prevSellThrough} label={vsLabel} />} />
+          <div className={`${card} flex flex-col gap-4 p-6`}>
+            <div className="flex flex-col">
+              <span className="flex h-6 items-center t-small text-muted">Coming in the next 30 days</span>
+              <span className="mt-2 t-metric text-ink">{usd(Math.round(o.projection.total))}</span>
+            </div>
+            <StackBar parts={parts} height={10} format={(n) => usd(Math.round(n))} />
+            <ul className="flex flex-col gap-1.5">
+              {parts.map((x) => (
+                <li key={x.label} className="flex items-center gap-2 t-small">
+                  <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: x.color }} />
+                  <span className="min-w-0 flex-1 text-ink">{x.label}</span>
+                  <span className="tabular-nums text-ink">{usd(Math.round(x.value))}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       </section>
 
-      <section className={`${card} flex flex-col gap-2 p-7`}>
-        <span className="text-[17px] font-medium tracking-[-0.2px] text-ink">Seats filled</span>
-        <span className="-mt-1 mb-2 t-small text-muted">Every class, every day. Darker means fuller.</span>
-        <OccupancyGrid days={o.occupancy} />
-      </section>
-    </>
+    </div>
+  );
+}
+
+/**
+ * The empty seats the studio put on Open Seats, one square per seat: filled = sold, outlined = didn't sell.
+ */
+function SeatsCard({ posted, sold, classes, days, delta }: { posted: number; sold: number; classes: number; days: number; delta: ReactNode }) {
+  const pct = posted ? Math.round((sold / posted) * 100) : 0;
+  return (
+    <div className={`${card} flex flex-col gap-4 p-6`}>
+      <div className="flex flex-col">
+        <span className="flex h-6 items-center t-small text-muted">Empty seats you sold</span>
+        <span className="mt-2 flex items-baseline gap-2">
+          <span className="t-metric text-ink">{sold}</span>
+          <span className="t-body text-muted">of {posted} · {pct}%</span>
+        </span>
+      </div>
+      <div className="flex flex-wrap gap-1.5" role="img" aria-label={`${sold} of ${posted} seats sold`}>
+        {Array.from({ length: posted }, (_, i) => (
+          <span key={i} className={`h-4 w-4 rounded-[4px] ${i < sold ? "bg-blue-700" : "border-[1.5px] border-blue-300 bg-blue-50"}`} />
+        ))}
+      </div>
+      <span className="flex gap-4 t-label text-muted" title={`From ${classes} ${classes === 1 ? "class" : "classes"}, last ${days} days`}>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-blue-700" />Sold</span>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] border-[1.5px] border-blue-300 bg-blue-50" />Didn&apos;t sell</span>
+      </span>
+      {delta}
+    </div>
   );
 }
 
@@ -237,13 +252,13 @@ function ScheduleIdeasLocked({ studioId, q }: { studioId: string; q: string }) {
   const ideas = d?.scheduleIdeas;
   if (ideas && ideas.count === 0) return null;
   return (
-    <Link href={`/partner/demand${q}`} className={`lift ${card} flex flex-wrap items-center gap-x-8 gap-y-3 p-7`}>
+    <Link href={`/partner/demand${q}`} className={`lift ${card} flex flex-wrap items-center gap-x-8 gap-y-3 p-6`}>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="flex items-center gap-2 text-[17px] font-medium tracking-[-0.2px] text-ink">Suggestions<Badge>With Neighborhood OS</Badge></span>
+        <span className="flex items-center gap-2 t-h3 text-ink">Suggestions<Badge>With Neighborhood OS</Badge></span>
         <span className="t-small text-muted">{ideas ? `${ideas.count} class idea${ideas.count === 1 ? "" : "s"} from what nearby members book and ask for` : "Class ideas from what nearby members book and ask for"}</span>
       </div>
       <span className="flex flex-col items-end">
-        <span className="t-mono text-[32px] leading-none tracking-[-1px] text-ink">{ideas ? `+${usd(ideas.weeklyUsd)}` : "—"}</span>
+        <span className="t-metric text-ink">{ideas ? `+${usd(ideas.weeklyUsd)}` : "—"}</span>
         <span className="t-label text-muted">a week if you add them all</span>
       </span>
       <span className="inline-flex items-center gap-1 t-small text-ink">See what they are<IconChevron dir="right" size={14} /></span>
@@ -286,22 +301,22 @@ function AcquisitionPreview({ studioId }: { studioId: string }) {
           </div>
         </div>
         <div className="relative pt-4">
-          <div className={`mo-slide-up relative ${card} flex flex-col gap-4 p-7`}>
+          <div className={`mo-slide-up relative ${card} flex flex-col gap-4 p-6`}>
             <span className="t-small text-muted">Empty seats, next 2 weeks</span>
-            <span className="t-mono text-[52px] leading-none tracking-[-2px] text-ink">{d.openSeatsNext2Weeks}</span>
+            <span className="t-metric-xl text-ink">{d.openSeatsNext2Weeks}</span>
             <span className="self-start"><Badge tone="positive">About {usd(d.potentialUsd)} if 1 in 4 sell</Badge></span>
           </div>
         </div>
       </section>
 
       <section className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
-        <div className={`${card} flex flex-col gap-5 p-7`}>
+        <div className={`${card} flex flex-col gap-5 p-6`}>
           <div className="flex items-start justify-between gap-3">
-            <span className="text-[17px] font-[460] tracking-[-0.2px] text-ink">Bilt&apos;s first text</span>
+            <span className="t-h3 text-ink">Bilt&apos;s first text</span>
             <span className="text-muted"><IconMessage size={20} /></span>
           </div>
           <div className="max-w-[460px] rounded-[24px] rounded-bl-md bg-secondary p-5">
-            <p className="text-[17px] leading-[1.45] text-ink">
+            <p className="text-[16px] leading-[1.45] text-ink">
               Hi from Bilt. {members ? `${members} Bilt members` : "Bilt members"} visited {d.studio.name} this quarter.
               Sell them your empty seats at about {d.samplePointsPrice.toLocaleString()} pts ({usd(d.samplePriceUsd)}) each. Works with {d.studio.bookingTool}. Reply JOIN.
             </p>

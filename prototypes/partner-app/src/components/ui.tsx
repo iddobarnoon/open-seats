@@ -51,15 +51,12 @@ const TILE: Record<string, string> = {
 };
 
 /** Photo-style tile for a class. There are no class photos, so a color from the
- *  extracted ramps stands in, with bilt.com's sheen and bottom scrim on top. */
+ *  blue ramp stands in, flat. */
 export function ClassTile({ category, caption, meta, className = "", children, label = true }:
   { category: string; caption?: ReactNode; meta?: ReactNode; className?: string; children?: ReactNode; label?: boolean }) {
   return (
     <div className={`relative overflow-hidden text-white ${className}`} style={{ background: TILE[category] ?? "var(--tile-other)" }}>
-      <div aria-hidden className="absolute inset-0 opacity-60 [background-image:linear-gradient(rgba(255,255,255,.07)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.07)_1px,transparent_1px)] [background-size:32px_32px]" />
-      <div aria-hidden className="sheen absolute inset-0" />
-      <div aria-hidden className="scrim absolute inset-0" />
-      {label && <span className="absolute left-5 top-5 rounded-full bg-white/25 px-2.5 py-1 t-label capitalize backdrop-blur-sm">{category}</span>}
+      {label && <span className="absolute left-5 top-5 rounded-full bg-white/20 px-2.5 py-1 t-label capitalize">{category}</span>}
       {children}
       {(caption || meta) && (
         <div className="absolute inset-x-5 bottom-4 flex items-end justify-between gap-3 t-small font-[460]">
@@ -75,14 +72,9 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
   return <div className={`rounded-[var(--radius-card)] border border-hairline bg-surface ${className}`}>{children}</div>;
 }
 
-/** The concierge suggests this, and nobody has acted on it yet: sky dashed outline. The only place the spark appears. */
+/** The concierge suggests this, and nobody has acted on it yet: a quiet blue label. No sparkle, no dashed glow. */
 export function SuggestedTag({ label = "Suggested" }: { label?: string }) {
-  return (
-    <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-dashed border-sky bg-sky-soft px-2.5 t-label text-ink">
-      <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden className="text-blue"><path d="M12 2c.5 0 .9.3 1 .8l1.3 4.6a3 3 0 0 0 2.1 2.1l4.6 1.3a1 1 0 0 1 0 2l-4.6 1.3a3 3 0 0 0-2.1 2.1L13 20.8a1 1 0 0 1-2 0l-1.3-4.6a3 3 0 0 0-2.1-2.1L3 12.8a1 1 0 0 1 0-2l4.6-1.3a3 3 0 0 0 2.1-2.1L11 2.8c.1-.5.5-.8 1-.8Z" /></svg>
-      {label}
-    </span>
-  );
+  return <span className="inline-flex h-6 shrink-0 items-center rounded-full bg-blue-100 px-2.5 t-label font-medium text-blue-700">{label}</span>;
 }
 
 /** Already decided and in the owner's plan: solid ink with a check. */
@@ -95,14 +87,14 @@ export function PlannedTag({ label = "In your plan" }: { label?: string }) {
   );
 }
 
-/** Container look for a suggestion card or row. */
-export const suggestedBox = "border border-dashed border-sky bg-sky-soft";
+/** Container look for a suggestion card or row: a flat blue-50 fill with a solid hairline. */
+export const suggestedBox = "border border-blue-200 bg-blue-50";
 
 /** Visible marker wherever seeded or simulated data is shown. */
 export function Simulated({ what = "Simulated data" }: { what?: string }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-dashed border-warning/50 bg-[#fff8ec] px-2 py-0.5 t-label text-warning">
-      <span aria-hidden>◌</span>{what}
+    <span className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 t-label text-muted">
+      {what}
     </span>
   );
 }
@@ -110,14 +102,14 @@ export function Simulated({ what = "Simulated data" }: { what?: string }) {
 /** Marker for data or calls that are real (Bilt MCP read, Bilt Checkout staging). */
 export function Live({ what }: { what: string }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-[#e8f5ee] px-2 py-0.5 t-label text-positive">
+    <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 t-label text-blue-700">
       <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-positive" />{what}
     </span>
   );
 }
 
 export function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "dark" | "positive" | "sky" }) {
-  const t = { neutral: "bg-secondary text-on-secondary", dark: "bg-primary text-on-primary", positive: "bg-[#e8f5ee] text-positive", sky: "bg-sky-tint text-ink" }[tone];
+  const t = { neutral: "bg-secondary text-on-secondary", dark: "bg-primary text-on-primary", positive: "bg-blue-100 text-blue-700", sky: "bg-sky-tint text-ink" }[tone];
   return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 t-label ${t}`}>{children}</span>;
 }
 
@@ -150,7 +142,7 @@ export function TopNav({ app, links, cta }: {
   return (
     <header className="sticky top-0 z-20">
       <Announcement />
-      <div className="bg-page/90 backdrop-blur">
+      <div className="bg-page">
         <div className="mx-auto flex h-[72px] max-w-6xl items-center gap-4 px-5">
           <Link href="/" className="flex items-center gap-3">
             <Wordmark />
@@ -200,10 +192,10 @@ export function Phone({ children, title }: { children: ReactNode; title: string 
 /** Stat card number: mono, as in "Bilt by the Numbers". */
 export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return (
-    <div className="flex flex-col gap-2">
-      <span className="t-mono text-[32px] leading-none tracking-[-1px] text-ink">{value}</span>
+    <div className="flex flex-col">
       <span className="t-small text-muted">{label}</span>
-      {sub && <span className="t-label text-muted">{sub}</span>}
+      <span className="mt-2 t-metric text-ink">{value}</span>
+      {sub && <span className="mt-1 t-label text-muted">{sub}</span>}
     </div>
   );
 }

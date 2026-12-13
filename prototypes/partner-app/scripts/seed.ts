@@ -205,6 +205,7 @@ db.transaction(() => {
     const pts = 4400;
     const lid = id("lst");
     insListing.run(lid, ip.id, 0, 3, pts, ip.starts_at, "sold-out", null, new Date(now.getTime() - 9 * 86400000).toISOString());
+    db.prepare(`UPDATE class_session SET booked = MIN(capacity, booked + 3) WHERE id = ?`).run(ip.id);
     for (let i = 0; i < 3; i++) {
       insBooking.run(id("bk"), lid, "studio_inkpress", ref(`seed-openseats-${i}`), pts * POINT_VALUE_USD, "points", pts, 0, 0,
         i < 2 ? 1 : 0, null, "seed", new Date(now.getTime() - 8 * 86400000).toISOString());
@@ -243,6 +244,8 @@ db.transaction(() => {
       const lid = id("lst");
       insListing.run(lid, cs.id, posted - sold, posted, p, cs.starts_at, sold === posted ? "sold-out" : "ended", null,
         new Date(start - 40 * 3600000).toISOString());
+      // A seat sold on Open Seats is a filled seat: count it in the class's bookings, as a live booking does.
+      db.prepare(`UPDATE class_session SET booked = MIN(capacity, booked + ?) WHERE id = ?`).run(sold, cs.id);
       for (let i = 0; i < sold; i++) {
         const paid = tenders[Math.floor(rand() * tenders.length)];
         const usdAmt = Math.round(p * POINT_VALUE_USD * 100) / 100;

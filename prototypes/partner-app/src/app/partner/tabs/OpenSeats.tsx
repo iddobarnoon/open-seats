@@ -2,15 +2,15 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AskConcierge, useConcierge, useOnScreen } from "../concierge-context";
-import { Badge, Button, Simulated, SuggestedTag, suggestedBox } from "@/components/ui";
+import { Badge, Button, suggestedBox } from "@/components/ui";
 import { IconChevron, IconClose, IconMessage, IconPlus } from "@/components/icons";
 import { DAY_NAMES, hourLabel, usd } from "@/lib/time";
-import { card, CardTitle, INK, Legend, SectionTitle, SOFT } from "../kit";
+import { card, CardTitle, dataChanged, Legend, SectionTitle, SOFT } from "../kit";
+import { ScheduleEditor, useScheduleData } from "../schedule-editor";
 import type { RulesView, Suggestion } from "@/lib/offering";
 import type { SetProposal } from "@/lib/patterns";
 import type { RuleSet, Rules, SetRules, SlotRule, WeeklySlot } from "@/lib/pricing";
 
-const OLIVE = "#2f6aa3";
 const GREEN = "#000a14"; // Classes on Open Seats (solid ink, the "planned" look), and a group in the mini week
 const WEEK = [1, 2, 3, 4, 5, 6, 0]; // Monday first
 const SHORT_DAY = DAY_NAMES.map((d) => d.slice(0, 3));
@@ -19,7 +19,7 @@ const SHORT_DAY = DAY_NAMES.map((d) => d.slice(0, 3));
 const STANDARD = "standard";
 const MAX_SETS = 8;
 // One color per rule set, in order. Standard has none: it's what every class starts on.
-const SET_COLORS = ["#7f77dd", "#1d9e75", "#d85a30", "#d4537e", "#378add", "#ba7517", "#639922", "#888780"];
+const SET_COLORS = ["#2f6aa3", "#99d5ff", "#17385a", "#6fa8d8", "#4a85c0", "#cfe6fb", "#1f4f80", "#8fa3b8"];
 
 /** A fresh id for a rule set made on this page (the server keeps ids it can read). */
 let setSeq = 0;
@@ -43,7 +43,7 @@ export default function OpenSeats({ studioId }: { studioId: string }) {
   const [view, setView] = useState<RulesView | null>(null);
   const [saved, setSaved] = useState<Draft | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [active, setActive] = useState(STANDARD);
+  const [active, setActive] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   // A rule set the owner is pointing at (hovering or focusing its tab): its classes light up in Your week.
   const [spot, setSpot] = useState<string | null>(null);
@@ -87,7 +87,9 @@ export default function OpenSeats({ studioId }: { studioId: string }) {
   }
 
   if (!view || !draft || !saved) return <p className="t-body text-muted">Loading Open Seats…</p>;
-  const activeId = active === STANDARD || draft.sets.some((x) => x.id === active) ? active : STANDARD;
+  // The rule set the owner opened, or none: every set starts closed.
+  const openId = active != null && (active === STANDARD || draft.sets.some((x) => x.id === active)) ? active : null;
+  const activeId = openId ?? STANDARD;
   const activeRules: Rules = { ...draft.rules, ...setRulesOf(draft, activeId) };
   const activeSet = draft.sets.find((x) => x.id === activeId);
   type RuleKey = "floorPoints" | "releaseWindowHours" | "releaseBelowPct" | "maxSeats";
@@ -121,7 +123,7 @@ export default function OpenSeats({ studioId }: { studioId: string }) {
   function deleteSet(id: string) {
     const assign = Object.fromEntries(Object.entries(draft!.assign).map(([k, a]) => [k, a.set === id ? { ...a, set: STANDARD } : a]));
     change({ ...draft!, sets: draft!.sets.filter((x) => x.id !== id), assign });
-    setActive(STANDARD);
+    setActive(null);
   }
   /** Make a proposed rule set real (in the draft): add the set, move its classes in, put them on Open Seats. */
   function applyProposal(p: SetProposal): string {
@@ -148,8 +150,53 @@ export default function OpenSeats({ studioId }: { studioId: string }) {
   const floorUsd = (pts: number) => Math.round(pts * view.pointValueUsd);
   const toPoints = (usdValue: number) => Math.round(usdValue / view.pointValueUsd / 100) * 100;
 
+  const body = (
+    <>
+      <SetClasses week={view.week} draft={draft} setId={activeId} setName={activeName} onChange={change} />
+
+      {activeSet && (
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-5">
+          <label className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="t-small text-muted">Name</span>
+            <input value={activeSet.name} maxLength={40} aria-label="Rule set name"
+              onChange={(e) => change({ ...draft, sets: draft.sets.map((x) => x.id === activeSet.id ? { ...x, name: e.target.value } : x) })}
+              className="h-11 max-w-xs rounded-full border border-hairline bg-transparent px-4 t-body text-ink outline-none focus:border-primary" />
+          </label>
+          <Button variant="ghost" onClick={() => deleteSet(activeSet.id)}>Delete rule set</Button>
+        </div>
+      )}
+
+      {/* Rules run the full width of the card. */}
+      <div className="flex flex-col">
+        <Rule label="Floor price" hint="Lowest seat price" changed={was("floorPoints", (v) => `$${floorUsd(v)}`)}>
+          <NumberField label="Floor price in dollars" prefix="$" unit="" min={5} max={200} value={floorUsd(activeRules.floorPoints)}
+            onCommit={(v) => updateSet({ floorPoints: toPoints(v) })} />
+        </Rule>
+        <Rule label="Release window" hint="How early seats go on sale" changed={was("releaseWindowHours", (h) => `${h}h`)}
+          suggestion={Math.abs(activeRules.releaseWindowHours - suggest.releaseWindowHours.value) < 1e-6 ? undefined : <Suggest s={suggest.releaseWindowHours} format={(h) => `${h}h`}
+            onApply={(h) => updateSet({ releaseWindowHours: h })} />}>
+          <NumberField label="Release window in hours" unit="h" min={2} max={168} value={activeRules.releaseWindowHours}
+            onCommit={(h) => updateSet({ releaseWindowHours: h })} />
+        </Rule>
+        <Rule label="Discount until" hint="Stop selling discounted seats once a class is this full" changed={was("releaseBelowPct", (v) => `${Math.round(v * 100)}%`)}
+          suggestion={Math.abs(activeRules.releaseBelowPct - suggest.releaseBelowPct.value) < 1e-6 ? undefined : <Suggest s={suggest.releaseBelowPct} format={(p) => `${Math.round(p * 100)}%`}
+            onApply={(p) => updateSet({ releaseBelowPct: p })} />}>
+          <NumberField label="Release below, percent full" unit="%" min={30} max={100} value={Math.round(activeRules.releaseBelowPct * 100)}
+            onCommit={(p) => updateSet({ releaseBelowPct: p / 100 })} />
+        </Rule>
+        <Rule label="Max seats per class" hint="Most seats sold per class" changed={was("maxSeats", String)} last>
+          <div className="flex items-center gap-2">
+            <StepBtn label="Fewer seats" onClick={() => updateSet({ maxSeats: Math.max(1, activeRules.maxSeats - 1) })}>−</StepBtn>
+            <span className="w-8 text-center t-mono t-h3 text-ink">{activeRules.maxSeats}</span>
+            <StepBtn label="More seats" onClick={() => updateSet({ maxSeats: Math.min(20, activeRules.maxSeats + 1) })}>+</StepBtn>
+          </div>
+        </Rule>
+      </div>
+    </>
+  );
+
   return (
-    <section className="flex flex-col gap-8">
+    <section className="flex flex-col gap-6">
       <SectionTitle
         eyebrow="Open Seats"
         title="Manage Open Seats"
@@ -168,32 +215,16 @@ export default function OpenSeats({ studioId }: { studioId: string }) {
       <StartFromWeek patterns={view.patterns} draft={draft} week={view.week} pointValueUsd={view.pointValueUsd}
         canAdd={draft.sets.length < MAX_SETS} onApply={applyProposal} onReview={openSet} />
 
-      <div id="your-rules" className={`${card} @container scroll-mt-6 p-5 sm:p-7`}>
-        <CardTitle ask={`Is my "${activeName}" rule set right? ${setLabel(activeName, activeRules, view.pointValueUsd)}.`}>Your rules</CardTitle>
-
-        <div className="mb-6 flex flex-wrap items-center gap-2" role="tablist" aria-label="Rule sets">
-          {[{ id: STANDARD, name: "Standard" }, ...draft.sets].map((x) => {
-            const on = x.id === activeId, color = colorOf(draft, x.id);
-            return (
-              <button key={x.id} role="tab" aria-selected={on} onClick={() => setActive(x.id)}
-                onMouseEnter={() => setSpot(x.id)} onMouseLeave={() => setSpot(null)} onFocus={() => setSpot(x.id)} onBlur={() => setSpot(null)}
-                className={`inline-flex h-10 items-center gap-2 rounded-full border px-4 t-small transition-colors ${on ? "border-primary bg-primary text-on-primary" : "border-hairline text-ink hover:bg-secondary"}`}>
-                <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={color ? { background: color } : { border: "1.5px solid currentColor", opacity: 0.6 }} />
-                {x.name}
-                <span className={`tabular-nums ${on ? "opacity-70" : "text-muted"}`}>{countIn(x.id)}</span>
-              </button>
-            );
-          })}
+      <div id="your-rules" className={`${card} @container scroll-mt-6 p-5 sm:p-6`}>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <CardTitle ask={`Are my Open Seats rule sets right? ${[{ id: STANDARD, name: "Standard" }, ...draft.sets].map((x) => setLabel(x.name, { ...draft.rules, ...setRulesOf(draft, x.id) }, view.pointValueUsd)).join("; ")}.`}>Your rules</CardTitle>
           {draft.sets.length < MAX_SETS && (
-            <button onClick={() => setCreating(!creating)} aria-expanded={creating}
-              className={`inline-flex h-10 items-center gap-1 rounded-full border border-dashed px-4 t-small text-ink transition-colors ${creating ? "border-primary bg-secondary" : "border-hairline hover:bg-secondary"}`}>
-              <IconPlus size={14} />New rule set
-            </button>
+            <Button variant="secondary" aria-expanded={creating} onClick={() => setCreating(!creating)}><IconPlus size={14} />New rule set</Button>
           )}
         </div>
 
         {creating && (
-          <div className="mb-6 rounded-2xl border border-hairline bg-subtle-bg p-4 sm:p-5">
+          <div className="mb-4 rounded-2xl border border-hairline bg-subtle-bg p-4 sm:p-5">
             <div className="mb-3 flex items-start justify-between gap-3">
               <div>
                 <p className="t-body font-medium text-ink">New rule set</p>
@@ -208,52 +239,101 @@ export default function OpenSeats({ studioId }: { studioId: string }) {
           </div>
         )}
 
-        <SetClasses week={view.week} draft={draft} setId={activeId} setName={activeName} onChange={change} />
-
-        {activeSet && (
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-5">
-            <label className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="t-small text-muted">Name</span>
-              <input value={activeSet.name} maxLength={40} aria-label="Rule set name"
-                onChange={(e) => change({ ...draft, sets: draft.sets.map((x) => x.id === activeSet.id ? { ...x, name: e.target.value } : x) })}
-                className="h-11 max-w-xs rounded-full border border-hairline bg-transparent px-4 t-body text-ink outline-none focus:border-primary" />
-            </label>
-            <Button variant="ghost" onClick={() => deleteSet(activeSet.id)}>Delete rule set</Button>
-          </div>
-        )}
-
-        <div className="max-w-2xl">
-          <div className="flex flex-col">
-            <Rule label="Floor price" hint="Lowest seat price" changed={was("floorPoints", (v) => `$${floorUsd(v)}`)}>
-              <NumberField label="Floor price in dollars" prefix="$" unit="" min={5} max={200} value={floorUsd(activeRules.floorPoints)}
-                onCommit={(v) => updateSet({ floorPoints: toPoints(v) })} />
-            </Rule>
-            <Rule label="Release window" hint="How early seats go on sale" changed={was("releaseWindowHours", (h) => `${h}h`)}
-              suggestion={Math.abs(activeRules.releaseWindowHours - suggest.releaseWindowHours.value) < 1e-6 ? undefined : <Suggest s={suggest.releaseWindowHours} format={(h) => `${h}h`}
-                onApply={(h) => updateSet({ releaseWindowHours: h })} />}>
-              <NumberField label="Release window in hours" unit="h" min={2} max={168} value={activeRules.releaseWindowHours}
-                onCommit={(h) => updateSet({ releaseWindowHours: h })} />
-            </Rule>
-            <Rule label="Release below" hint="Stop selling once a class is this full" changed={was("releaseBelowPct", (v) => `${Math.round(v * 100)}%`)}
-              suggestion={Math.abs(activeRules.releaseBelowPct - suggest.releaseBelowPct.value) < 1e-6 ? undefined : <Suggest s={suggest.releaseBelowPct} format={(p) => `${Math.round(p * 100)}%`}
-                onApply={(p) => updateSet({ releaseBelowPct: p })} />}>
-              <NumberField label="Release below, percent full" unit="%" min={30} max={100} value={Math.round(activeRules.releaseBelowPct * 100)}
-                onCommit={(p) => updateSet({ releaseBelowPct: p / 100 })} />
-            </Rule>
-            <Rule label="Max seats per class" hint="Most seats sold per class" changed={was("maxSeats", String)}>
-              <div className="flex items-center gap-2">
-                <StepBtn label="Fewer seats" onClick={() => updateSet({ maxSeats: Math.max(1, activeRules.maxSeats - 1) })}>−</StepBtn>
-                <span className="w-8 text-center t-mono t-h3 text-ink">{activeRules.maxSeats}</span>
-                <StepBtn label="More seats" onClick={() => updateSet({ maxSeats: Math.min(20, activeRules.maxSeats + 1) })}>+</StepBtn>
+        {/* One row per rule set, closed until the owner opens it (2026-12-13 review: "don't show the rule until you click into it"). */}
+        <div className="flex flex-col divide-y divide-hairline border-y border-hairline">
+          {[{ id: STANDARD, name: "Standard" }, ...draft.sets].map((x) => {
+            const isOpen = x.id === openId, color = colorOf(draft, x.id);
+            const n = countIn(x.id);
+            return (
+              <div key={x.id}>
+                <button type="button" aria-expanded={isOpen} onClick={() => setActive(isOpen ? null : x.id)}
+                  onMouseEnter={() => setSpot(x.id)} onMouseLeave={() => setSpot(null)} onFocus={() => setSpot(x.id)} onBlur={() => setSpot(null)}
+                  className="flex w-full items-center gap-3 py-4 text-left">
+                  <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={color ? { background: color } : { border: "1.5px solid #6b6b6b" }} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline gap-2 t-body font-medium text-ink">{x.name}<span className="t-small font-normal tabular-nums text-muted">{n} {n === 1 ? "class" : "classes"}</span></span>
+                  </span>
+                  <span aria-hidden className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted transition-transform duration-200 ${isOpen ? "rotate-90" : ""}`}><IconChevron size={16} /></span>
+                </button>
+                {isOpen && <div className="mo-fade-in pb-6">{body}</div>}
               </div>
-            </Rule>
-            <Rule label="Never release" hint="Times you never discount" last>
-              <NeverRelease value={draft.rules.neverRelease} onChange={(nr) => change({ ...draft, rules: { ...draft.rules, neverRelease: nr } })} />
-            </Rule>
-          </div>
+            );
+          })}
         </div>
       </div>
+
+      <Bundles studioId={studioId} />
     </section>
+  );
+}
+
+/**
+ * Class bundles (packs) set up by hand, in the same closed-row layout as Your rules: one row per bundle, its details
+ * and controls when opened. "New bundle" opens the existing class-pack form.
+ */
+function Bundles({ studioId }: { studioId: string }) {
+  const data = useScheduleData(studioId);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [editor, setEditor] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  async function act(id: string, method: string, body?: unknown) {
+    setBusy(id); setErr(null);
+    const r = await fetch(`/api/partner/${studioId}/packs/${id}`, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+    setBusy(null);
+    if (!r.ok) { setErr((await r.json().catch(() => ({}))).error ?? "Something went wrong"); return; }
+    dataChanged();
+  }
+  const packs = data?.packs ?? [];
+  return (
+    <div className={`${card} @container p-5 sm:p-6`}>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <CardTitle>Bundles</CardTitle>
+        <Button variant="secondary" disabled={!data} onClick={() => setEditor(true)}><IconPlus size={14} />New bundle</Button>
+      </div>
+      <div className="flex flex-col divide-y divide-hairline border-y border-hairline">
+        {packs.length === 0 && <p className="py-4 t-small text-muted">{data ? "No bundles yet." : "Loading…"}</p>}
+        {packs.map((p) => {
+          const isOpen = openId === p.id, live = p.status === "live";
+          return (
+            <div key={p.id}>
+              <button type="button" aria-expanded={isOpen} onClick={() => setOpenId(isOpen ? null : p.id)} className="flex w-full items-center gap-3 py-4 text-left">
+                <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${live ? "bg-blue-600" : "border-[1.5px] border-[#6b6b6b]"}`} />
+                <span className="flex min-w-0 flex-1 items-baseline gap-2 t-body font-medium text-ink">
+                  <span className="truncate">{p.name}</span>
+                  <span className="t-small font-normal tabular-nums text-muted">{p.classCount} classes · {usd(p.priceUsd)}{live ? "" : " · paused"}</span>
+                </span>
+                <span aria-hidden className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted transition-transform duration-200 ${isOpen ? "rotate-90" : ""}`}><IconChevron size={16} /></span>
+              </button>
+              {isOpen && (
+                <div className="mo-fade-in flex flex-col gap-4 pb-6">
+                  <div className="grid grid-cols-2 gap-2 @md:grid-cols-4">
+                    {[
+                      { l: "Per class", v: usd(p.quote.perClassUsd), s: `${p.quote.discountPct}% off ${usd(p.quote.dropInUsd)}` },
+                      { l: "On Bilt", v: `${p.pointsPrice.toLocaleString()} pts`, s: `or ${usd(p.priceUsd)}` },
+                      { l: "Valid for", v: `${p.validDays} days`, s: data?.audiences[p.audience] ?? "" },
+                      { l: "Sold", v: String(p.sold), s: `about ${p.quote.buyers} likely buyers` },
+                    ].map((x) => (
+                      <div key={x.l} className="flex flex-col rounded-2xl bg-[#f3f4f5] px-4 py-3">
+                        <span className="t-label text-muted">{x.l}</span>
+                        <span className="t-body font-medium tabular-nums text-ink">{x.v}</span>
+                        <span className="truncate t-label text-muted">{x.s}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="secondary" disabled={busy === p.id} onClick={() => void act(p.id, "PATCH", { status: live ? "paused" : "live" })}>{live ? "Pause" : "Resume"}</Button>
+                    {p.sold === 0 && <Button variant="ghost" disabled={busy === p.id} onClick={() => void act(p.id, "DELETE")}>Delete</Button>}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {err && <p className="mt-3 t-small text-warning" role="alert">{err}</p>}
+      {data && editor && <ScheduleEditor studioId={studioId} data={data} open={{ mode: "pack", only: true }} onClose={() => setEditor(false)} />}
+    </div>
   );
 }
 
@@ -274,10 +354,10 @@ function StartFromWeek({ patterns, draft, week, pointValueUsd, canAdd, onApply, 
   const shown = patterns.filter((p) => !dismissed.has(p.id) && !live.some((a) => a.id === p.id));
 
   return (
-    <div className="@container rounded-[24px] border border-hairline p-5 sm:p-7">
+    <div className="@container rounded-[24px] border border-hairline p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-[18px] font-medium tracking-[-0.2px] text-ink">Classes that sell differently</h3>
+          <h3 className="t-h3 text-ink">Classes that sell differently</h3>
           <p className="t-small text-muted">The concierge spotted these in your bookings. Give them their own rules, or skip.</p>
         </div>
         <DescribeSet label="Describe your own" prompt="Which of my classes sell differently from the rest and should get their own rules?" />
@@ -325,141 +405,134 @@ function DescribeSet({ label, prompt }: { label: string; prompt: string }) {
   );
 }
 
+/**
+ * One suggested rule set, shown as evidence rather than prose (2026-12-13 review: "should be almost all visual
+ * evidence"): a short headline, every weekly class's fill with this group's classes in blue against the rest of the
+ * week, and the rule changes as before-and-after tiles.
+ */
 function ProposalCard({ p, draft, week, pointValueUsd, canAdd, onApply, onDismiss }: {
   p: SetProposal; draft: Draft; week: WeeklySlot[]; pointValueUsd: number; canAdd: boolean; onApply: () => void; onDismiss: () => void;
 }) {
-  const std = pickSet(draft.rules);
+  const [open, setOpen] = useState(false);
+  const std = pickSet(draft.rules), r = p.rules;
   const money = (pts: number) => usd(Math.round(pts * pointValueUsd));
-  const labels = week.filter((s) => p.keys.includes(s.key)).map((s) => `${SHORT_DAY[s.dow]} ${hourLabel(s.hour)} ${s.title}`);
+  const inGroup = new Set(p.keys);
+  const slots = week.filter((s) => inGroup.has(s.key));
+  const labels = slots.map((s) => `${SHORT_DAY[s.dow]} ${hourLabel(s.hour)} ${s.title}`);
+  const avgOf = (list: WeeklySlot[]) => {
+    const f = list.map((s) => s.avgFillPct).filter((x): x is number => x != null);
+    return f.length ? Math.round(f.reduce((x, y) => x + y, 0) / f.length) : null;
+  };
+  const fill = avgOf(slots), rest = avgOf(week.filter((s) => !inGroup.has(s.key)));
+  const busy = fill != null && fill >= 60;
+  // A specific title from the classes themselves (2026-12-13 review: "it should be specific like 'Fridays are in
+  // demand, capture more value'"), never a generic one.
+  const days = [...new Set(slots.map((s) => s.dow))];
+  const dayPart = (h: number) => h < 12 ? "mornings" : h < 17 ? "afternoons" : "evenings";
+  const parts = [...new Set(slots.map((s) => dayPart(s.hour)))];
+  const subject = slots.length === 1 && slots[0] ? `${DAY_NAMES[slots[0].dow]} ${hourLabel(slots[0].hour)} ${slots[0].title}`
+    : days.length === 1 && days[0] != null ? `${DAY_NAMES[days[0]]}s`
+      : /^(weekday|weekend|weeknight)/i.test(p.name) ? p.name
+        : `${days.map((d) => SHORT_DAY[d]).join(", ").replace(/, ([^,]*)$/, " and $1")} ${parts.length === 1 ? parts[0] : slots.every((x) => x.hour < 17) ? "daytime classes" : "classes"}`;
+  const plural = slots.length !== 1;
+  const headline = fill == null ? `${subject}: no history yet`
+    : busy ? `${subject} ${plural ? "are" : "is"} in demand, capture more value`
+      : `${subject} ${plural ? "have" : "has"} empty seats, sell more of them`;
+
   const refine = `Help me adjust the suggested rule set "${p.name}". It covers ${labels.join(", ")}. ${p.observation} ` +
-    `It proposes up to ${p.rules.maxSeats} seats, a ${money(p.rules.floorPoints)} floor, on sale ${p.rules.releaseWindowHours}h before, and stopping at ${Math.round(p.rules.releaseBelowPct * 100)}% full.`;
+    `It proposes up to ${r.maxSeats} seats, a ${money(r.floorPoints)} floor, on sale ${r.releaseWindowHours}h before, and stopping at ${Math.round(r.releaseBelowPct * 100)}% full.`;
+  // Just the headline until opened (2026-12-13 review: "headline then you click into all the data").
   return (
-    <div className={`grid gap-x-10 gap-y-6 rounded-[20px] p-6 @3xl:grid-cols-[minmax(0,1fr)_auto] ${suggestedBox}`}>
-      <div className="flex min-w-0 flex-col">
-        <span className="mb-3 self-start"><SuggestedTag /></span>
-        <p className="text-[18px] font-medium tracking-[-0.2px] text-ink">{p.observation}</p>
-        <p className="mt-1 t-small text-muted">Suggested rule set: {p.name}</p>
+    <div className={`flex flex-col rounded-[20px] ${suggestedBox}`}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 px-5 py-4 text-left">
+        <p className="min-w-0 flex-1 t-body font-medium text-ink">{headline}</p>
+        <span aria-hidden className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted transition-transform duration-200 ${open ? "rotate-90" : ""}`}><IconChevron size={16} /></span>
+      </button>
+      {open && <div className="mo-fade-in flex flex-col gap-5 px-5 pb-5 sm:px-6 sm:pb-6">
 
-        <div className="mt-6 flex flex-col gap-4">
-          {p.rules.releaseWindowHours !== std.releaseWindowHours && <WindowViz hours={p.rules.releaseWindowHours} was={std.releaseWindowHours} />}
-          {p.rules.maxSeats !== std.maxSeats && <SeatsViz seats={p.rules.maxSeats} was={std.maxSeats} />}
-          {Math.abs(p.rules.releaseBelowPct - std.releaseBelowPct) > 1e-9 && <CapViz pct={p.rules.releaseBelowPct} was={std.releaseBelowPct} />}
-          {p.rules.floorPoints !== std.floorPoints && (
-            <VizRow label="Lowest price" value={money(p.rules.floorPoints)}>
-              <span className="t-label leading-5 text-muted">Standard {money(std.floorPoints)}</span>
-            </VizRow>
-          )}
-        </div>
+      <FillChart week={week} group={inGroup} rest={rest} />
 
-        <div className="mt-auto flex flex-wrap items-center gap-2 pt-7">
-          <Button onClick={onApply} disabled={!canAdd} title={canAdd ? undefined : `Up to ${MAX_SETS} rule sets`}>Add as rule set</Button>
-          <AskConcierge label="Refine with concierge" prompt={refine} about={{ title: p.name, sub: "Suggested rule set" }} />
-          <Button variant="ghost" onClick={onDismiss}>Dismiss</Button>
-        </div>
+      <div className="grid gap-2 @md:grid-cols-3">
+        {r.maxSeats !== std.maxSeats && (
+          <ChangeTile label="Seats per class">
+            <span className="flex flex-wrap items-center gap-1" aria-label={`${std.maxSeats} seats now, ${r.maxSeats} suggested`}>
+              {Array.from({ length: Math.max(r.maxSeats, std.maxSeats) }, (_, i) => (
+                <span key={i} aria-hidden className={`h-3 w-3 rounded-full ${i < Math.min(r.maxSeats, std.maxSeats) ? "bg-blue-700" : i < r.maxSeats ? "bg-blue-400" : "border-[1.5px] border-[#c4c9ce]"}`} />
+              ))}
+              <span className="ms-1.5 tabular-nums"><span className="text-muted">{std.maxSeats} →</span> {r.maxSeats}</span>
+            </span>
+          </ChangeTile>
+        )}
+        {r.floorPoints !== std.floorPoints && (
+          <ChangeTile label="Lowest price"><span className="tabular-nums"><span className="text-muted">{money(std.floorPoints)} →</span> {money(r.floorPoints)}</span></ChangeTile>
+        )}
+        {r.releaseWindowHours !== std.releaseWindowHours && (
+          <ChangeTile label="On sale before class"><span className="tabular-nums"><span className="text-muted">{std.releaseWindowHours}h →</span> {r.releaseWindowHours}h</span></ChangeTile>
+        )}
       </div>
 
-      <MiniWeek week={week} picked={p.keys} offered={draft.slots} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button onClick={onApply} disabled={!canAdd} title={canAdd ? undefined : `Up to ${MAX_SETS} rule sets`}>Add as rule set</Button>
+        <AskConcierge label="Refine with concierge" prompt={refine} about={{ title: p.name, sub: "Suggested rule set" }} />
+        <Button variant="ghost" onClick={onDismiss}>Dismiss</Button>
+      </div>
+      </div>}
+    </div>
+  );
+}
+
+/** One before-and-after rule change: a quiet label over the old value (grey) and the new one (ink). */
+function ChangeTile({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5 rounded-xl bg-surface px-4 py-3">
+      <span className="t-label text-muted">{label}</span>
+      <span className="t-body font-medium text-ink">{children}</span>
     </div>
   );
 }
 
 /**
- * A compact week calendar: days across, class times down, one small block per class. The group's classes are
- * solid green (dashed when not on Open Seats yet); the rest of the week is faint. Hover a block for its details.
+ * How full each weekly class usually runs, in week order. This group's classes are blue with their number on top;
+ * the rest of the week is grey, with a dashed line at its average.
  */
-function MiniWeek({ week, picked, offered }: { week: WeeklySlot[]; picked: string[]; offered: string[] }) {
-  const hours = [...new Set(week.map((s) => s.hour))].sort((a, b) => a - b);
-  const on = new Set(picked), live = new Set(offered);
-  const cols = { gridTemplateColumns: "2.75rem repeat(7, 1.75rem)" };
+function FillChart({ week, group, rest }: { week: WeeklySlot[]; group: Set<string>; rest: number | null }) {
+  const H = 112;
   return (
-    <div className="flex w-fit flex-col gap-3 self-start rounded-xl bg-secondary/50 p-3" role="img"
-      aria-label={`Week calendar. In this group: ${week.filter((s) => on.has(s.key)).map((s) => `${DAY_NAMES[s.dow]} ${hourLabel(s.hour)} ${s.title}`).join(", ")}`}>
-      <div className="grid gap-1" style={cols}>
-        <span />
-        {WEEK.map((d) => <span key={d} className="text-center t-label text-muted">{SHORT_DAY[d]}</span>)}
-        {hours.map((h) => (
-          <div key={h} className="contents">
-            <span className="self-center pe-1 text-end t-label tabular-nums text-muted">{hourLabel(h)}</span>
-            {WEEK.map((d) => {
-              const s = week.find((w) => w.dow === d && w.hour === h);
-              if (!s) return <span key={d} className="h-5 rounded-[5px] bg-surface/70" />;
-              const hit = on.has(s.key);
-              const look = !hit ? "bg-[#e1e4e6]" : live.has(s.key) ? "bg-primary" : "border border-dashed border-blue bg-sky-tint";
-              return <span key={d} title={`${DAY_NAMES[s.dow]} ${hourLabel(s.hour)} · ${s.title} · usually ${s.avgFillPct ?? "?"}% full`} className={`h-5 rounded-[5px] ${look}`} />;
-            })}
+    <div className="rounded-xl bg-surface px-4 pb-3 pt-4" role="img"
+      aria-label={`Usual fill by class. ${week.filter((s) => group.has(s.key)).map((s) => `${DAY_NAMES[s.dow]} ${hourLabel(s.hour)} ${s.title} ${s.avgFillPct ?? "no history"}%`).join(", ")}. Rest of week ${rest ?? "?"}%.`}>
+      <div className="relative flex items-end gap-1.5" style={{ height: H + 18 }}>
+        {rest != null && (
+          <div className="pointer-events-none absolute inset-x-0 z-10 border-t border-dashed border-[#8a9097]" style={{ bottom: (rest / 100) * H }}>
+            <span className="absolute -top-5 right-0 bg-surface ps-1.5 t-label tabular-nums text-muted">Rest of week {rest}%</span>
           </div>
-        ))}
+        )}
+        {week.map((s) => {
+          const hit = group.has(s.key), pct = s.avgFillPct ?? 0;
+          return (
+            <div key={s.key} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${DAY_NAMES[s.dow]} ${hourLabel(s.hour)} · ${s.title} · usually ${s.avgFillPct ?? "?"}% full`}>
+              {hit && <span className="t-label font-medium tabular-nums text-blue-700">{s.avgFillPct ?? "new"}{s.avgFillPct != null && "%"}</span>}
+              <span className={`w-full max-w-9 rounded-t-md ${hit ? "bg-blue-600" : "bg-[#dfe3e7]"}`} style={{ height: Math.max(3, (pct / 100) * H) }} />
+            </div>
+          );
+        })}
       </div>
-      <Legend items={[
-        { label: "In this group", color: GREEN },
-        { label: "Other classes", color: "#e1e4e6" },
-      ]} />
-    </div>
-  );
-}
-
-function VizRow({ label, value, children }: { label: string; value: string; children?: ReactNode }) {
-  return (
-    <div className="grid items-start gap-x-4" style={{ gridTemplateColumns: "7.5rem minmax(0, 1fr) 6.5rem" }}>
-      <span className="t-small leading-5 text-ink">{label}</span>
-      <div className="flex min-w-0 items-start">{children}</div>
-      <span className="text-end t-body leading-5 tabular-nums text-ink">{value}</span>
-    </div>
-  );
-}
-
-/** When seats go on sale: a bar back from class time; the tick is Standard. */
-/** A bar with a labeled tick for Standard's value, so the comparison reads without a legend. */
-function TickBar({ fillFrom, fillTo, tick, tickLabel }: { fillFrom: number; fillTo: number; tick: number; tickLabel: string }) {
-  return (
-    <div className="relative flex-1 pt-1 pb-5">
-      <div className="relative h-2 rounded-full bg-secondary">
-        <span className="absolute inset-y-0 rounded-full" style={{ left: `${fillFrom * 100}%`, right: `${(1 - fillTo) * 100}%`, background: INK }} />
-        <span className="absolute -inset-y-1 w-px bg-[#717171]" style={{ left: `${tick * 100}%` }} />
+      <div className="mt-1.5 flex gap-1.5 border-t border-hairline pt-1.5">
+        {week.map((s, i) => {
+          const hit = group.has(s.key), newDay = i === 0 || week[i - 1]?.dow !== s.dow;
+          return (
+            <span key={s.key} className={`flex min-w-0 flex-1 flex-col items-center text-[11px] leading-[14px] tabular-nums ${hit ? "font-medium text-ink" : "text-muted"}`}>
+              <span className={newDay ? "" : "invisible"}>{SHORT_DAY[s.dow]}</span>
+              <span>{hourLabel(s.hour).replace(/:00/, "").replace(/m$/, "")}</span>
+            </span>
+          );
+        })}
       </div>
-      <span className="absolute top-4 -translate-x-1/2 whitespace-nowrap t-label text-muted" style={{ left: `${tick * 100}%` }}>{tickLabel}</span>
     </div>
-  );
-}
-
-/** When seats go on sale: the bar runs from that point to class time; the tick is Standard. */
-function WindowViz({ hours, was }: { hours: number; was: number }) {
-  const max = Math.max(72, hours, was);
-  return (
-    <VizRow label="On sale" value={`${hours}h before`}>
-      <TickBar fillFrom={1 - hours / max} fillTo={1} tick={1 - was / max} tickLabel={`Standard ${was}h`} />
-    </VizRow>
-  );
-}
-
-/** Seats offered at the Open Seats price: one dot per seat; the ones beyond Standard are green, ones taken away hollow. */
-function SeatsViz({ seats, was }: { seats: number; was: number }) {
-  const diff = seats - was;
-  return (
-    <VizRow label="Seats offered" value={`${seats} seats`}>
-      <div className="flex flex-1 flex-col gap-1.5">
-        <div className="flex flex-wrap gap-1">
-          {Array.from({ length: Math.max(seats, was) }, (_, i) => (
-            <span key={i} className="h-3 w-3 rounded-full"
-              style={i < Math.min(seats, was) ? { background: INK } : i < seats ? { background: OLIVE } : { border: `1.5px solid ${SOFT}` }} />
-          ))}
-        </div>
-        <span className="t-label text-muted">Standard {was}, {diff > 0 ? <span className="text-[#000a14]">{diff} more</span> : `${-diff} fewer`} here</span>
-      </div>
-    </VizRow>
-  );
-}
-
-/** Stop offering seats once the class is this full: the bar is capacity, the tick is Standard. */
-function CapViz({ pct, was }: { pct: number; was: number }) {
-  return (
-    <VizRow label="Stop selling at" value={`${Math.round(pct * 100)}% full`}>
-      <TickBar fillFrom={0} fillTo={pct} tick={was} tickLabel={`Standard ${Math.round(was * 100)}%`} />
-    </VizRow>
   );
 }
 
 // ---- Your week: off-peak days and the classes on Open Seats -------------------------------
+
 
 function blocked(rules: Rules, s: WeeklySlot) {
   return rules.neverRelease.some((b) => b.dow === s.dow && s.hour >= b.startHour && s.hour < b.endHour);
@@ -470,8 +543,6 @@ function WeekCard({ week, draft, onChange, spot, onOpenSet, pointValueUsd }: {
 }) {
   const picked = new Set(draft.slots);
   const days = WEEK.map((dow) => ({ dow, list: week.filter((s) => s.dow === dow) }));
-  const offPeak = week.filter((s) => s.offPeak);
-  const bestBets = week.filter((s) => s.bestBet);
   const isOn = (s: WeeklySlot) => picked.has(s.key) && !blocked(draft.rules, s);
 
   // Picking a class inside a never-release time takes that time off the never-release list.
@@ -509,29 +580,24 @@ function WeekCard({ week, draft, onChange, spot, onOpenSet, pointValueUsd }: {
 
   return (
     <div className="flex items-stretch">
-      <div className={`${card} @container min-w-0 flex-1 p-5 sm:p-7`}>
+      <div className={`${card} @container min-w-0 flex-1 p-5 sm:p-6`}>
         <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <CardTitle>Your week</CardTitle>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Simulated what="Simulated studio data" />
             <Button variant={editing ? "primary" : "secondary"} aria-pressed={editing}
               onClick={() => { setEditing(!editing); setSelKey(null); }}>{editing ? "Done" : "Edit classes"}</Button>
-            <Button variant="secondary" disabled={offPeak.every(isOn)} onClick={() => pick(offPeak.map((s) => s.key))}>Pick all off-peak</Button>
-            {bestBets.length > 0 && (
-              <Button variant="secondary" disabled={bestBets.every(isOn)} onClick={() => pick(bestBets.map((s) => s.key))}>Pick {bestBets.length} best bets</Button>
-            )}
           </div>
         </div>
 
-        {/* One panel per day, all seven on screen. Every chip is the same size, every gap 8px. */}
-        <div className="grid grid-cols-2 gap-2 @md:grid-cols-4 @2xl:grid-cols-7">
+        {/* Seven open columns split by hairlines, no grey panels (2026-12-13 review: "make it prettier"). */}
+        <div className="grid grid-cols-2 gap-y-4 @md:grid-cols-4 @lg:grid-cols-7 @lg:divide-x @lg:divide-hairline">
           {days.map((d) => (
-            <div key={d.dow} className="flex min-w-0 flex-col gap-2 rounded-2xl bg-secondary/50 p-2">
-              <p className="flex h-7 items-center px-2 t-small font-[460] text-ink @3xl:px-2.5">{SHORT_DAY[d.dow]}</p>
+            <div key={d.dow} className="flex min-w-0 flex-col gap-2 px-1.5">
+              <p className="px-1 pb-1 t-label font-medium uppercase tracking-[0.06em] text-muted">{SHORT_DAY[d.dow]}</p>
               {d.list.length === 0
-                ? <p className="flex h-[4.75rem] items-center justify-center rounded-xl border border-dashed border-hairline t-label text-muted">No classes</p>
+                ? <p className="px-1 t-label text-subtle">No classes</p>
                 : d.list.map((s) => {
                   const set = setOfSlot(draft, s.key);
                   return <ClassChip key={s.key} s={s} on={isOn(s)} setColor={colorOf(draft, set)} picked={selKey === s.key} editing={editing}
@@ -544,10 +610,9 @@ function WeekCard({ week, draft, onChange, spot, onOpenSet, pointValueUsd }: {
 
         <div className="mt-5">
           <Legend items={[
-            { label: "On Open Seats", color: GREEN },
-            { label: "Suggested: best bet", color: "#99d5ff" },
-            { label: "Off-peak", color: "#e6f4ff" },
-            { label: "Not on Open Seats", color: SOFT, dashed: true },
+            { label: "On Open Seats", color: "#e6f4ff" },
+            { label: "Off-peak, room to fill", color: "#ffffff", border: "#99d5ff" },
+            { label: "Not on Open Seats", color: "#ffffff", border: "#e1e4e6" },
           ]} />
         </div>
         {log.length > 0 && (
@@ -558,7 +623,7 @@ function WeekCard({ week, draft, onChange, spot, onOpenSet, pointValueUsd }: {
               if (!s) return null;
               return (
                 <div key={x.key} className="flex flex-wrap items-center gap-2 t-small text-ink">
-                  <span aria-hidden className={`grid h-5 w-5 place-items-center rounded-full text-[11px] ${x.on ? "bg-primary text-on-primary" : "bg-secondary text-muted"}`}>{x.on ? "✓" : "–"}</span>
+                  <span aria-hidden className={`grid h-5 w-5 place-items-center rounded-full text-[12px] ${x.on ? "bg-primary text-on-primary" : "bg-secondary text-muted"}`}>{x.on ? "✓" : "–"}</span>
                   {x.on ? "Added" : "Took off"} {SHORT_DAY[s.dow]} {hourLabel(s.hour)} {s.title} {x.on ? "to" : "from"} Open Seats
                   <button onClick={() => { setLog((l) => l.filter((y) => y.key !== x.key)); if (x.on) onChange({ ...draft, slots: draft.slots.filter((k) => k !== s.key) }); else pick([s.key]); }}
                     className="ms-1 t-small text-muted underline underline-offset-2 hover:text-ink">Undo</button>
@@ -574,7 +639,7 @@ function WeekCard({ week, draft, onChange, spot, onOpenSet, pointValueUsd }: {
         className={`fixed inset-0 z-40 bg-[rgba(22,22,22,0.18)] transition-opacity duration-300 lg:hidden ${open ? "opacity-100" : "pointer-events-none opacity-0"}`} />
       <div inert={!open}
         className={`lg:relative lg:shrink-0 lg:overflow-x-clip lg:transition-[width] lg:duration-500 lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${open ? "lg:w-[396px]" : "lg:w-0"}`}>
-        <div className={`fixed inset-y-0 right-0 z-50 w-full max-w-[420px] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:absolute lg:inset-y-0 lg:left-0 lg:z-auto lg:ml-4 lg:w-[380px] lg:max-w-none lg:transition-opacity lg:duration-300 ${open ? "translate-x-0 lg:opacity-100" : "translate-x-full lg:translate-x-0 lg:opacity-0"}`}>
+        <div className={`fixed inset-y-0 right-0 z-50 w-full max-w-[420px] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:absolute lg:inset-y-0 lg:left-0 lg:z-auto lg:ml-4 lg:w-[380px] lg:max-w-none lg:transition-[opacity,transform] lg:duration-500 ${open ? "translate-x-0 lg:opacity-100" : "translate-x-full lg:translate-x-6 lg:opacity-0"}`}>
           {sel && (
             <ClassPanel key={sel.key} s={sel} week={week} draft={draft} on={isOn(sel)} isBlocked={blocked(draft.rules, sel)} pointValueUsd={pointValueUsd}
               onToggle={() => toggle(sel)} onOpenSet={(id) => { setSelKey(null); onOpenSet(id); }} onClose={() => setSelKey(null)} />
@@ -589,25 +654,25 @@ function WeekCard({ week, draft, onChange, spot, onOpenSet, pointValueUsd }: {
 function ClassChip({ s, on, setColor, picked, editing, dim, lit, onClick }: {
   s: WeeklySlot; on: boolean; setColor: string | null; picked: boolean; editing: boolean; dim: boolean; lit: boolean; onClick: () => void;
 }) {
-  // On = solid ink (planned). Best bet = the concierge's suggestion look (sky dashed). Off-peak = a pale sky hint.
+  // On = soft blue fill. Off-peak = white with a blue outline, the room to fill. Everything else = a quiet outline.
+  // No colored left edge (2026-12-13 review: "get rid of the darkened colors on the left sides").
   const look = on
-    ? "border-primary bg-primary text-on-primary"
-    : s.bestBet
-      ? "border-dashed border-sky bg-sky-soft text-ink hover:bg-sky-tint"
-      : s.offPeak
-        ? "border-[#e6f4ff] bg-[#f4faff] text-ink hover:bg-sky-tint"
-        : "border-dashed border-hairline bg-surface text-ink hover:bg-secondary";
+    ? "bg-blue-100 hover:bg-blue-200"
+    : s.offPeak
+        ? "bg-surface ring-1 ring-inset ring-blue-300 hover:bg-blue-50"
+        : "bg-surface ring-1 ring-inset ring-hairline hover:bg-[#f7f8f9]";
+  const timeColor = on ? "text-blue-800" : s.offPeak ? "text-blue-600" : "text-muted";
   return (
     <button type="button" onClick={onClick} {...(editing ? { role: "checkbox", "aria-checked": on } : { "aria-expanded": picked })}
-      aria-label={`${s.title}, ${DAY_NAMES[s.dow]} ${hourLabel(s.hour)}${on ? ", on Open Seats" : s.bestBet ? ", best bet" : s.offPeak ? ", off-peak" : ""}`}
-      className={`flex h-[4.75rem] min-w-0 flex-col gap-1 rounded-xl border px-2 py-2 text-left @3xl:px-2.5 transition-[opacity,transform,colors] duration-200 ${look} ${dim ? "opacity-30" : ""} ${lit ? "-translate-y-0.5" : ""} ${picked || lit ? "outline-2 outline-offset-2 outline-[#202223]" : ""}`}>
-      <span className="flex h-4 items-center gap-1 t-label tabular-nums opacity-80">
+      aria-label={`${s.title}, ${DAY_NAMES[s.dow]} ${hourLabel(s.hour)}${on ? ", on Open Seats" : s.offPeak ? ", off-peak" : ""}`}
+      className={`flex h-[4.25rem] min-w-0 flex-col justify-start gap-0.5 overflow-hidden rounded-lg px-2.5 py-2 text-left transition-[opacity,transform,colors] duration-200 ${look} ${dim ? "opacity-30" : ""} ${lit ? "-translate-y-0.5" : ""} ${picked || lit ? "outline-2 outline-offset-2 outline-[#202223]" : ""}`}>
+      <span className={`flex h-4 items-center gap-1 t-label tabular-nums ${timeColor}`}>
         {hourLabel(s.hour)}
         {editing
-          ? <span aria-hidden className={`ms-auto grid h-4 w-4 place-items-center rounded-[5px] text-[11px] ${on ? "bg-on-primary text-ink" : "border-[1.5px] border-current opacity-50"}`}>{on ? "✓" : ""}</span>
+          ? <span aria-hidden className={`ms-auto grid h-4 w-4 place-items-center rounded-[5px] text-[12px] ${on ? "bg-ink text-on-primary" : "border-[1.5px] border-current opacity-50"}`}>{on ? "✓" : ""}</span>
           : on && setColor && <span aria-hidden className="ms-auto h-2 w-2 rounded-full" style={{ background: setColor }} />}
       </span>
-      <span lang="en" className="line-clamp-2 text-[13px] leading-[1.25] hyphens-auto @3xl:t-small">{s.title}</span>
+      <span lang="en" className="line-clamp-2 text-[12px] font-semibold leading-[1.25] text-ink hyphens-auto @3xl:t-small @3xl:font-semibold">{s.title}</span>
     </button>
   );
 }
@@ -627,9 +692,17 @@ function ClassPanel({ s, week, draft, on, isBlocked, pointValueUsd, onToggle, on
   const rank = s.avgFillPct == null ? null : [...known].sort((a, b) => (a.avgFillPct ?? 0) - (b.avgFillPct ?? 0)).findIndex((w) => w.key === s.key) + 1;
   const ord = (n: number) => n === 1 ? "emptiest" : `${n}${n === 2 ? "nd" : n === 3 ? "rd" : "th"} emptiest`;
 
-  const verdict = s.bestBet ? "Worth putting on Open Seats"
-    : s.offPeak ? "Could use a few more people"
-      : (s.avgFillPct ?? 0) >= 70 ? "Fills on its own" : "Fills about average";
+  // The one reason: how many seats sit empty on a typical week, and what that means for Open Seats.
+  const cap = s.next?.capacity ?? 10;
+  const empty = s.avgFillPct == null ? cap : Math.max(0, Math.round(cap * (1 - s.avgFillPct / 100)));
+  const emptyUsd = Math.round(empty * s.cashPrice);
+  const worthIt = s.avgFillPct == null || s.avgFillPct < 70 || (s.offPeak && empty >= 2);
+  const pitch = s.avgFillPct == null
+    ? { verdict: on ? "Keep it on" : "Put it on Open Seats", reason: "New class: Open Seats fills seats while people find it." }
+    : worthIt
+      ? { verdict: on ? "Keep it on" : "Put it on Open Seats", reason: `${empty} of ${cap} seats sit empty on a typical ${DAY_NAMES[s.dow]}: up to ${usd(emptyUsd)} a week you're not earning.` }
+      : { verdict: on ? "Consider taking it off" : "Leave it off", reason: `It's ${s.avgFillPct}% full without discounts, so Open Seats would mostly sell seats you'd sell at ${usd(s.cashPrice)} anyway.` };
+
   const reasons: string[] = [];
   if (s.avgFillPct != null && weekAvg != null) reasons.push(`Usually ${s.avgFillPct}% full, against ${weekAvg}% across your week.`);
   if (rank != null) reasons.push(`Your ${ord(rank)} class of ${known.length}.`);
@@ -638,13 +711,9 @@ function ClassPanel({ s, week, draft, on, isBlocked, pointValueUsd, onToggle, on
   if (!s.offPeak && (s.avgFillPct ?? 0) >= 70) reasons.push("Discounting seats here would mostly give away seats you'd sell anyway.");
   if (s.avgFillPct == null) reasons.push("New class: no fill history yet.");
 
-  const stats = [
-    { v: s.avgFillPct == null ? "New" : `${s.avgFillPct}%`, l: "usually full" },
-    { v: s.currentFillPct == null ? "—" : `${s.currentFillPct}%`, l: "next class" },
-    { v: usd(s.cashPrice), l: "drop-in" },
-  ];
   const ruleRows = [
-    { l: "Lowest price", v: usd(Math.round(rules.floorPoints * pointValueUsd)) },
+    // The engine never sells a seat above the class's own price: a floor higher than it means no discount here.
+    { l: "Lowest price", v: usd(Math.round(Math.min(rules.floorPoints * pointValueUsd, s.cashPrice))) },
     { l: "On sale", v: `${rules.releaseWindowHours}h before` },
     { l: "Stops at", v: `${Math.round(rules.releaseBelowPct * 100)}% full` },
     { l: "Seats", v: `Up to ${rules.maxSeats}` },
@@ -661,9 +730,9 @@ function ClassPanel({ s, week, draft, on, isBlocked, pointValueUsd, onToggle, on
       <div className="flex flex-col gap-3 pe-10">
         <p className="flex items-center gap-1.5 t-small tabular-nums text-muted">
           {DAY_NAMES[s.dow]} {hourLabel(s.hour)}
-          {(s.bestBet || s.offPeak) && <><span aria-hidden>·</span><span className="text-blue">{s.bestBet ? "Suggested: best bet" : "Off-peak"}</span></>}
+          {s.offPeak && <><span aria-hidden>·</span><span className="text-blue">Off-peak</span></>}
         </p>
-        <h2 className="-mt-2 flex items-center gap-1 text-[24px] leading-[1.2] tracking-[-0.4px] text-ink">
+        <h2 className="-mt-2 flex items-center gap-1 t-h2 text-ink">
           {s.title}
           <AskConcierge variant="icon" about={{ title: `${SHORT_DAY[s.dow]} ${hourLabel(s.hour)} ${s.title}`, sub: "Class on your week" }} prompt={`Should ${s.title} on ${DAY_NAMES[s.dow]} ${hourLabel(s.hour)} be on Open Seats? ${reasons.join(" ")}${on ? ` It's on, following ${setName}.` : ""}`} />
         </h2>
@@ -676,40 +745,34 @@ function ClassPanel({ s, week, draft, on, isBlocked, pointValueUsd, onToggle, on
             {on ? `Selling empty seats under ${setName} rules` : isBlocked ? "In a never-release time. Turning on removes it." : "Not selling seats in this class"}
           </span>
         </span>
-        <span aria-hidden className="relative h-6 w-10 shrink-0 rounded-full transition-colors" style={{ background: on ? GREEN : SOFT }}>
+        <span aria-hidden className="relative h-6 w-10 shrink-0 rounded-full transition-colors" style={{ background: on ? "#2f6aa3" : SOFT }}>
           <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${on ? "translate-x-4" : ""}`} />
         </span>
       </button>
 
-      <div className="grid grid-cols-3 gap-2">
-        {stats.map((x) => (
-          <div key={x.l} className="rounded-[20px] bg-surface p-3.5">
-            <span className="block truncate t-mono text-[18px] leading-tight text-ink">{x.v}</span>
-            <span className="mt-1 block t-label text-muted">{x.l}</span>
-          </div>
-        ))}
-      </div>
-
+      {/* One reason, shown, instead of fill history, next class and price (2026-12-13 review: "just have one
+          compelling reason to have this on open seats or not"). */}
       <section className="flex flex-col gap-3 border-t border-hairline pt-5">
-        <h3 className="flex items-center gap-1.5 text-[17px] font-[460] text-ink">
-          {verdict}
-        </h3>
-        {s.avgFillPct != null && weekAvg != null && (
-          <div className="flex flex-col gap-2 rounded-[20px] bg-surface p-3.5">
-            {[{ l: "This class", v: s.avgFillPct, c: s.bestBet || s.offPeak ? OLIVE : INK }, { l: "Your week", v: weekAvg, c: SOFT }].map((b) => (
-              <div key={b.l} className="grid grid-cols-[5.5rem_1fr_2.5rem] items-center gap-3">
-                <span className="t-label text-muted">{b.l}</span>
-                <span className="h-2 rounded-full bg-secondary"><span className="block h-2 rounded-full" style={{ width: `${b.v}%`, background: b.c }} /></span>
-                <span className="text-end t-label tabular-nums text-ink">{b.v}%</span>
-              </div>
-            ))}
+        <p className="t-label font-medium text-blue-700">{pitch.verdict}</p>
+        <h3 className="t-h3 text-ink [text-wrap:pretty]">{pitch.reason}</h3>
+        {s.avgFillPct != null && (
+          <div className="flex flex-col gap-2 rounded-[20px] bg-surface p-4">
+            <div className="flex flex-wrap gap-1.5" role="img" aria-label={`A typical ${DAY_NAMES[s.dow]}: ${cap - empty} of ${cap} seats taken`}>
+              {Array.from({ length: cap }, (_, i) => (
+                <span key={i} className={`h-5 w-5 rounded-[5px] ${i < cap - empty ? "bg-[#d0d3d6]" : "border-[1.5px] border-blue-500 bg-blue-100"}`} />
+              ))}
+            </div>
+            <span className="flex gap-4 t-label text-muted">
+              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-[#d0d3d6]" />Booked on a typical week</span>
+              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] border-[1.5px] border-blue-500 bg-blue-100" />Empty</span>
+            </span>
           </div>
         )}
       </section>
 
       <section className="flex flex-col gap-3 border-t border-hairline pt-5">
         <div className="flex items-baseline justify-between gap-3">
-          <h3 className="flex items-center gap-2 text-[17px] font-[460] text-ink">
+          <h3 className="flex items-center gap-2 t-h3 text-ink">
             Rules
             <span className="inline-flex items-center gap-1.5 t-small font-normal text-muted">
               <span aria-hidden className="h-2 w-2 rounded-full" style={setColor ? { background: setColor } : { border: `1.5px solid ${SOFT}` }} />{setName}
@@ -762,7 +825,7 @@ function SetClasses({ week, draft, setId, setName, onChange }: {
   return (
     <div className="-mt-1 mb-6 rounded-2xl border border-hairline p-4 sm:p-5">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <p className="t-body font-[460] text-ink">Classes <span className="tabular-nums font-normal text-muted">{count} of {week.length}</span></p>
+        <p className="t-body font-medium text-ink">Classes <span className="tabular-nums font-normal text-muted">{count} of {week.length}</span></p>
         <p className="t-small text-muted">
           {isStd ? "Untick to take a class off Open Seats" : "Untick to move a class back to Standard"}
         </p>
@@ -773,7 +836,7 @@ function SetClasses({ week, draft, setId, setName, onChange }: {
           const list = ordered.filter((s) => s.dow === dow);
           return (
             <div key={dow} className="flex min-w-0 flex-col gap-2 rounded-2xl bg-secondary/50 p-2">
-              <p className="flex h-7 items-center px-2 t-small font-[460] text-ink">{SHORT_DAY[dow]}</p>
+              <p className="flex h-7 items-center px-2 t-small font-medium text-ink">{SHORT_DAY[dow]}</p>
               {list.length === 0 && <p className="flex h-[4.75rem] items-center justify-center rounded-xl border border-dashed border-hairline t-label text-muted">No classes</p>}
               {list.map((s) => {
                 const on = inSet(s);
@@ -783,12 +846,12 @@ function SetClasses({ week, draft, setId, setName, onChange }: {
                   <button key={s.key} type="button" role="checkbox" aria-checked={on} onClick={() => toggle(s)} title={status ?? undefined}
                     aria-label={`${s.title}, ${DAY_NAMES[s.dow]} ${hourLabel(s.hour)}${status ? `, ${status}` : ""}`}
                     className={`flex h-[4.75rem] min-w-0 flex-col gap-1 rounded-xl border px-2 py-2 text-left transition-colors @3xl:px-2.5 ${on ? "border-[#000a14] bg-[#000a14] text-on-primary" : isOn(s) ? "border-hairline bg-surface text-ink hover:bg-secondary" : "border-dashed border-hairline bg-surface text-ink hover:bg-secondary"}`}>
-                    <span className="flex h-4 items-center gap-1 t-label tabular-nums opacity-80">
+                    <span className={`flex h-4 items-center gap-1 t-label tabular-nums ${on ? "text-blue-200" : "text-muted"}`}>
                       {hourLabel(s.hour)}
                       {!on && isOn(s) && <span aria-hidden className="h-2 w-2 rounded-full" style={color ? { background: color } : { border: `1.5px solid ${SOFT}` }} />}
-                      <span aria-hidden className={`ms-auto grid h-4 w-4 place-items-center rounded-[5px] text-[11px] ${on ? "bg-on-primary text-ink" : "border-[1.5px] border-current opacity-50"}`}>{on ? "✓" : ""}</span>
+                      <span aria-hidden className={`ms-auto grid h-4 w-4 place-items-center rounded-[5px] text-[12px] ${on ? "bg-on-primary text-ink" : "border-[1.5px] border-current opacity-50"}`}>{on ? "✓" : ""}</span>
                     </span>
-                    <span lang="en" className="line-clamp-2 text-[13px] leading-[1.25] hyphens-auto @3xl:t-small">{s.title}</span>
+                    <span lang="en" className={`line-clamp-2 text-[12px] font-semibold leading-[1.25] hyphens-auto @3xl:t-small @3xl:font-semibold ${on ? "text-on-primary" : "text-ink"}`}>{s.title}</span>
                   </button>
                 );
               })}
@@ -820,10 +883,11 @@ function Rule({ label, hint, children, suggestion, last, ask, changed }: {
   changed?: { was: string; undo: () => void } | undefined;
 }) {
   return (
-    <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-3 py-5 first:pt-0 ${last ? "pb-0" : "border-b border-hairline"}`}>
-      <div className="min-w-[180px] flex-1">
-        <p className="flex items-center gap-0.5 t-body font-[460] text-ink">{label}{ask && <AskConcierge prompt={ask} variant="icon" />}</p>
-        <p className="t-small text-muted">{hint}</p>
+    // Label on the left, control on the right, and any suggestion squeezed between them (2026-12-13 review).
+    <div className={`flex flex-wrap items-center gap-x-6 gap-y-3 py-5 first:pt-0 @3xl:flex-nowrap ${last ? "pb-0" : "border-b border-hairline"}`}>
+      <div className="min-w-[180px] flex-1 @3xl:w-auto @3xl:max-w-[320px] @3xl:flex-none">
+        <p className="flex items-center gap-0.5 t-body font-medium text-ink">{label}{ask && <AskConcierge prompt={ask} variant="icon" />}</p>
+        <p className="t-small text-muted @3xl:whitespace-nowrap">{hint}</p>
         {changed && (
           <p className="mo-fade-in mt-1.5 flex flex-wrap items-center gap-x-2 t-small text-muted">
             <span>Was <span className="tabular-nums">{changed.was}</span></span>
@@ -831,8 +895,8 @@ function Rule({ label, hint, children, suggestion, last, ask, changed }: {
           </p>
         )}
       </div>
-      <div key={changed ? `was-${changed.was}` : "same"} className={changed ? "mo-changed rounded-full" : ""}>{children}</div>
-      {suggestion && <div className="basis-full">{suggestion}</div>}
+      {suggestion && <div className="order-last basis-full @3xl:order-none @3xl:min-w-0 @3xl:flex-1 @3xl:basis-auto">{suggestion}</div>}
+      <div key={changed ? `was-${changed.was}` : "same"} className={`ms-auto shrink-0 ${changed ? "mo-changed rounded-full" : ""}`}>{children}</div>
     </div>
   );
 }
@@ -860,72 +924,16 @@ function NumberField({ label, unit, prefix, min, max, value, onCommit }: { label
   );
 }
 
-/** A suggestion drawn from the studio's own data, one tap to use. Callers leave it out once it is in use. */
+/** A suggestion drawn from the studio's own data, one tap to use, in one compact row. Callers leave it out once it is in use. */
 function Suggest({ s, format, onApply }: { s: Suggestion; format: (v: number) => string; onApply: (v: number) => void }) {
   return (
-    <div className={`rounded-2xl px-4 py-3 ${suggestedBox}`}>
-      <div className="flex min-h-8 items-center justify-between gap-3">
-        <p className="flex items-center gap-2 t-small font-medium text-ink">
-          <SuggestedTag label={format(s.value)} />
-        </p>
-        <Button variant="secondary" onClick={() => onApply(s.value)}>Use {format(s.value)}</Button>
-      </div>
-      <p className="mt-1 max-w-[60ch] t-small text-muted [text-wrap:pretty]">{s.why}</p>
+    <div className={`flex items-center gap-3 rounded-2xl py-2 pe-2 ps-3 ${suggestedBox}`}>
+      <p className="min-w-0 flex-1 line-clamp-2 t-small text-muted [text-wrap:pretty]" title={s.why}>{s.why}</p>
+      <Button variant="secondary" className="shrink-0" onClick={() => onApply(s.value)}>Use {format(s.value)}</Button>
     </div>
   );
 }
 
 function StepBtn({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return <button aria-label={label} onClick={onClick} className="grid h-10 w-10 place-items-center rounded-full bg-secondary t-h3 text-ink hover:bg-secondary-hover">{children}</button>;
-}
-
-/** A select with its arrow drawn inset from the rounded edge. */
-function Chevron({ children }: { children: ReactNode }) {
-  return (
-    <span className="relative inline-flex items-center">
-      {children}
-      <IconChevron size={14} className="pointer-events-none absolute end-3.5 rotate-90 text-muted" />
-    </span>
-  );
-}
-
-function NeverRelease({ value, onChange }: { value: Rules["neverRelease"]; onChange: (v: Rules["neverRelease"]) => void }) {
-  const [adding, setAdding] = useState(false);
-  const [row, setRow] = useState({ dow: 6, startHour: 9, endHour: 12 });
-  const sel = "h-9 appearance-none rounded-full border border-hairline bg-surface pl-3.5 pr-9 text-base text-ink";
-  return (
-    <div className="flex w-full flex-col items-start gap-2">
-      <div className="flex flex-wrap gap-1.5">
-        {value.length === 0 && !adding && <span className="t-small text-muted">None</span>}
-        {value.map((b, i) => (
-          <span key={i} className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-secondary pl-3.5 pr-1.5 t-small tabular-nums text-ink">
-            {SHORT_DAY[b.dow]} {hourLabel(b.startHour)}–{hourLabel(b.endHour)}
-            <button aria-label={`Remove ${DAY_NAMES[b.dow]} ${hourLabel(b.startHour)}`} onClick={() => onChange(value.filter((_, k) => k !== i))}
-              className="grid h-6 w-6 place-items-center rounded-full hover:bg-secondary-hover"><IconClose size={14} /></button>
-          </span>
-        ))}
-        {!adding && (
-          <button onClick={() => setAdding(true)} className="inline-flex h-9 items-center gap-1 rounded-full border border-hairline px-3 t-small text-ink hover:bg-secondary">
-            <IconPlus size={14} />Add
-          </button>
-        )}
-      </div>
-      {adding && (
-        <div className="flex flex-wrap items-center gap-2">
-          <Chevron><select aria-label="Day" className={sel} value={row.dow} onChange={(e) => setRow({ ...row, dow: Number(e.target.value) })}>
-            {SHORT_DAY.map((d, i) => <option key={d} value={i}>{d}</option>)}
-          </select></Chevron>
-          <Chevron><select aria-label="From" className={sel} value={row.startHour} onChange={(e) => setRow({ ...row, startHour: Number(e.target.value) })}>
-            {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
-          </select></Chevron>
-          <span className="t-small text-muted">to</span>
-          <Chevron><select aria-label="To" className={sel} value={row.endHour} onChange={(e) => setRow({ ...row, endHour: Number(e.target.value) })}>
-            {Array.from({ length: 24 }, (_, h) => h + 1).map((h) => <option key={h} value={h}>{h === 24 ? "midnight" : hourLabel(h)}</option>)}
-          </select></Chevron>
-          <Button disabled={row.startHour >= row.endHour} onClick={() => { onChange([...value, row]); setAdding(false); }}>Add</Button>
-          <Button variant="ghost" onClick={() => setAdding(false)}>Cancel</Button>
-        </div>
-      )}
-    </div>
-  );
 }

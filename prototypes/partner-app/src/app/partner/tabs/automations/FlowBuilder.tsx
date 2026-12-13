@@ -1,5 +1,6 @@
 "use client";
 
+import { PillSelect } from "@/components/select";
 import { useEffect, useRef, useState } from "react";
 import { AskConcierge } from "../../concierge-context";
 import { Button, Live, Simulated } from "@/components/ui";
@@ -97,7 +98,7 @@ export function FlowBuilder({ studioId, catalog, initial, editingId, onSaved, on
   return (
     <article className={`${card} p-6`}>
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <h4 className="text-[20px] font-[460] tracking-[-0.3px] text-ink">{editingId ? "Edit automation" : "New automation"}</h4>
+        <h4 className="t-h3 text-ink">{editingId ? "Edit automation" : "New automation"}</h4>
         <span className="ml-auto"><AskConcierge label="Help me build it" prompt={`Help me build a marketing automation${trigger ? ` that runs when: ${trigger.label}` : ""}. What should it say, and when?`} /></span>
       </div>
 
@@ -196,9 +197,7 @@ function ParamField({ def, value, onChange }: { def: ParamDef; value: number | s
     return (
       <label className="flex min-w-0 flex-col gap-1.5">
         <span className="t-label text-muted">{def.label}</span>
-        <select value={String(value ?? def.default)} onChange={(e) => onChange(e.target.value)} className={`${pill} max-w-full`}>
-          {def.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
+        <PillSelect label={def.label} value={String(value ?? def.default)} onChange={onChange} options={def.options.map((o) => ({ value: String(o.value), label: o.label }))} />
       </label>
     );
   }
@@ -228,10 +227,8 @@ function StepEditor({ s, onChange }: { s: Step; onChange: (p: Partial<Step>) => 
     return (
       <div className="flex flex-wrap items-center gap-2 t-small text-muted">
         <span className="text-[15px] text-ink">Branch</span>
-        <select value={s.if} onChange={(e) => onChange({ if: e.target.value as "not_booked" | "not_opened" })} className={pill} aria-label="Branch condition">
-          <option value="not_booked">{BRANCH_LABEL.not_booked}</option>
-          <option value="not_opened">{BRANCH_LABEL.not_opened}</option>
-        </select>
+        <PillSelect label="Branch condition" value={s.if} onChange={(v) => onChange({ if: v === "not_opened" ? "not_opened" : "not_booked" })}
+          options={[{ value: "not_booked", label: BRANCH_LABEL.not_booked }, { value: "not_opened", label: BRANCH_LABEL.not_opened }]} />
         <span>keep going; otherwise stop</span>
       </div>
     );
@@ -270,13 +267,13 @@ function PreviewPanel({ preview, error, trigger }: { preview: FlowPreview | null
         <>
           <div className="flex flex-col gap-1">
             <span className="flex items-center gap-2 t-label text-muted"><SourceChip source={preview.trigger.source} />Reach</span>
-            <span className="t-mono text-[32px] leading-none tracking-[-1px] text-ink">{preview.floored ? "Under 10" : preview.reach.toLocaleString()}</span>
+            <span className="t-metric text-ink">{preview.floored ? "Under 10" : preview.reach.toLocaleString()}</span>
             <span className="t-small text-muted">{preview.reachNote}</span>
             {preview.reachSimulated && <span className="mt-1"><Simulated what="Bilt concierge and habit data simulated" /></span>}
           </div>
           <div className="grid grid-cols-2 gap-3 border-t border-hairline pt-4">
-            <div><p className="t-mono text-[22px] text-ink">{preview.projected.bookings}</p><p className="t-label text-muted">Projected bookings</p></div>
-            <div><p className="t-mono text-[22px] text-ink">{usd(preview.projected.revenueUsd)}</p><p className="t-label text-muted">Projected revenue</p></div>
+            <div><p className="t-mono text-[20px] leading-7 text-ink">{preview.projected.bookings}</p><p className="t-label text-muted">Projected bookings</p></div>
+            <div><p className="t-mono text-[20px] leading-7 text-ink">{usd(preview.projected.revenueUsd)}</p><p className="t-label text-muted">Projected revenue</p></div>
           </div>
           <p className="t-label text-muted">About {preview.projected.conversionPct}% book, from the trigger, channel and offer. An estimate until it runs.</p>
           {preview.web && (

@@ -1,12 +1,11 @@
 "use client";
 
-import { Fragment, useState } from "react";
-import { Button, SuggestedTag, suggestedBox } from "@/components/ui";
-import { IconBolt, IconClose, IconEdit } from "@/components/icons";
+import { useState } from "react";
+import { Button, suggestedBox } from "@/components/ui";
+import { IconBolt, IconChevron, IconClose, IconEdit } from "@/components/icons";
 import { usd } from "@/lib/time";
 import type { FlowAutomation } from "@/lib/flow-types";
-import { card, CHANNEL, ChannelChip } from "../../kit";
-import { Arrow, Node, SourceChip, StepNode } from "./parts";
+import { card, ChannelChip } from "../../kit";
 
 /** One automation: trigger → steps → results (or projected numbers before it has run). Edit opens the builder. */
 export function AutomationCard({ studioId, a, onSaved, onEdit, onDeleted }: {
@@ -36,7 +35,6 @@ export function AutomationCard({ studioId, a, onSaved, onEdit, onDeleted }: {
   }
 
   const rate = Math.round((a.converted / Math.max(1, a.triggered)) * 100);
-  const firstSend = a.steps.find((s) => s.type === "send");
   const offer = a.steps.some((s) => s.type === "send" && (s.offerPoints ?? 0) > 0);
   // One next step the concierge would take, from this automation's own numbers (rule-based for now). Only once it has run.
   const tweak: { text: string; cta: string; patch: Record<string, unknown> } | null = !ran ? null : !on
@@ -44,70 +42,65 @@ export function AutomationCard({ studioId, a, onSaved, onEdit, onDeleted }: {
     : rate < 12 && !offer ? { text: `Only ${rate}% book. Adding a 500 pts offer usually lifts that.`, cta: "Add 500 pts", patch: { offerPoints: 500 } }
     : a.waitHours >= 24 ? { text: `It waits ${a.waitHours} hours. Sending at ${Math.round(a.waitHours / 2)} hours catches people sooner.`, cta: `Send at ${Math.round(a.waitHours / 2)}h`, patch: { waitHours: Math.round(a.waitHours / 2) } }
     : null;
-  const sends = a.steps.filter((s) => s.type === "send").length;
 
+  const lastSend = [...a.steps].reverse().find((x) => x.type === "send");
+  const wait = a.steps.find((x) => x.type === "wait");
+  const pts = a.steps.reduce((m, x) => (x.type === "send" ? Math.max(m, x.offerPoints ?? 0) : m), 0);
+
+  // One compact row: the flow as a sentence of chips, the result as a number and a bar (2026-12-13 review: "so wordy").
   return (
-    <article className={`${card} p-6 ${on ? "" : "opacity-90"}`}>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <span className="grid h-9 w-9 place-items-center rounded-full bg-secondary text-ink"><IconBolt size={18} /></span>
-        <h4 className="text-[20px] font-[460] tracking-[-0.3px] text-ink">{a.name}</h4>
-        <ChannelChip channel={a.channel} />
-        {sends > 1 && <span className="t-small text-muted">{sends} messages</span>}
-        <span className="ml-auto flex items-center gap-1">
-          <button onClick={onEdit} className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[15px] text-ink hover:bg-secondary"><IconEdit size={16} />Edit</button>
-          <button onClick={() => setConfirmDelete(true)} aria-label={`Delete ${a.name}`} className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[15px] text-ink hover:bg-secondary"><IconClose size={14} />Delete</button>
-          <button role="switch" aria-checked={on} aria-label={`${a.name} ${on ? "running" : "paused"}`} disabled={busy}
-            onClick={() => patch({ status: on ? "paused" : "running" })}
-            className="ml-2 flex items-center gap-2 t-small text-muted">
-            <span className={`relative h-7 w-12 rounded-full transition-colors ${on ? "bg-primary" : "bg-secondary-active"}`}>
-              <span className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${on ? "left-6" : "left-1"}`} />
+    <article className={`${card} flex flex-col gap-4 p-5 ${on ? "" : "opacity-75"}`}>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+          <div className="flex items-center gap-2">
+            <h4 className="t-h3 text-ink">{a.name}</h4>
+            <span className="ml-1 flex items-center">
+              <button onClick={onEdit} aria-label={`Edit ${a.name}`} title="Edit" className="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-secondary hover:text-ink"><IconEdit size={15} /></button>
+              <button onClick={() => setConfirmDelete(true)} aria-label={`Delete ${a.name}`} title="Delete" className="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-secondary hover:text-ink"><IconClose size={13} /></button>
             </span>
-            {on ? "Running" : "Paused"}
-          </button>
-        </span>
-      </div>
-
-      <div className="flex flex-col items-stretch gap-2 md:flex-row md:flex-wrap">
-        <Node step={<>When <SourceChip source={a.triggerSource} /></>} title={a.trigger}><span className="t-label text-muted">Audience: {a.audience}</span></Node>
-        {a.steps.map((s, i) => <Fragment key={i}><Arrow /><StepNode s={s} /></Fragment>)}
-        <Arrow />
-        {ran ? (
-          <Node step="Results, last 30 days" tone="dark" title={<span className="t-mono text-[22px]">{usd(a.revenueUsd)}</span>}>
-            <span className="text-[13px] text-[#b8babc]">{a.triggered} triggered · {a.converted} booked</span>
-            <span className="mt-1 h-1.5 w-full rounded-full bg-white/20"><span className="block h-1.5 rounded-full bg-white" style={{ width: `${Math.min(100, rate * 3)}%` }} /></span>
-            <span className="text-[13px] text-[#b8babc]">{rate}% conversion</span>
-          </Node>
-        ) : (
-          <Node step="Projected, next 30 days" tone="dark" title={<span className="t-mono text-[22px]">{usd(a.projected.revenueUsd)}</span>}>
-            <span className="text-[13px] text-[#b8babc]">{a.projected.reach ? `${a.projected.reach.toLocaleString()} reached` : "Reach under 10, hidden"} · {a.projected.bookings} bookings</span>
-            <span className="text-[13px] text-[#b8babc]">Estimate until it runs</span>
-          </Node>
-        )}
-      </div>
-
-      <div className="mt-4 flex flex-col gap-3">
-        <p className="t-small text-muted">
-          <span className="font-medium text-ink">What the concierge did:</span>{" "}
-          {!on ? "nothing while paused. Turn it on and it runs by itself."
-            : ran ? `sent ${a.triggered} ${CHANNEL[firstSend?.type === "send" ? firstSend.channel : a.channel].label} messages in the last 30 days; ${a.converted} people booked (${usd(a.revenueUsd)}).`
-            : "it's watching for the trigger. Nothing has sent yet."}
-        </p>
-        {tweak && (
-          <div className={`flex flex-wrap items-center gap-3 rounded-[16px] p-3 pl-4 ${suggestedBox}`}>
-            <SuggestedTag />
-            <span className="min-w-0 flex-1 t-small text-ink">{tweak.text}</span>
-            <Button disabled={busy} onClick={() => void patch(tweak.patch)}>{tweak.cta}</Button>
           </div>
-        )}
-        {confirmDelete && (
-          <div className="flex flex-wrap items-center gap-3 rounded-[16px] border-2 border-primary p-3 pl-4">
-            <span className="min-w-0 flex-1 t-small text-ink">Delete “{a.name}”? It stops right away and its results go with it.</span>
-            <Button disabled={busy} onClick={() => void remove()}>Delete</Button>
-            <Button variant="secondary" onClick={() => setConfirmDelete(false)}>Keep it</Button>
+          {/* Trigger → wait → channel → offer, every step the same height and spacing. */}
+          <div className="flex flex-wrap items-center gap-2 t-small">
+            <span title={`Audience: ${a.audience}`} className="inline-flex h-8 min-w-0 max-w-full items-center gap-2 rounded-full bg-secondary ps-2.5 pe-3.5 text-ink">
+              <IconBolt size={14} className="shrink-0 text-muted" /><span className="truncate">{a.trigger}</span>
+            </span>
+            {wait && wait.type === "wait" && <><Step /><span className="inline-flex h-8 items-center rounded-full bg-secondary px-3.5 text-ink">Wait {wait.hours}h</span></>}
+            <Step />
+            <span title={lastSend && lastSend.type === "send" ? lastSend.message : undefined}><ChannelChip channel={lastSend && lastSend.type === "send" ? lastSend.channel : a.channel} /></span>
+            {pts > 0 && <><Step /><span className="inline-flex h-8 items-center rounded-full bg-blue-100 px-3.5 text-blue-800">{pts.toLocaleString()} pts</span></>}
           </div>
-        )}
+        </div>
+        <div className="flex w-[200px] flex-col gap-1.5">
+          <span className="flex items-baseline justify-between gap-2">
+            <span className="t-h3 tabular-nums text-ink">{usd(ran ? a.revenueUsd : a.projected.revenueUsd)}</span>
+            <span className="t-label tabular-nums text-muted">{ran ? `${a.converted} booked · ${rate}%` : "projected"}</span>
+          </span>
+          <span className="h-1.5 w-full rounded-full bg-secondary"><span className="block h-1.5 rounded-full bg-blue-600" style={{ width: `${ran ? Math.min(100, rate * 3) : 0}%` }} /></span>
+        </div>
+        <button role="switch" aria-checked={on} aria-label={`${a.name} ${on ? "running" : "paused"}`} disabled={busy} title={on ? "Running" : "Paused"}
+          onClick={() => patch({ status: on ? "paused" : "running" })}
+          className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${on ? "bg-primary" : "bg-secondary-active"}`}>
+          <span className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${on ? "left-6" : "left-1"}`} />
+        </button>
       </div>
-      {err && <p className="mt-3 t-small text-warning">{err}</p>}
+      {tweak && (
+        <div className={`flex flex-wrap items-center gap-3 rounded-[14px] py-2 pe-2 ps-4 ${suggestedBox}`}>
+          <span className="min-w-0 flex-1 t-small text-ink">{tweak.text}</span>
+          <Button disabled={busy} onClick={() => void patch(tweak.patch)}>{tweak.cta}</Button>
+        </div>
+      )}
+      {confirmDelete && (
+        <div className="flex flex-wrap items-center gap-3 rounded-[14px] border-2 border-primary py-2 pe-2 ps-4">
+          <span className="min-w-0 flex-1 t-small text-ink">Delete “{a.name}”?</span>
+          <Button disabled={busy} onClick={() => void remove()}>Delete</Button>
+          <Button variant="secondary" onClick={() => setConfirmDelete(false)}>Keep it</Button>
+        </div>
+      )}
+      {err && <p className="t-small text-warning">{err}</p>}
     </article>
   );
+}
+
+function Step() {
+  return <IconChevron dir="right" size={14} className="shrink-0 text-[#9a9c9e]" />;
 }

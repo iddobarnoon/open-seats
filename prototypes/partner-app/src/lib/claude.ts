@@ -306,3 +306,37 @@ export async function draftAutomation(text: string, studio: { name: string; cate
       : { type: "send" as const, channel: s.channel ?? "bilt", message: s.message ?? "", offerPoints: s.offerPoints, biltCashBonusPct: s.biltCashBonusPct }),
   };
 }
+
+// ---------- Partner: one guest's personal campaign ----------
+
+export type CampaignFacts = Record<string, unknown> & { canEmail: boolean; isBiltMember: boolean };
+
+/**
+ * Up to three messages for one guest, written from everything the studio knows about them. Uses only the facts
+ * given. Null without a key or on failure; the caller has a template fallback.
+ */
+export async function personalCampaign(facts: CampaignFacts) {
+  const schema = z.object({
+    headline: z.string(),
+    steps: z.array(z.object({
+      day: z.number().int(),
+      channel: z.enum(["sms", "email", "bilt"]),
+      title: z.string(),
+      message: z.string(),
+      offer: z.string().nullable(),
+    })),
+  });
+  return parse(
+    schema,
+    "You write a personal campaign from an independent studio owner to one guest: two or three touches over about a " +
+      "week. Make every message obviously written for this one person: name their class, their usual day, how long " +
+      "it's been, the seat being held, the points they have. Sound like the owner texting, warm and short, never like " +
+      "marketing. Texts under 220 characters; Bilt app messages under 120 characters; emails under 400. " +
+      "Start with a plain text from the owner (no offer, or just the held seat). Escalate only after: a Bilt Points " +
+      "offer in the Bilt app (only if isBiltMember, using offerPoints exactly), then an email with a friend pass (only " +
+      "if canEmail). Never guilt them, never mention that you track their spending elsewhere, never invent a fact or " +
+      "number not given. Title is 2 to 4 words saying what the touch is. Headline is one line for the owner: the " +
+      "situation in plain words with the key numbers (e.g. \"Maya came every 8 days and has been gone 26\"). No emoji.",
+    JSON.stringify(facts, null, 2),
+  );
+}

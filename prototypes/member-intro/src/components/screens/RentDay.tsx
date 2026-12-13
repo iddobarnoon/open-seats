@@ -108,8 +108,8 @@ export default function RentDay({ name, rent, onContinue }: { name: string; rent
         <span data-token className="absolute top-[14%] left-[57%] w-4"><Sparkle color="#5fb6f5" className="w-full" /></span>
       </div>
 
-      <div data-cta className="mt-auto w-full max-w-[400px] pt-6">
-        <button type="button" onClick={onContinue} className="btn btn-primary btn-lg w-full">
+      <div data-cta className="mt-auto pt-6">
+        <button type="button" onClick={onContinue} className="btn btn-primary min-w-[180px] !px-10">
           Continue
         </button>
       </div>

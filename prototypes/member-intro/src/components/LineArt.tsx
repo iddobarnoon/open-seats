@@ -118,7 +118,7 @@ export function LineKey({ className = "" }: { className?: string }) {
 
 export function RentPaidScene({ className = "" }: { className?: string }) {
   return (
-    <svg viewBox="40 70 330 245" className={className} aria-hidden="true" overflow="visible">
+    <svg viewBox="40 70 330 214" className={className} aria-hidden="true" overflow="visible">
       {/* Soft shadow on the ground under the house */}
       <defs>
         <radialGradient id="ground">

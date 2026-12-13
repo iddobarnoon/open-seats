@@ -59,7 +59,7 @@ export default function PayingRent({ onDone }: { onDone: () => void }) {
   return (
     <div ref={root} className="flex flex-1 flex-col items-center justify-center pb-16">
       <RentPaidScene className="stage-fit w-[min(440px,80vw)]" />
-      <div className="relative mt-8 h-9 w-full text-center text-[26px] font-semibold tracking-[-0.02em]" role="status">
+      <div className="relative mt-3 h-9 w-full text-center text-[26px] font-semibold tracking-[-0.02em]" role="status">
         <p data-paying className="ellipsis absolute inset-x-0 whitespace-nowrap">Paying your rent</p>
         <p data-paid className="absolute inset-x-0 whitespace-nowrap opacity-0">Rent paid</p>
       </div>

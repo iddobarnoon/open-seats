@@ -102,11 +102,11 @@ export default function OpenSeatsIntro({ onExplore, onLater }: { onExplore: () =
       </div>
 
       <div className="mt-auto flex w-full flex-col items-center gap-3 pt-6">
-        <div data-cta className="flex w-full max-w-[460px] gap-3">
-          <button type="button" onClick={onLater} className="btn btn-secondary btn-lg flex-1 !px-6">
+        <div data-cta className="flex justify-center gap-3">
+          <button type="button" onClick={onLater} className="btn btn-secondary !px-7">
             Maybe later
           </button>
-          <button type="button" onClick={onExplore} className="btn btn-primary btn-lg flex-[1.4] !px-6">
+          <button type="button" onClick={onExplore} className="btn btn-primary !px-7">
             Explore near me
           </button>
         </div>

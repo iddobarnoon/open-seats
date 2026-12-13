@@ -82,7 +82,7 @@ body {
   gap: 8px;
   border-radius: 999px;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 460; /* Bilt buttons: 14px at weight 460 */
   letter-spacing: -0.005em;
   padding: 14px 24px;
   transition: background-color 150ms ease, color 150ms ease, opacity 150ms ease, transform 150ms ease;

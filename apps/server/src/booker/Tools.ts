@@ -396,7 +396,9 @@ export const makeExecutor = (options: {
         const input = yield* decode(Inputs.click)
         const element = elements.get(input.ref)
         if (element === undefined) return noSuchElement(input.ref)
-        const verdict = judgeClick(policy, { detailsEntered }, element, {
+        const verdict = judgeClick(policy, {
+          detailsEntered, pageUrl, choosingOptions: /- heading "Choose options"/i.test(snapshot)
+        }, element, {
           finalCommit: input.final_commit,
           notFinalReason: input.not_final_reason ?? null
         })

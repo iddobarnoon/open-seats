@@ -70,7 +70,7 @@ function Card({ l, fav, onSave, onBook, miles, tag, tone }: { miles:number; tag:
 
 function TabIcon({ k, glyph }: { k: string; glyph: string }) {
   const [missing, setMissing] = useState(false)
-  return missing
+  return missing || !__CATEGORY_ICONS__.includes(`${k}.png`)
     ? <span aria-hidden className="grid size-9 place-items-center text-[30px] leading-none drop-shadow-[0_3px_3px_rgba(0,0,0,0.18)] transition-transform duration-300 ease-out group-hover:-translate-y-0.5 group-hover:scale-110">{glyph}</span>
     : <img src={`/img/icons/${k}.png`} alt="" onError={() => setMissing(true)} className="size-10 object-contain transition-transform duration-300 ease-out group-hover:-translate-y-0.5 group-hover:scale-110" />
 }
@@ -263,7 +263,7 @@ export function ExperienceFeed({ listings, near, place, radius, query = "", onCl
           )}
         </div>
       ) : results && mapOn ? (
-        <MapSplit listings={ranked} me={place.coords ?? null} home={place.id === "home" ? coordsFor(place.short) : null} onLocate={at => onLocate?.(at)} onBook={setBooking} />
+        <MapSplit listings={ranked} origin={origin} me={place.coords ?? null} home={place.id === "home" ? origin : null} onLocate={at => onLocate?.(at)} onBook={setBooking} />
       ) : results ? (
         <section className="mt-5">
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-4 [&>article]:w-full">{cards(ranked, "plain")}</div>

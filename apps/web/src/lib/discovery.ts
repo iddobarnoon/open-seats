@@ -55,6 +55,9 @@ const centers: Record<string, Coordinates> = {
   flatiron: [40.7411,-73.9897], gramercy: [40.7368,-73.9845], "hell's kitchen": [40.7638,-73.9918], "kips bay": [40.7423,-73.9801],
   nomad: [40.7448,-73.9877], nolita: [40.7230,-73.9955], "west village": [40.7358,-74.0036], "brooklyn heights": [40.6959,-73.9956],
   "downtown brooklyn": [40.6928,-73.9903], "boerum hill": [40.6849,-73.9844], tribeca: [40.7163,-74.0086], "upper west side": [40.787,-73.9754],
+  "east williamsburg": [40.714,-73.935], "prospect heights": [40.677,-73.969],
+  "prospect lefferts gardens": [40.659,-73.953], ridgewood: [40.701,-73.905],
+  "lower manhattan": [40.710,-74.008], "midtown east": [40.754,-73.969], "midtown west": [40.762,-73.988],
   "upper east side": [40.7736,-73.9566], "long island city": [40.7447,-73.9485], "crown heights": [40.6694,-73.9422], "bed-stuy": [40.6872,-73.9418]
 }
 

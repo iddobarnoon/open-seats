@@ -101,8 +101,8 @@ const ZOOMED = 13.3
 
 const priceLabel = (l: Listing) => l.openSeatPriceCents ? dollars(l.openSeatPriceCents).replace(/\.00$/, "") : "Free"
 
-function PinMap({ listings, me, home, activeId, focusId, onPick, onHover }: {
-  listings: readonly Listing[]; me: Coordinates | null; home: Coordinates | null; activeId: string | null; focusId: string | null
+function PinMap({ listings, origin, me, home, activeId, focusId, onPick, onHover }: {
+  listings: readonly Listing[]; origin: Coordinates | null; me: Coordinates | null; home: Coordinates | null; activeId: string | null; focusId: string | null
   onPick: (id: string | null) => void; onHover: (id: string | null) => void
 }) {
   const el = useRef<HTMLDivElement>(null)
@@ -168,15 +168,15 @@ function PinMap({ listings, me, home, activeId, focusId, onPick, onHover }: {
       const marker = new maplibregl.Marker({ element: node, anchor: "bottom" }).setLngLat(lngLat(at)).addTo(m)
       pins.current.set(l.id, { marker, node })
     }
-    const key = listings.map(l => l.id).sort().join(",")
+    const key = JSON.stringify([origin, listings.map(l => l.id).sort()])
     if (key !== fitted.current && !bounds.isEmpty()) {
       const first = fitted.current === ""
       fitted.current = key
       touched.current = false
-      lastBounds.current = viewFor(listings, me ?? home) ?? bounds
+      lastBounds.current = viewFor(listings, origin) ?? bounds
       m.fitBounds(lastBounds.current, { padding: fitPadding(m.getContainer()), maxZoom: 15, duration: first ? 0 : 600 })
     }
-  }, [listings, me, home, onPick, onHover])
+  }, [listings, origin, onPick, onHover])
 
   useEffect(() => {
     for (const [id, { node }] of pins.current) {
@@ -260,8 +260,8 @@ function Row({ l, origin, on, selected, onSelect, onHover, onBook }: {
   )
 }
 
-export function MapSplit({ listings, me, home, onLocate, onBook }: {
-  listings: readonly Listing[]; me: Coordinates | null; home: Coordinates | null
+export function MapSplit({ listings, origin, me, home, onLocate, onBook }: {
+  listings: readonly Listing[]; origin: Coordinates | null; me: Coordinates | null; home: Coordinates | null
   onLocate: (at: Coordinates) => void; onBook: (l: Listing) => void
 }) {
   const [hover, setHover] = useState<string | null>(null)
@@ -290,10 +290,10 @@ export function MapSplit({ listings, me, home, onLocate, onBook }: {
     <div className="mt-4 flex flex-col gap-4 lg:flex-row lg:gap-5">
       <div className="order-2 flex min-w-0 flex-col gap-1 lg:order-none lg:flex-1 lg:basis-0">
         {offMap > 0 && <p className="px-3 pb-1 text-[13px] text-[#6b6b6b]">{offMap} without a map location</p>}
-        {listings.map(l => <Row key={l.id} l={l} origin={me ?? home} on={active === l.id} selected={picked === l.id} onSelect={() => setPicked(picked === l.id ? null : l.id)} onHover={onHover} onBook={() => onBook(l)} />)}
+        {listings.map(l => <Row key={l.id} l={l} origin={origin} on={active === l.id} selected={picked === l.id} onSelect={() => setPicked(picked === l.id ? null : l.id)} onHover={onHover} onBook={() => onBook(l)} />)}
       </div>
       <div className="relative order-1 h-[clamp(260px,45dvh,380px)] min-w-0 lg:sticky lg:top-[92px] lg:order-none lg:h-[min(640px,calc(100dvh-112px))] lg:flex-1 lg:basis-0 lg:self-start overflow-hidden rounded-[28px] border border-[#e2e4e6] bg-[#f2f2f0]">
-        <PinMap listings={listings} me={me} home={home} activeId={active} focusId={picked} onPick={onPick} onHover={onHover} />
+        <PinMap listings={listings} origin={origin} me={me} home={home} activeId={active} focusId={picked} onPick={onPick} onHover={onHover} />
         <div className="absolute bottom-4 left-4 z-[500] flex flex-col items-start gap-2">
           {locating && <p className="rounded-full bg-white px-3 py-1.5 text-[12.5px] shadow-[0_2px_8px_rgba(0,0,0,0.12)]">{locating}</p>}
           <button onClick={locate} className="flex h-10 items-center gap-2 rounded-full bg-white px-4 text-[14px] font-medium text-[#2f6aa3] shadow-[0_2px_10px_rgba(0,10,20,0.15)] hover:bg-[#f8f8f8]">

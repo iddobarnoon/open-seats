@@ -69,6 +69,25 @@ describe("Merchant booking boundaries", () => {
     assert.isFalse(isBookingLocation("http://localhost/app", "http://localhost/app"))
   })
 
+  it("limits Eventbrite availability checks to the selected event in a practice run", () => {
+    const url = "https://www.eventbrite.com/e/ceramics-tickets-1234"
+    const event = { ...policy, bookingUrl: url, timeOption: "12:00 PM - 5:00 PM" }
+    const progress = { detailsEntered: false, pageUrl: url, choosingOptions: true }
+    const button = (label: string) => ({ ref: "e1", role: "button", label, states: [] })
+    const intent = { finalCommit: false, notFinalReason: "Show dates" }
+    const check = button("Check availability")
+    const slot = button("12:00 pm - 5:00 pm")
+    assert.deepStrictEqual(judgeClick(event, progress, check, intent), { _tag: "Allow", commits: false })
+    assert.deepStrictEqual(judgeClick(event, progress, slot, intent), { _tag: "Allow", commits: false })
+    assert.equal(judgeClick(event, { ...progress, choosingOptions: false }, slot, intent)._tag, "Refuse")
+    assert.equal(judgeClick(event, { ...progress, detailsEntered: true }, check, intent)._tag, "Refuse")
+    assert.equal(judgeClick(event, { ...progress, pageUrl: url + "/other" }, check, intent)._tag, "Refuse")
+    assert.equal(judgeClick({ ...event, mode: "live" }, progress, check, intent)._tag, "Refuse")
+    for (const label of ["12:00 pm - 6:00 pm", "Check availability and pay", "Register", "Tickets"]) {
+      assert.equal(judgeClick(event, progress, button(label), intent)._tag, "Refuse")
+    }
+  })
+
   it.effect("fills a synthetic email, stops before the first RSVP button, and closes the session", () => {
     const model = scriptedClaude([
       callTools(toolUse("type", "type_text", {ref: "e1", text: "test@openseats.example", note: "Entered the test email."})),

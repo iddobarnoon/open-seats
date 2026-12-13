@@ -2,13 +2,14 @@ import { useMutation } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { Link } from "react-router"
 import { useApi } from "../api/context.tsx"
-import { useConfig, useMe, useOrderCache, useTimeZone } from "../api/queries.ts"
-import type { Listing } from "../api/types.ts"
+import { useMe, useOrder, useOrderCache, useTimeZone } from "../api/queries.ts"
+import type { Listing, OrderView } from "../api/types.ts"
 import { useNow } from "../lib/clock.ts"
 import { ratingFor } from "../lib/demo.ts"
 import { coverImage } from "../lib/discovery.ts"
 import { dollars, points } from "../lib/format.ts"
 import { formatLongDate, formatTime, toMillis } from "../lib/time.ts"
+import { reservationStatus } from "../lib/reservation.ts"
 import { Notice } from "../shared.tsx"
 
 type Method = "points" | "cash" | "card"
@@ -22,7 +23,6 @@ export function BookingModal({ listing: l, onClose }: { listing: Listing; onClos
   const api = useApi()
   const cache = useOrderCache()
   const me = useMe().data
-  const config = useConfig().data
   const zone = useTimeZone()
   const now = useNow()
   const rating = ratingFor(l)
@@ -41,12 +41,17 @@ export function BookingModal({ listing: l, onClose }: { listing: Listing; onClos
   const end = l.endsAt ? toMillis(l.endsAt) : null
   const available = l.status === "open" && start > now && max >= qty
 
-  const hold = useMutation({
-    mutationFn: async () => {
-      const held = await api.orders.hold({ listingId: l.id, quantity: qty })
-      return held.order.amountCents === 0 ? api.orders.confirm(held.order.id) : held
-    },
+  const confirm = useMutation({
+    mutationFn: (id: OrderView["order"]["id"]) => api.orders.confirm(id),
     onSuccess: cache
+  })
+  const hold = useMutation({
+    mutationFn: () => api.orders.hold({ listingId: l.id, quantity: qty }),
+    onSuccess: held => {
+      cache(held)
+      // Keep the original hold if confirmation fails so retrying cannot reserve a second seat.
+      if (held.order.amountCents === 0) confirm.mutate(held.order.id)
+    }
   })
 
   useEffect(() => {
@@ -82,21 +87,7 @@ export function BookingModal({ listing: l, onClose }: { listing: Listing; onClos
             <span className="grid size-12 place-items-center rounded-full bg-[#f0f7fe] text-[#2f6aa3]">
               <svg viewBox="0 0 20 20" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m4.5 10.5 3.5 3.5 7.5-8" /></svg>
             </span>
-            {hold.data.order.status === "held" ? (
-              <>
-                <p className="mt-3 text-[19px] font-medium">{qty === 1 ? "Your seat is held" : `${qty} seats held`}</p>
-                <p className="mt-1 text-[14px] text-[#6b6b6b]">{l.title} · {formatLongDate(start, zone)}, {formatTime(start, zone)}</p>
-                <p className="mt-3 text-[13px] text-[#6b6b6b]">{config ? `We’ll hold it for ${config.holdMinutes} minutes while you pay. It’s already in Upcoming.` : "Finish paying to lock it in. It’s already in Upcoming."}</p>
-                <Link to={`/orders/${hold.data.order.id}`} className="mt-6 grid h-12 w-full place-items-center rounded-full bg-[#000a14] text-[15px] font-medium text-white">Finish booking</Link>
-              </>
-            ) : (
-              <>
-                <p className="mt-3 text-[19px] font-medium">You’re booked</p>
-                <p className="mt-1 text-[14px] text-[#6b6b6b]">{l.title} · {formatLongDate(start, zone)}, {formatTime(start, zone)}</p>
-                <p className="mt-3 text-[13px] text-[#6b6b6b]">Your concierge is confirming with {l.merchantName}. You’ll find the confirmation in Upcoming.</p>
-                <Link to="/orders" className="mt-6 grid h-12 w-full place-items-center rounded-full bg-[#000a14] text-[15px] font-medium text-white">View in Upcoming</Link>
-              </>
-            )}
+            <ReservationResult initial={hold.data} confirmError={confirm.error} />
             <button onClick={onClose} className="mt-2 h-11 w-full rounded-full text-[14px] font-medium hover:bg-[#f5f5f5]">Keep exploring</button>
           </div>
         ) : (
@@ -116,9 +107,9 @@ export function BookingModal({ listing: l, onClose }: { listing: Listing; onClos
                   <span className="text-[12.5px] text-[#6b6b6b]">{l.seatsLeft !== null ? `${l.seatsLeft} left` : "Open seats"}</span>
                 </span>
                 <span className="flex items-center gap-3">
-                  <button aria-label="Fewer seats" disabled={qty <= 1} onClick={() => setQty(qty - 1)} className="grid size-8 place-items-center rounded-full border border-[#dddfe1] bg-white text-[16px] disabled:opacity-30">−</button>
+                  <button aria-label="Fewer seats" disabled={hold.isPending || qty <= 1} onClick={() => setQty(qty - 1)} className="grid size-8 place-items-center rounded-full border border-[#dddfe1] bg-white text-[16px] disabled:opacity-30">−</button>
                   <span className="w-5 text-center text-[20px] font-medium tabular-nums">{qty}</span>
-                  <button aria-label="More seats" disabled={qty >= max} onClick={() => setQty(qty + 1)} className="grid size-8 place-items-center rounded-full border border-[#dddfe1] bg-white text-[16px] disabled:opacity-30">+</button>
+                  <button aria-label="More seats" disabled={hold.isPending || qty >= max} onClick={() => setQty(qty + 1)} className="grid size-8 place-items-center rounded-full border border-[#dddfe1] bg-white text-[16px] disabled:opacity-30">+</button>
                 </span>
               </div>
 
@@ -157,5 +148,44 @@ export function BookingModal({ listing: l, onClose }: { listing: Listing; onClos
         )}
       </div>
     </div>
+  )
+}
+
+function ReservationResult({ initial, confirmError }: { initial: OrderView; confirmError: Error | null }) {
+  const current = useOrder(initial.order.id)
+  const { order, listing } = current.data ?? initial
+  const zone = useTimeZone()
+  const now = useNow(1000)
+  const start = toMillis(listing.startsAt)
+  const remaining = toMillis(order.holdExpiresAt) - now
+  const pending = order.status === "held" || order.status === "checkout_open"
+  const state = pending && remaining <= 0 ? "expired"
+    : pending && confirmError ? "attention"
+    : reservationStatus(order.status, order.booking?.outcome ?? null, order.amountCents === 0)
+  const [title, detail] = {
+    held: [
+      order.quantity === 1 ? "Your seat is held" : `${order.quantity} seats held`,
+      `We’ll hold it until ${formatTime(toMillis(order.holdExpiresAt), zone)} while you pay. It’s already in Upcoming.`
+    ],
+    confirming: ["Confirming your seat", `Your concierge is confirming with ${listing.merchantName}. Check progress in Upcoming.`],
+    booked: ["You’re booked", "You’ll find the confirmation in Upcoming."],
+    practice: ["Practice run complete", "The agent stopped before registration. No ticket was issued."],
+    merchant_payment: ["Merchant payment needed", "The agent stopped at the merchant’s payment page."],
+    cancelled: ["Hold cancelled", "This seat is no longer reserved."],
+    expired: ["Hold expired", "Check your order for the latest status."],
+    refunded: ["Payment refunded", "Your booking was not completed."],
+    attention: ["Check your order", "Open the order to see what happened before trying again."]
+  }[state]
+  const upcoming = state === "booked" || state === "confirming"
+  return (
+    <>
+      <p role="status" className="mt-3 text-[19px] font-medium">{title}</p>
+      <p className="mt-1 text-[14px] text-[#6b6b6b]">{listing.title} · {formatLongDate(start, zone)}, {formatTime(start, zone)}</p>
+      <p className="mt-3 text-[13px] text-[#6b6b6b]">{detail}</p>
+      <Notice error={current.error ?? (pending ? confirmError : null)} />
+      <Link to={upcoming ? "/orders" : `/orders/${order.id}`} className="mt-6 grid h-12 w-full place-items-center rounded-full bg-[#000a14] text-[15px] font-medium text-white">
+        {state === "held" ? "Finish booking" : upcoming ? "View in Upcoming" : "View order"}
+      </Link>
+    </>
   )
 }

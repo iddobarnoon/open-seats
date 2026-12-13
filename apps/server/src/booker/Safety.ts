@@ -1,3 +1,4 @@
+import { DateTime } from "effect"
 import type { BookingKind, BookingMode } from "@open-seats/domain"
 
 export interface Attendee {
@@ -13,6 +14,7 @@ export interface Policy {
   readonly attendee: Attendee
   readonly searchTerms: ReadonlyArray<string>
   readonly bookingUrl: string
+  readonly timeOption?: string
   readonly quantity: number
 }
 
@@ -22,6 +24,7 @@ export const makePolicy = (input: {
   readonly attendee: Attendee
   readonly searchTerms: ReadonlyArray<string>
   readonly bookingUrl: string
+  readonly timeOption?: string
   readonly quantity: number
 }): Policy => ({
   ...input,
@@ -242,7 +245,17 @@ export const judgeText = (policy: Policy, fieldLabel: string, text: string): Tex
 
 export interface Progress {
   readonly detailsEntered: boolean
+  readonly pageUrl?: string | null
+  readonly choosingOptions?: boolean
 }
+
+const eventTime = new Intl.DateTimeFormat("en-US", {
+  hour: "numeric", minute: "2-digit", hour12: true, timeZone: "America/New_York"
+})
+
+export const eventbriteTimeOption = (start: DateTime.Utc, end: DateTime.Utc) =>
+  [start, end].map(time => eventTime.format(DateTime.toEpochMillis(time))).join(" - ")
+
 
 export type ActionVerdict =
   | {
@@ -262,7 +275,7 @@ const stopAdvice = (policy: Policy, label: string): string =>
 
 export const judgeClick = (
   policy: Policy,
-  _progress: Progress,
+  progress: Progress,
   element: PageElement,
   intent: { readonly finalCommit: boolean; readonly notFinalReason: string | null }
 ): ActionVerdict => {
@@ -275,6 +288,14 @@ export const judgeClick = (
       return { _tag: "Allow", commits: true }
     }
     return { _tag: "Refuse", reason: looksLikeCommit(label) ? "looks_final" : "key", message: stopAdvice(policy, label) }
+  }
+  // Eventbrite multi-date events open a picker before the registration step.
+  if (policy.mode === "dry_run" && !progress.detailsEntered && element.role === "button" &&
+    progress.pageUrl === policy.bookingUrl && /^https:\/\/(?:www\.)?eventbrite\.com\/e\//i.test(policy.bookingUrl)) {
+    if (label === "check availability" ||
+      (progress.choosingOptions && policy.timeOption && label === normalize(policy.timeOption))) {
+      return { _tag: "Allow", commits: false }
+    }
   }
   if (element.role === "button" && /^(?:show (?:ticket options|details)|view (?:ticket options|details)|choose tickets)$/.test(label)) {
     return { _tag: "Allow", commits: false }

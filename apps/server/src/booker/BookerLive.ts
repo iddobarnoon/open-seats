@@ -6,7 +6,7 @@ import { BookingError, ServiceNotConfigured, type BookingInfo, type BookingStep 
 import { AppConfig } from "../AppConfig.ts"
 import { Claude } from "../Claude.ts"
 import { Booker, type BookingHooks, type BookingRequest } from "./Booker.ts"
-import { cleanNote, isBookingLocation, makePolicy, snapshotUrl, type Policy } from "./Safety.ts"
+import { cleanNote, eventbriteTimeOption, isBookingLocation, makePolicy, snapshotUrl, type Policy } from "./Safety.ts"
 import { makeStringBrowser, type BrowserBackend, type BrowserSession } from "./StringBrowser.ts"
 import { makeExecutor, makeTools, type Executor, type FinishResult } from "./Tools.ts"
 
@@ -89,6 +89,7 @@ export const makeBooker = (backend: BrowserBackend, claude: typeof Claude.Servic
       return yield* new BookingError({ message: "This session has no verified public merchant booking URL." })
     }
     const policy = makePolicy({ mode: request.mode, bookingKind: request.listing.bookingKind, bookingUrl,
+      ...(request.listing.endsAt ? { timeOption: eventbriteTimeOption(request.listing.startsAt, request.listing.endsAt) } : {}),
       attendee: request.attendee, quantity: request.order.quantity, searchTerms: [request.listing.title, request.listing.merchantName] })
     const session = yield* backend.open({ labels: { orderId: request.order.id } })
     yield* hooks.onSession({ browserSessionId: session.id, watchUrl: session.watchUrl })

@@ -26,6 +26,8 @@ export type Listing = {
   capacity?: number; // total, for the seats-left bar (partner releases only)
   released?: number; // minutes since a partner released it
   image?: string;
+  label?: string; // what it is, when the category is too broad (mock listings: "Spa", "Tennis")
+  slot?: string; // start, for mock listings
   source: Source;
   description: string;
 };

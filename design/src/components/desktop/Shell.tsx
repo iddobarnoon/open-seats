@@ -63,6 +63,16 @@ export function RoundBtn({ icon, label, size = 32, href, onClick }: { icon: stri
 
 export type Ctx = { title: string; place: string; img?: string; bg?: string; glyph?: string };
 
+/* Way into Your concierge (Kaya, Dec 13: "it should just be like profile picture and a red dot"). The member's avatar;
+   the dot means something in Activity is new or a watch needs them. */
+export function ConciergeBtn({ size = 32, dot = true }: { size?: number; dot?: boolean }) {
+  return (
+    <Link href="/desktop/concierge" aria-label={dot ? "Your concierge, new activity" : "Your concierge"} className="relative grid shrink-0 place-items-center rounded-full bg-[#f0f0f0] font-semibold text-[#000a14] transition-colors hover:bg-[#e6e6e6]" style={{ width: size, height: size, fontSize: size * 0.36 }}>
+      EY{dot && <span className="absolute right-0 top-0 rounded-full bg-[#e0533d] ring-2 ring-white" style={{ width: size * 0.28, height: size * 0.28 }} />}
+    </Link>
+  );
+}
+
 /* Composer. With `context`, a node sits above the input, like Bilt's concierge does today when you tap a listing's bell
    (Kaya's screenshot, Dec 12): thumbnail, title, place, and an x to drop it. Questions then refer to that listing. */
 export function Composer({ value, onChange, onSend, placeholder = "Ask anything...", width, context, onClearContext }: { value: string; onChange: (v: string) => void; onSend: () => void; placeholder?: string; width?: number | string; context?: Ctx | null; onClearContext?: () => void }) {

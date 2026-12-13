@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
-import { Composer, Icon, RoundBtn, Wordmark } from "@/components/desktop/Shell";
+import { Composer, ConciergeBtn, Icon, RoundBtn, Wordmark } from "@/components/desktop/Shell";
 import { ExperienceFeed } from "@/components/desktop/ExperienceFeed";
 import { AskBell, AskProvider, FadeRail, type AskCtx } from "@/components/desktop/Ask";
 import { LocationPicker, PLACES, type Place } from "@/components/desktop/LocationPicker";
@@ -80,7 +80,7 @@ export default function Dashboard() {
           <div className="flex flex-col gap-2">
             <RoundBtn icon="cal" label="Calendar" size={48} />
             <RoundBtn icon="map" label="Map" size={48} />
-            <span className="grid size-12 place-items-center rounded-full bg-[#f0f0f0] text-[17px] font-semibold">EY</span>
+            <ConciergeBtn size={48} />
           </div>
         </aside>
 
@@ -156,7 +156,7 @@ export default function Dashboard() {
           <div className="relative flex h-[660px] flex-col rounded-b-[24px] rounded-t-[32px] border border-[#e2e4e6] bg-[#ffffff]">
             <div className="flex gap-2 p-4">
               <RoundBtn icon="expand" label="Expand concierge" href="/desktop/chat" />
-              <RoundBtn icon="list" label="Your concierge settings" href="/desktop/concierge" />
+              <RoundBtn icon="bag" label="Receipts" href="/desktop/receipts" />
             </div>
             {ask ? (
               /* A bell was tapped: the thing becomes a context node and the panel offers prompts about it. */

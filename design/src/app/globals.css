@@ -149,3 +149,61 @@ button { cursor: pointer; }
 /* Week scene: a filled day's label turns blue as its photo lands. */
 @keyframes vx-day { from { color: #989898; } to { color: #3d9fe6; } }
 .vx-day { animation: vx-day 0.5s ease-out both; }
+
+/* Concierge working state: the mark's squares light up in turn (Kaya, Dec 13, from Bilt's own concierge). */
+@keyframes vx-think { 0%, 100% { background: #e1e4e6; } 40% { background: #99d5ff; } }
+.vx-think { background: #e1e4e6; animation: vx-think 1s ease-in-out infinite; }
+/* The answer streams in top to bottom once the work is done. */
+@keyframes os-stream { from { -webkit-mask-position: 0 100%; mask-position: 0 100%; } to { -webkit-mask-position: 0 0; mask-position: 0 0; } }
+/* The mask clips anything drawn outside the box (card rings, shadows), so give it 8px of room on every side. */
+.os-stream { margin: -8px; padding: 8px; -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 55%); mask-image: linear-gradient(to bottom, #000 45%, transparent 55%); -webkit-mask-size: 100% 220%; mask-size: 100% 220%; animation: os-stream 1.1s cubic-bezier(.3,.6,.3,1) both; }
+@media (prefers-reduced-motion: reduce) { .vx-think, .os-stream { animation-duration: 1ms !important; } }
+
+/* SF Pro for the concierge chat (Kaya, Dec 13: "use sf pro across all the UI here"). Apple's system font, so it
+   loads from the Mac itself; other systems fall back to their own UI font. Covers the serif lines too. */
+.font-sf {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
+  --font-serif: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
+  font-family: var(--font-sans);
+  letter-spacing: -0.005em;
+}
+.font-sf .font-serif, .font-sf .font-sans { font-family: var(--font-sans); }
+
+/* ---------- Motion sweep (Kaya, Dec 13: "make sure all these interactions are really smooth") ----------
+   One easing and three speeds everywhere: 150ms for hover and press, 300–450ms for things arriving, staggered when
+   several arrive at once. Everything respects reduced motion. */
+:root { --os-ease: cubic-bezier(.2,.8,.2,1); }
+html { scroll-behavior: smooth; }
+@layer base {
+  button, a, [role="button"], input, textarea {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+    transition-duration: 150ms;
+    transition-timing-function: var(--os-ease);
+  }
+  button:not(:disabled):active, a:active, [role="button"]:active { transform: scale(.97); }
+}
+@keyframes os-page { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.os-page { animation: os-page .4s var(--os-ease) both; }
+/* Your message: slides up from the composer. */
+@keyframes os-send { from { opacity: 0; transform: translateY(14px) scale(.97); transform-origin: right bottom; } to { opacity: 1; transform: none; } }
+.os-send { animation: os-send .35s var(--os-ease) both; }
+/* The concierge's reply: each block (text, cards, chips) settles in one after another, instead of all at once. */
+.os-stream > * { animation: os-fade-up .45s var(--os-ease) both; }
+.os-stream > *:nth-child(2) { animation-delay: .09s; }
+.os-stream > *:nth-child(3) { animation-delay: .18s; }
+.os-stream > *:nth-child(4) { animation-delay: .27s; }
+.os-stream > *:nth-child(5) { animation-delay: .36s; }
+.os-stream > *:nth-child(n+6) { animation-delay: .45s; }
+/* Tab and view changes cross-fade. */
+@keyframes os-fade { from { opacity: 0; } to { opacity: 1; } }
+.os-fade { animation: os-fade .25s var(--os-ease) both; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .os-page, .os-send, .os-reveal, .os-fade, .os-stream > * { animation-duration: 1ms !important; animation-delay: 0ms !important; }
+  button:active, a:active, [role="button"]:active { transform: none !important; }
+}
+@keyframes os-menu { from { opacity: 0; transform: translateY(-4px) scale(.97); } to { opacity: 1; transform: none; } }
+.os-menu { transform-origin: top left; animation: os-menu .18s var(--os-ease) both; }
+@media (prefers-reduced-motion: reduce) { .os-menu { animation-duration: 1ms !important; } }
+/* No focus ring after a mouse click; keyboard focus still shows one. */
+button:focus:not(:focus-visible), a:focus:not(:focus-visible) { outline: none; }

@@ -21,7 +21,7 @@ Open [the merchant landing page](http://localhost:5173/merchant-onboarding) on t
 
 The workspace reuses the merged partner UI and request handlers from `prototypes/partner-app/src`. Run the normal pnpm commands below. The Effect server serves `/api/partner/*` and initializes partner tables alongside marketplace inventory on first launch. No separate Next server or seed command is needed. Approved seats have a locked price of 1.25¢ per point. Holds reserve inventory, and confirmed orders update class occupancy, guests and sales. The business concierge uses the configured Claude client and falls back to rules when unavailable. Public web signals use String where supported.
 
-This is a shared local demo with a studio picker and no merchant authentication. Demo histories, nearby demand, campaign delivery and outside booking-system connections are simulated. Schedule changes, bundles and automation definitions persist locally. Only individual seat releases go through the marketplace checkout.
+This is a shared local demo with a studio picker and no merchant authentication. The sample pottery business Greenpoint Clay Studio includes six weeks of simulated sales for Reports. Other newly onboarded businesses start with an empty sales history. Demo histories, nearby demand, campaign delivery and outside booking-system connections are simulated. Schedule changes, bundles and automation definitions persist locally. Only individual seat releases go through the marketplace checkout.
 
 The web build uses the photos and trial fonts in `prototypes/merchant-onboarding` directly. The [prototype notes](prototypes/merchant-onboarding/README.md) cover demo data and licensing before public use.
 

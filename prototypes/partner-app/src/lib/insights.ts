@@ -171,7 +171,8 @@ export function reports(studioId: string) {
   // Before and after: the weekly class with the most past dates that had seats posted. Each week splits its
   // bookings into the studio's own and the seats sold on Open Seats.
   const focus = [...week].map((w) => ({ w, n: pastOf(w.key).filter((s) => soldBySession.has(s.id)).length }))
-    .filter((x) => x.n > 0).sort((a, b) => b.n - a.n)[0]?.w;
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n || Number(offered.has(b.w.key)) - Number(offered.has(a.w.key)))[0]?.w;
   const beforeAfter = focus ? (() => {
     const weeks = pastOf(focus.key).map((s) => {
       const os = soldBySession.get(s.id);
@@ -218,6 +219,7 @@ export function reports(studioId: string) {
   ].sort((a, b) => b.fillPct - a.fillPct);
 
   return {
+    includesDemoSales: all.some((b) => b.checkoutMode === "seed"),
     totals: {
       revenue: r2(all.reduce((a, b) => a + b.pricePaid, 0)), seats: all.length,
       drops: drops.length, seatsPosted, seatsSold,

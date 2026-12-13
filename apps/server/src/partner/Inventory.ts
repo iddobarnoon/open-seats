@@ -1,3 +1,5 @@
+import { DateTime } from "effect"
+import { seedGreenpointHistory } from "./DemoHistory.ts"
 import { createPartnerTables } from "@open-seats/partner/server"
 import { DatabaseSync } from "node:sqlite"
 import { join } from "node:path"
@@ -13,6 +15,7 @@ export function openPartnerDatabase(dataDir: string) {
     if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'partner_setup'").get()) {
       createPartnerTables(db, inventory)
     }
+    seedGreenpointHistory(db, DateTime.nowUnsafe())
     db.exec("COMMIT")
     return db
   } catch (error) {

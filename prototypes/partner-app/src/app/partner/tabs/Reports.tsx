@@ -14,6 +14,7 @@ type BeforeAfter = {
   weeks: { label: string; own: number; sold: number; capacity: number; fillPct: number; posted: boolean }[];
 };
 type Data = {
+  includesDemoSales: boolean;
   totals: { revenue: number; seats: number; drops: number; seatsPosted: number; seatsSold: number };
   weekly: { label: string; usd: number; seats: number }[];
   tender: Record<string, number>;
@@ -39,7 +40,7 @@ export default function Reports({ studioId }: { studioId: string }) {
 
   return (
     <section className="flex flex-col gap-6">
-      <SectionTitle eyebrow="Open Seats" title="Reports" sub="What Open Seats has done for you so far." />
+      <SectionTitle eyebrow="Open Seats" title="Reports" sub={d.includesDemoSales ? "Includes simulated sales for the demo." : "What Open Seats has done for you so far."} />
 
       {/* One hero: revenue large on a tinted panel, and the seats as squares beside it (2026-12-13 review: the three
           stats "lack visual hierarchy"). */}

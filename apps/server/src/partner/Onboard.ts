@@ -1,3 +1,4 @@
+import { seedGreenpointHistory } from "./DemoHistory.ts"
 import { PartnerSetup } from "@open-seats/domain"
 import { DateTime, Option, Schema } from "effect"
 import type { DatabaseSync } from "node:sqlite"
@@ -55,6 +56,7 @@ export function onboard(db: DatabaseSync, body: unknown, now: DateTime.Utc) {
       sessionId, studioId, title, business.typeId, startsAt, release.capacity, release.price, slot)
     db.prepare(`INSERT INTO listing(id, session_id, seats, seats_posted, points_price, locked_until, status, created_at)
       VALUES (?, ?, ?, ?, ?, ?, 'live', ?)`).run(listingId, sessionId, seats, seats, points, startsAt, DateTime.formatIso(now))
+    seedGreenpointHistory(db, now)
     db.exec("COMMIT")
     return Response.json({ studioId, listingId }, { status: 201 })
   } catch (error) {

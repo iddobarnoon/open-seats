@@ -67,6 +67,19 @@ try {
   })
   await json(partner + "/schedule/" + added.id, { method: "DELETE" })
   assert.equal((await json(partner + "/schedule")).classes.length, 1)
+  const demo = await post("/api/partner/onboard", {
+    ...setup, requestId: crypto.randomUUID(), business: { ...setup.business, name: "Greenpoint Clay Studio" }
+  })
+  const reports = await json("/api/partner/" + demo.studioId + "/insights?view=reports")
+  assert.equal(reports.includesDemoSales, true)
+  assert.equal(reports.weekly.length, 6)
+  assert.ok(reports.weekly.every(w => w.seats > 0 && w.usd > 0))
+  assert.ok(reports.classes.every(c => c.fillPct > 0 && c.fillPct <= 100))
+  assert.equal(reports.beforeAfter.title, setup.release.title)
+  assert.ok(reports.beforeAfter.withPct > reports.beforeAfter.withoutPct)
+  assert.equal(reports.totals.seatsSold, reports.totals.seats)
+  assert.equal(Object.values(reports.tender).reduce((a, b) => a + b, 0), reports.totals.revenue)
+  assert.equal((await json("/api/listings?q=Greenpoint%20Clay%20Studio")).length, 1)
   const kiln = await json("/api/partner/studio_kiln")
   const rec = kiln.recommendations.find(r => r.type === "fill" && r.status === "pending")
   if (rec) {

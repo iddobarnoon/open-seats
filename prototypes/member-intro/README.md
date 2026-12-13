@@ -6,7 +6,7 @@ The opener for the demo, on desktop. It's Rent Day, and lots of members are in t
 2. **Happy Rent Day**: "$2,189 rent paid. Today, everything else earns 2x points." The house rises
    up and the "2x points today" and "Rent paid" chips pop out around it.
 3. **Introducing Open Seats™**: a "New" badge, "Your neighborhood, unlocked.", and four places
-   nearby fanned out as cards. "Explore near me" will lead into the member's Open Seats onboarding.
+   nearby fanned out as cards. "Explore Open Seats™" will lead into the member's Open Seats onboarding.
 
 Click the Bilt logo to restart the demo.
 

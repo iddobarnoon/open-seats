@@ -145,7 +145,7 @@ export function RentPaidScene({ className = "" }: { className?: string }) {
       </g>
 
       {/* Check mark, hidden until rent is paid */}
-      <g transform="translate(258 186) scale(1.02) translate(-256 -190)">
+      <g transform="translate(262 206) scale(0.72) translate(-256 -190)">
         <g data-check-mark style={{ transformOrigin: "256px 190px" }}>
           <CheckShape />
         </g>

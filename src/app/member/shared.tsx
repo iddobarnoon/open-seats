@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { buttonClass, ClassTile, Live, Simulated } from "@/components/ui";
 import {
-  CategoryGlyph, IconArrowUpRight, IconBell, IconCalendar, IconHome, IconMap, IconMic, IconPin, IconPlus, IconStore,
+  CategoryGlyph, IconArrowUpRight, IconBell, IconCalendar, IconHome, IconMic, IconPin, IconPlus, IconStore,
 } from "@/components/icons";
 import { pts, usd } from "@/lib/time";
 
@@ -33,45 +33,43 @@ export const catLabel = (c: string) => CATEGORY[c]?.label ?? c;
 
 /* ───────────── Frame: icon rail + feed + optional concierge panel ───────────── */
 
-const RAIL = [
-  { href: "/member/explore", label: "Explore near you", Icon: IconPin },
-  { href: "/member", label: "Home", Icon: IconHome },
-  { href: "/member/chat", label: "Concierge", Icon: IconBell },
-  { href: "/partner", label: "Studio dashboard", Icon: IconStore },
+export type RailItem = { href: string; label: string; Icon: (p: { size?: number }) => React.ReactNode; match: (path: string) => boolean };
+
+const RAIL: RailItem[] = [
+  { href: "/member/explore", label: "Explore near you", Icon: IconPin, match: (p) => p.startsWith("/member/explore") },
+  { href: "/member", label: "Home", Icon: IconHome, match: (p) => p === "/member" },
+  { href: "/member/chat", label: "Concierge", Icon: IconBell, match: (p) => p.startsWith("/member/chat") },
+  { href: "/partner", label: "Studio dashboard", Icon: IconStore, match: (p) => p.startsWith("/partner") },
 ];
 
-export function Rail() {
+export function Rail({ items = RAIL, avatar = "ME", avatarTitle = "Simulated member" }: { items?: RailItem[]; avatar?: string; avatarTitle?: string }) {
   const path = usePathname();
   return (
-    <nav aria-label="Member" className="fixed inset-y-0 left-0 z-30 hidden w-20 flex-col items-center border-r border-hairline bg-surface py-6 md:flex">
+    <nav aria-label="Main" className="fixed inset-y-0 left-0 z-30 hidden w-20 flex-col items-center border-r border-hairline bg-surface py-6 md:flex">
       <Link href="/" aria-label="Open Seats home" className="grid h-9 w-9 grid-cols-2 gap-[2px] border-2 border-ink p-[2px]">
         <span className="bg-ink" /><span /><span /><span className="bg-ink" />
       </Link>
       <div className="mt-24 flex flex-col items-center gap-3">
-        {RAIL.map(({ href, label, Icon }) => {
-          const on = href === "/member" ? path === "/member" : path.startsWith(href);
-          return (
-            <Link key={href} href={href} aria-label={label} title={label}
-              className={`grid h-11 w-11 place-items-center rounded-full transition-colors duration-200 ${on ? "bg-secondary text-ink" : "text-primary hover:bg-secondary"}`}>
-              <Icon />
-            </Link>
-          );
-        })}
+        {items.map(({ href, label, Icon, match }) => (
+          <Link key={href} href={href} aria-label={label} title={label}
+            className={`grid h-11 w-11 place-items-center rounded-full transition-colors duration-200 ${match(path) ? "bg-secondary text-ink" : "text-primary hover:bg-secondary"}`}>
+            <Icon />
+          </Link>
+        ))}
       </div>
       <div className="mt-auto flex flex-col items-center gap-3">
-        <Link href="/member/explore" aria-label="Map" className="grid h-12 w-12 place-items-center rounded-full bg-secondary text-primary hover:bg-secondary-hover"><IconMap /></Link>
         <span title="This week" className="grid h-12 w-12 place-items-center rounded-full bg-secondary text-primary"><IconCalendar /></span>
-        <span title="Simulated member" className="grid h-12 w-12 place-items-center rounded-full bg-secondary text-[17px] font-[460] text-ink">ME</span>
+        <span title={avatarTitle} className="grid h-12 w-12 place-items-center rounded-full bg-secondary text-[17px] font-[460] text-ink">{avatar}</span>
       </div>
     </nav>
   );
 }
 
-/** Page frame. The concierge panel is fixed on the right on wide screens. */
-export function MemberFrame({ children, panel }: { children: ReactNode; panel?: ReactNode }) {
+/** Page frame. The side panel is fixed on the right on wide screens. */
+export function MemberFrame({ children, panel, rail }: { children: ReactNode; panel?: ReactNode; rail?: ReactNode }) {
   return (
     <div className="min-h-screen bg-surface">
-      <Rail />
+      {rail ?? <Rail />}
       <div className={`md:pl-20 ${panel ? "xl:pr-[396px]" : ""}`}>{children}</div>
       {panel && (
         <aside className="fixed inset-y-0 right-0 z-20 hidden w-[396px] flex-col gap-4 p-4 xl:flex">{panel}</aside>
@@ -82,7 +80,7 @@ export function MemberFrame({ children, panel }: { children: ReactNode; panel?: 
 
 /* ───────────── Concierge ───────────── */
 
-export function ConciergeInput({ placeholder = "Ask anything…", onAsk, busy }: { placeholder?: string; onAsk?: (q: string) => void; busy?: boolean }) {
+export function ConciergeInput({ placeholder = "Ask anything…", onAsk, busy, label = "Ask your concierge" }: { placeholder?: string; onAsk?: (q: string) => void; busy?: boolean; label?: string }) {
   const router = useRouter();
   const [q, setQ] = useState("");
   return (
@@ -94,7 +92,7 @@ export function ConciergeInput({ placeholder = "Ask anything…", onAsk, busy }:
         setQ("");
       }}>
       <span aria-hidden className="grid h-10 w-10 place-items-center rounded-full bg-secondary text-ink"><IconPlus size={20} /></span>
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} aria-label="Ask your concierge"
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} aria-label={label}
         className="min-w-0 flex-1 bg-transparent text-[16px] text-ink outline-none placeholder:text-muted" />
       <button type="submit" aria-label="Send" disabled={busy} className="text-ink disabled:opacity-40"><IconMic size={20} /></button>
     </form>

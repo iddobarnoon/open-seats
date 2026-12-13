@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Badge, Button, Card, Phone, Simulated, Stat, TopNav } from "@/components/ui";
+import { Badge, Button, ClassTile, Simulated, Stat } from "@/components/ui";
+import { IconBell, IconChart, IconHome, IconMessage, IconPin, IconSpark } from "@/components/icons";
+import { ConciergeInput, MemberFrame, Rail, type RailItem } from "@/app/member/shared";
 import { pts, usd, whenLabel } from "@/lib/time";
-
 type Studio = { id: string; name: string; category: string; neighborhood: string; isBiltPartner: boolean };
 type Rec = {
   id: string; type: "fill" | "create" | "shift"; reasoning: string; topReason: string; smsText: string;
@@ -19,122 +20,132 @@ const TYPE_LABEL = { fill: "Fill", create: "Create", shift: "Shift" } as const;
 export default function PartnerApp({ studioId, tab }: { studioId: string; tab: "week" | "results" }) {
   const router = useRouter();
   const [studios, setStudios] = useState<Studio[]>([]);
+  const [home, setHome] = useState<Home | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const current = studios.find((s) => s.id === studioId);
+  const isPartner = !current || current.isBiltPartner;
 
   useEffect(() => {
     fetch("/api/partner/studios").then((r) => r.json()).then((d) => setStudios(d.studios));
   }, []);
 
-  const go = (id: string, t = tab) => router.push(`/partner${t === "results" ? "/results" : ""}?studio=${id}`);
+  const load = useCallback(async (regenerate = false) => {
+    const r = await fetch(`/api/partner/${studioId}${regenerate ? "?regenerate=1" : ""}`);
+    if (!r.ok) { setError("Could not load this studio"); return; }
+    setError(null);
+    setHome(await r.json());
+  }, [studioId]);
+  useEffect(() => { void Promise.resolve().then(() => { setHome(null); return load(); }); }, [load]);
+
+  const go = (id: string) => router.push(`/partner${tab === "results" ? "/results" : ""}?studio=${id}`);
+  const q = `?studio=${studioId}`;
+  const items: RailItem[] = [
+    { href: `/partner${q}`, label: "This week", Icon: IconHome, match: (p) => p === "/partner" },
+    { href: `/partner/results${q}`, label: "Results", Icon: IconChart, match: (p) => p.startsWith("/partner/results") },
+    { href: "/member", label: "Member app", Icon: IconPin, match: () => false },
+  ];
+  const initials = (current?.name ?? "OS").split(/\s+/).filter((w) => /^[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+
+  const picker = (
+    <span className="relative inline-flex items-center">
+      <select id="studio" aria-label="Studio" value={studioId} onChange={(e) => go(e.target.value)}
+        className="h-11 appearance-none rounded-full border border-hairline bg-surface pl-5 pr-10 text-[16px] text-ink outline-none hover:bg-secondary">
+        {studios.map((s) => <option key={s.id} value={s.id}>{s.name}{s.isBiltPartner ? "" : " (not a partner)"}</option>)}
+      </select>
+      <span aria-hidden className="pointer-events-none absolute right-4 text-muted">▾</span>
+    </span>
+  );
+
+  const panel = !isPartner ? <OutreachPanel studioId={studioId} />
+    : home ? <SmsPanel key={studioId} studioId={studioId} initial={home.sms} onChange={() => load()} /> : undefined;
 
   return (
-    <>
-      <TopNav app="Partner" links={[
-        { href: `/partner?studio=${studioId}`, label: "This week", active: tab === "week" },
-        { href: `/partner/results?studio=${studioId}`, label: "Results", active: tab === "results" },
-      ]} cta={{ href: "/member", label: "Member app" }} />
-      <main className="mx-auto w-full max-w-6xl px-5 pb-24 pt-10">
-        <div className="mb-10 flex flex-wrap items-center gap-3">
-          <label className="t-label text-muted" htmlFor="studio">Studio</label>
-          <select id="studio" value={studioId} onChange={(e) => go(e.target.value)}
-            className="h-[42px] rounded-full bg-surface px-5 t-body text-ink-body shadow-nav outline-none">
-            {studios.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}{s.isBiltPartner ? "" : " (not a partner)"}</option>
-            ))}
-          </select>
-          {current && (current.isBiltPartner ? <Badge tone="dark">Bilt partner</Badge> : <Badge>Not a partner yet</Badge>)}
-          <Simulated what="Simulated studio data" />
-        </div>
-        {current && !current.isBiltPartner ? (
+    <MemberFrame rail={<Rail items={items} avatar={initials} avatarTitle={current?.name ?? "Studio"} />} panel={panel}>
+      <main className="mx-auto flex w-full max-w-[760px] flex-col gap-12 px-6 pb-24 pt-14">
+        <header className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {picker}
+            {current && (current.isBiltPartner ? <Badge tone="dark">Bilt partner</Badge> : <Badge>Not a partner yet</Badge>)}
+            <Simulated what="Simulated studio data" />
+          </div>
+        </header>
+        {!isPartner ? (
           <AcquisitionPreview studioId={studioId} />
         ) : tab === "week" ? (
-          <ThisWeek studioId={studioId} />
+          error ? <p className="t-body text-warning">{error}</p>
+            : !home ? <p className="t-body text-muted">Running the forecast…</p>
+            : <ThisWeek home={home} reload={load} category={current?.category ?? "fitness"} />
         ) : (
           <Results studioId={studioId} />
         )}
+        {isPartner && tab === "week" && home && (
+          <div className="flex h-[560px] flex-col xl:hidden"><SmsPanel studioId={studioId} initial={home.sms} onChange={() => load()} /></div>
+        )}
       </main>
-    </>
+    </MemberFrame>
+  );
+}
+
+const card = "rounded-[32px] border border-hairline bg-surface";
+
+function SectionTitle({ title, sub, action }: { title: ReactNode; sub?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex items-end justify-between gap-4">
+      <div><h2 className="t-h2">{title}</h2>{sub && <p className="mt-1 t-lead">{sub}</p>}</div>
+      {action}
+    </div>
   );
 }
 
 // ---------------- This week ----------------
 
-function ThisWeek({ studioId }: { studioId: string }) {
-  const [home, setHome] = useState<Home | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = useCallback(async (regenerate = false) => {
-    const r = await fetch(`/api/partner/${studioId}${regenerate ? "?regenerate=1" : ""}`);
-    if (!r.ok) { setError("Could not load this studio"); return; }
-    setHome(await r.json());
-  }, [studioId]);
-  useEffect(() => { setHome(null); load(); }, [load]);
-
-  if (error) return <p className="t-body text-warning">{error}</p>;
-  if (!home) return <p className="t-body text-muted">Running the forecast…</p>;
-
+function ThisWeek({ home, reload, category }: { home: Home; reload: (regenerate?: boolean) => void; category: string }) {
   const order = { fill: 0, create: 1, shift: 2 };
   const recs = [...home.recommendations].sort((a, b) => order[a.type] - order[b.type]);
 
   return (
-    <div className="grid gap-10 lg:grid-cols-[1fr_340px]">
-      <div className="flex flex-col gap-8">
-        <section className="mo-slide-up relative isolate overflow-hidden rounded-[var(--radius-hero)] bg-primary p-10 text-on-primary shadow-float">
-          <div aria-hidden className="sheen pointer-events-none absolute inset-0 -z-10" />
-          <p className="t-label opacity-70">Demand near {home.studio.name}</p>
-          <p className="t-h1 mt-3 max-w-xl">
-            <span className="t-mono">{usd(home.expiringBiltCashUsd)}</span> of Bilt Cash expires within a mile of you in the next 30 days.
-          </p>
-          <p className="t-small mt-4 opacity-70">
-            Aggregated member signals only, each group 10+ members. No member identities.
-          </p>
-          <div className="mt-3"><Simulated what="Simulated demand signals" /></div>
-        </section>
+    <>
+      <section className="flex flex-col gap-6">
+        <SectionTitle title={`This week at ${home.studio.name}`} sub="Recommended by your Open Seats agent"
+          action={<button onClick={() => reload(true)} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-secondary px-5 text-[16px] text-ink hover:bg-secondary-hover"><IconSpark size={18} />Re-run forecast</button>} />
 
-        <div className="flex items-end justify-between">
-          <div>
-            <h2 className="t-h1">This week</h2>
-            <p className="t-small text-muted">Forecasts and rules run in code; {home.claudeEnabled ? "Claude writes the wording." : "template wording (no ANTHROPIC_API_KEY set)."}</p>
+        <div className={`mo-slide-up flex items-stretch overflow-hidden ${card}`}>
+          <div className="flex flex-1 flex-col gap-2 p-7">
+            <span className="text-ink"><IconBell size={24} /></span>
+            <p className="mt-2 text-[20px] font-[460] leading-[1.3] tracking-[-0.3px] text-ink">
+              <span className="tabular-nums">{usd(home.expiringBiltCashUsd)}</span> of Bilt Cash expires within a mile of you in the next 30 days.
+            </p>
+            <p className="t-body text-muted">Aggregated member signals only, each group 10+ members. No member identities.</p>
+            <div className="mt-1"><Simulated what="Simulated demand signals" /></div>
           </div>
-          <Button variant="ghost" onClick={() => load(true)}>Re-run forecast</Button>
+          <ClassTile category={category} label={false} className="hidden w-[200px] shrink-0 sm:block" />
         </div>
 
-        {recs.length === 0 && <Card className="p-6 t-body text-muted">No recommendations right now. Everything is on pace.</Card>}
-        {recs.map((r, i) => <div key={r.id} className="mo-slide-up" style={{ "--i": i } as React.CSSProperties}><RecCard rec={r} onDone={() => load()} /></div>)}
+        <p className="t-small text-muted">Forecasts and rules run in code; {home.claudeEnabled ? "Claude writes the wording." : "template wording (no ANTHROPIC_API_KEY set)."}</p>
+        {recs.length === 0 && <p className={`${card} p-6 t-body text-muted`}>No recommendations right now. Everything is on pace.</p>}
+        {recs.map((r, i) => <div key={r.id} className="mo-slide-up" style={{ "--i": i } as React.CSSProperties}><RecCard rec={r} onDone={() => reload()} /></div>)}
+      </section>
 
-        <section>
-          <h3 className="t-h3 mb-3">Live Open Seats listings</h3>
-          {home.listings.length === 0 ? (
-            <p className="t-small text-muted">Nothing posted yet. Approve a recommendation to post seats.</p>
-          ) : (
-            <Card className="divide-y divide-hairline">
-              {home.listings.map((l) => (
-                <div key={l.id} className="flex items-center justify-between gap-4 px-5 py-3">
-                  <div>
-                    <p className="t-body">{l.session.title}</p>
-                    <p className="t-label text-muted">{whenLabel(l.session.startsAt)} · price locked until class</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="t-mono t-small">{pts(l.pointsPrice)}</p>
-                    <p className="t-label text-muted">{l.seatsPosted - l.seats} of {l.seatsPosted} filled · {l.status}</p>
-                  </div>
+      <section className="flex flex-col gap-5">
+        <SectionTitle title="Live on Open Seats" sub="Seats members can book now, at the price you locked" />
+        {home.listings.length === 0 ? (
+          <p className="t-body text-muted">Nothing posted yet. Approve a recommendation to post seats.</p>
+        ) : (
+          <div className="flex flex-col">
+            {home.listings.map((l) => (
+              <div key={l.id} className="flex items-center gap-5 border-b border-hairline py-5 last:border-b-0">
+                <ClassTile category={category} label={false} className="h-[72px] w-[96px] shrink-0 rounded-2xl" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[18px] font-[460] tracking-[-0.2px] text-ink">{l.session.title}</p>
+                  <p className="t-body text-muted">{whenLabel(l.session.startsAt)} · {l.seatsPosted - l.seats} of {l.seatsPosted} filled · {l.status}</p>
                 </div>
-              ))}
-            </Card>
-          )}
-        </section>
-      </div>
-
-      <aside className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h3 className="t-h3">Approve by text</h3>
-          <Simulated what="Simulated SMS" />
-        </div>
-        <SmsPanel studioId={studioId} initial={home.sms} onChange={() => load()} />
-        <p className="t-label text-muted">
-          Reply YES, EDIT &lt;seats&gt; &lt;pts&gt;, or SKIP. The same handler would take a String or Twilio webhook.
-        </p>
-      </aside>
-    </div>
+                <span className="inline-flex h-10 items-center rounded-full bg-secondary px-4 text-[15px] tabular-nums text-ink">{pts(l.pointsPrice)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </>
   );
 }
 
@@ -158,92 +169,92 @@ function RecCard({ rec, onDone }: { rec: Rec; onDone: () => void }) {
     onDone();
   }
 
+  const field = "h-11 rounded-full border border-hairline bg-surface px-4 text-[16px] tabular-nums text-ink outline-none";
   return (
-    <Card className="p-8">
-      <div className="mb-3 flex items-center gap-2">
-        <Badge tone={rec.type === "fill" ? "dark" : "neutral"}>{TYPE_LABEL[rec.type]}</Badge>
-        <span className="t-label text-muted">Est. +{usd(rec.estimatedImpactUsd)}</span>
-        {rec.phrasedBy === "claude" && <span className="t-label text-muted">· worded by Claude</span>}
-        {!pending && (
-          <span className="ml-auto"><Badge tone="positive">{rec.status}{rec.decidedVia === "sms" ? " by text" : ""}</Badge></span>
-        )}
+    <article className={`lift ${card} p-7`}>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <span className={`inline-flex h-8 items-center rounded-full px-3.5 text-[14px] font-[460] ${rec.type === "fill" ? "bg-primary text-on-primary" : "bg-secondary text-ink"}`}>{TYPE_LABEL[rec.type]}</span>
+        <span className="t-small text-muted">Est. +{usd(rec.estimatedImpactUsd)}{rec.phrasedBy === "claude" ? " · worded by Claude" : ""}</span>
+        {!pending && <span className="ml-auto"><Badge tone="positive">{rec.status}{rec.decidedVia === "sms" ? " by text" : ""}</Badge></span>}
       </div>
-      <p className="t-h2">{rec.reasoning}</p>
-      <p className="t-small mt-2 text-muted">Why: {rec.topReason}.</p>
+      <h3 className="text-[20px] font-[460] leading-[1.35] tracking-[-0.3px] text-ink">{rec.reasoning}</h3>
+      <p className="t-blurb mt-3 text-muted">Why: {rec.topReason}.</p>
 
       {editing && pending && (
-        <div className="mt-4 grid grid-cols-2 gap-3 rounded-[var(--radius-inset)] bg-page border border-hairline p-5">
-          <label className="flex flex-col gap-1 t-label">
+        <div className="mt-5 grid grid-cols-2 gap-4 rounded-[24px] bg-secondary p-5">
+          <label className="flex flex-col gap-1.5 t-small text-muted">
             Seats (max {p.maxSeats})
-            <input type="number" min={1} max={Number(p.maxSeats)} value={seats} onChange={(e) => setSeats(Number(e.target.value))}
-              className="h-[42px] rounded-full border border-hairline bg-surface px-4 t-mono t-small" />
+            <input type="number" min={1} max={Number(p.maxSeats)} value={seats} onChange={(e) => setSeats(Number(e.target.value))} className={field} />
           </label>
-          <label className="flex flex-col gap-1 t-label">
+          <label className="flex flex-col gap-1.5 t-small text-muted">
             Points price ({Number(p.minPointsPrice).toLocaleString()}–{Number(p.maxPointsPrice).toLocaleString()})
             <input type="number" step={100} min={Number(p.minPointsPrice)} max={Number(p.maxPointsPrice)} value={price}
-              onChange={(e) => setPrice(Number(e.target.value))}
-              className="h-[42px] rounded-full border border-hairline bg-surface px-4 t-mono t-small" />
+              onChange={(e) => setPrice(Number(e.target.value))} className={field} />
           </label>
-          <p className="col-span-2 t-label text-muted">Guardrails: your max discounted seats per class and your points floor.</p>
+          <p className="col-span-2 t-small text-muted">Guardrails: your max discounted seats per class and your points floor.</p>
         </div>
       )}
       {err && <p className="mt-3 t-small text-warning">{err}</p>}
 
       {pending && (
-        <div className="mt-5 flex flex-wrap gap-2">
+        <div className="mt-6 flex flex-wrap gap-2">
           {editing ? (
             <>
-              <Button disabled={busy} onClick={() => decide("approve", true)}>Save and post</Button>
-              <Button variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
+              <Button size="lg" disabled={busy} onClick={() => decide("approve", true)}>Save and post</Button>
+              <Button size="lg" variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
             </>
           ) : (
             <>
-              <Button disabled={busy} onClick={() => decide("approve")}>Approve</Button>
-              <Button variant="secondary" disabled={busy} onClick={() => setEditing(true)}>Edit</Button>
-              <Button variant="ghost" disabled={busy} onClick={() => decide("skip")}>Skip</Button>
+              <Button size="lg" disabled={busy} onClick={() => decide("approve")}>Approve</Button>
+              <Button size="lg" variant="secondary" disabled={busy} onClick={() => setEditing(true)}>Edit</Button>
+              <Button size="lg" variant="ghost" disabled={busy} onClick={() => decide("skip")}>Skip</Button>
             </>
           )}
         </div>
       )}
-    </Card>
+    </article>
   );
 }
 
+/** Right-hand panel: the owner's text thread, styled like the member concierge chat. */
 function SmsPanel({ studioId, initial, onChange }: { studioId: string; initial: Sms[]; onChange: () => void }) {
-  const [sms, setSms] = useState(initial);
-  const [text, setText] = useState("");
-  const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { setSms(initial); }, [initial]);
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [sms]);
+  const [sent, setSent] = useState<{ base: Sms[]; extra: Sms[] }>({ base: initial, extra: [] });
+  const sms = sent.base === initial ? [...initial, ...sent.extra] : initial;
 
-  async function send() {
-    if (!text.trim()) return;
-    const body = text;
-    setText("");
-    setSms((s) => [...s, { id: "tmp", direction: "in", body, createdAt: new Date().toISOString() }]);
-    const r = await fetch("/api/sms/inbound", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ studioId, body }) });
-    const d = await r.json();
-    setSms(d.sms);
+  async function send(body: string) {
+    setSent({ base: initial, extra: [{ id: "tmp", direction: "in", body, createdAt: new Date().toISOString() }] });
+    await fetch("/api/sms/inbound", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ studioId, body }) });
     onChange();
   }
 
   return (
-    <Phone title="Open Seats">
-      <div className="flex-1 space-y-2 overflow-y-auto px-3 py-3">
-        {sms.length === 0 && <p className="pt-10 text-center t-label text-muted">No texts yet.</p>}
-        {sms.map((m) => (
-          <div key={m.id} className={`flex ${m.direction === "in" ? "justify-end" : "justify-start"}`}>
-            <p className={`max-w-[85%] rounded-2xl px-3 py-2 t-small ${m.direction === "in" ? "bg-primary text-on-primary" : "bg-secondary"}`}>{m.body}</p>
+    <div className={`flex min-h-0 flex-1 flex-col ${card} p-4`}>
+      <div className="flex items-center justify-between px-2 pt-1">
+        <p className="flex items-center gap-2 text-[17px] font-[460] text-ink"><IconMessage size={18} />Approve by text</p>
+        <Simulated what="Simulated SMS" />
+      </div>
+      <div className="mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-2">
+        {sms.length === 0 && (
+          <div className="m-auto flex flex-col items-center gap-2 text-center">
+            <span aria-hidden className="text-[#9a9c9e]"><IconMessage size={40} /></span>
+            <p className="text-[18px] font-[460] text-ink">No texts yet</p>
+            <p className="max-w-[260px] t-body text-muted">When a recommendation is ready, Open Seats texts the owner here.</p>
+          </div>
+        )}
+        {sms.map((m, i) => m.direction === "in" ? (
+          <p key={m.id + i} className="max-w-[85%] self-end rounded-2xl bg-primary px-4 py-2.5 text-[16px] leading-[1.4] text-on-primary">{m.body}</p>
+        ) : (
+          <div key={m.id + i} className="flex flex-col gap-1">
+            <span className="t-label text-muted">Open Seats</span>
+            <p className="text-[16px] leading-[1.45] text-ink">{m.body}</p>
           </div>
         ))}
-        <div ref={end} />
       </div>
-      <form className="flex gap-2 border-t border-hairline p-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Text message"
-          className="h-9 flex-1 rounded-full bg-secondary px-4 t-small outline-none" aria-label="Reply" />
-        <Button type="submit" className="h-9">Send</Button>
-      </form>
-    </Phone>
+      <div className="mt-3 flex flex-col gap-2">
+        <p className="px-2 t-label text-muted">Reply YES, EDIT &lt;seats&gt; &lt;pts&gt;, or SKIP. A String or Twilio webhook would hit the same handler.</p>
+        <ConciergeInput placeholder="Text message" label="Reply by text" onAsk={send} />
+      </div>
+    </div>
   );
 }
 
@@ -270,37 +281,37 @@ function Results({ studioId }: { studioId: string }) {
   const w = d.week;
   const avgBefore = d.fillBefore.length ? Math.round(d.fillBefore.reduce((a, x) => a + x.fillPct, 0) / d.fillBefore.length) : 0;
 
+  const when = d.latest && new Date(d.latest.createdAt).toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" });
+
   return (
-    <div className="flex flex-col gap-8">
+    <section className="flex flex-col gap-6">
+      <SectionTitle title="Results" sub="What Open Seats brought in over the last 7 days" />
       {d.latest && (
-        <section className="mo-slide-up relative isolate overflow-hidden rounded-[var(--radius-hero)] bg-primary p-10 text-on-primary shadow-float">
-          <div aria-hidden className="sheen pointer-events-none absolute inset-0 -z-10" />
-          <p className="t-label opacity-70">Latest Open Seats booking · {new Date(d.latest.createdAt).toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" })}</p>
-          <p className="t-h1 mt-3">
-            1 seat filled, <span className="t-mono">{usd(d.latest.pricePaid)}</span>, {d.latest.isNewCustomer ? "new customer" : "returning customer"}.
-          </p>
-          <p className="t-small mt-3 opacity-70">
+        <div className={`mo-slide-up ${card} flex flex-col gap-3 p-7`}>
+          <p className="flex items-center gap-2 t-small text-muted"><IconBell size={16} />Latest Open Seats booking · {when}</p>
+          <p className="t-h2">1 seat filled, <span className="tabular-nums">{usd(d.latest.pricePaid)}</span>, {d.latest.isNewCustomer ? "new customer" : "returning customer"}.</p>
+          <p className="t-body text-muted">
             Paid through Bilt Checkout{d.latest.mode === "bilt-staging" ? " (staging)" : d.latest.mode === "simulated" ? " (simulated: no staging credentials)" : " (seeded)"}. Member identity stays hashed.
           </p>
-        </section>
+        </div>
       )}
 
-      <Card className="grid grid-cols-2 gap-6 p-6 md:grid-cols-5">
+      <div className={`${card} grid grid-cols-2 gap-6 p-7 md:grid-cols-5`}>
         <Stat label="Seats filled (7 days)" value={w.seatsFilled} />
         <Stat label="Revenue recovered" value={usd(w.revenueUsd)} />
         <Stat label="New customers" value={w.newCustomers} />
         <Stat label="Returning" value={w.returningCustomers} />
         <Stat label="Repeat visitors" value={w.repeatVisitors} sub="2+ Open Seats bookings" />
-      </Card>
+      </div>
 
-      <Card className="p-8">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="t-h3">Fill rate, before and after Open Seats</h3>
+      <div className={`${card} p-7`}>
+        <div className="mb-4 flex items-center justify-between gap-4">
+          <h3 className="text-[20px] font-[460] tracking-[-0.3px] text-ink">Fill rate, before and after Open Seats</h3>
           <Simulated what="Seeded history" />
         </div>
-        {d.slot ? <FillChart slot={d.slot} /> : <p className="t-small text-muted">Post seats to see before and after for that class. Studio-wide weekly fill averaged {avgBefore}% over the last 6 weeks.</p>}
-      </Card>
-    </div>
+        {d.slot ? <FillChart slot={d.slot} /> : <p className="t-body text-muted">Post seats to see before and after for that class. Studio-wide weekly fill averaged {avgBefore}% over the last 6 weeks.</p>}
+      </div>
+    </section>
   );
 }
 
@@ -356,42 +367,56 @@ type Preview = {
   expiringBiltCashUsd: number; openSeatsNext2Weeks: number; potentialUsd: number; samplePointsPrice: number; samplePriceUsd: number;
 };
 
-function AcquisitionPreview({ studioId }: { studioId: string }) {
+function usePreview(studioId: string) {
   const [d, setD] = useState<Preview | null>(null);
   useEffect(() => { fetch(`/api/partner/${studioId}/preview`).then((r) => r.json()).then(setD); }, [studioId]);
+  return d;
+}
+
+function AcquisitionPreview({ studioId }: { studioId: string }) {
+  const d = usePreview(studioId);
   if (!d) return <p className="t-body text-muted">Loading…</p>;
   return (
-    <div className="grid gap-10 lg:grid-cols-[1fr_340px]">
-      <div className="flex flex-col gap-8">
-        <p className="t-small text-muted">Outreach preview: what {d.studio.name} would see before joining. Aggregated counts only.</p>
-        <section className="mo-slide-up relative isolate overflow-hidden rounded-[var(--radius-hero)] bg-primary p-10 text-on-primary shadow-float">
-          <div aria-hidden className="sheen pointer-events-none absolute inset-0 -z-10" />
-          <p className="t-label opacity-70">For {d.studio.name}</p>
-          {d.aggregate ? (
-            <p className="t-h1 mt-3"><span className="t-mono">{d.aggregate.memberCount}</span> Bilt members booked you this quarter.</p>
-          ) : (
-            <p className="t-h1 mt-3">Bilt members are booking studios like yours nearby.</p>
-          )}
-          <p className="t-body mt-4 opacity-80">As a partner you&apos;d get demand insights and fill tools: post open seats at a locked points price, approve by text, and see who came back.</p>
-        </section>
-        <Card className="grid grid-cols-2 gap-6 p-6 md:grid-cols-4">
-          <Stat label={`Member visits (${d.aggregate?.quarter ?? "quarter"})`} value={d.aggregate?.visitCount ?? "—"} />
-          <Stat label="Card spend at your studio" value={d.aggregate ? usd(d.aggregate.spendUsd) : "—"} />
-          <Stat label="Bilt Cash expiring within 1 mi" value={usd(d.expiringBiltCashUsd)} sub="next 30 days" />
-          <Stat label="Unsold seats, next 2 weeks" value={d.openSeatsNext2Weeks} sub={`~${usd(d.potentialUsd)} if 1 in 4 fill`} />
-        </Card>
-        <div className="flex gap-2"><Simulated what="Simulated card-spend aggregate" /><Simulated what="Simulated schedule" /></div>
+    <section className="flex flex-col gap-6">
+      <SectionTitle title={`${d.studio.name} on Open Seats`} sub={`Outreach preview: what ${d.studio.name} would see before joining. Aggregated counts only.`} />
+      <div className={`mo-slide-up flex items-stretch overflow-hidden ${card}`}>
+        <div className="flex flex-1 flex-col gap-3 p-7">
+          <span className="text-ink"><IconSpark size={24} /></span>
+          <p className="t-h2">
+            {d.aggregate ? <><span className="tabular-nums">{d.aggregate.memberCount}</span> Bilt members booked you this quarter.</> : "Bilt members are booking studios like yours nearby."}
+          </p>
+          <p className="t-body text-muted">As a partner you&apos;d get demand insights and fill tools: post open seats at a locked points price, approve by text, and see who came back.</p>
+        </div>
+        <ClassTile category={d.studio.category} label={false} className="hidden w-[200px] shrink-0 sm:block" />
       </div>
-      <aside>
-        <Phone title="Bilt for Business">
-          <div className="space-y-2 px-3 py-3">
-            <p className="max-w-[85%] rounded-2xl bg-secondary px-3 py-2 t-small">
-              Hi from Bilt. {d.aggregate ? `${d.aggregate.memberCount} Bilt members` : "Bilt members"} visited {d.studio.name} this quarter.
-              Want to fill your open seats with them at about {d.samplePointsPrice.toLocaleString()} pts ({usd(d.samplePriceUsd)}) a seat? Works with {d.studio.bookingTool}. Reply JOIN to learn more.
-            </p>
-          </div>
-        </Phone>
-      </aside>
+      <div className={`${card} grid grid-cols-2 gap-6 p-7 md:grid-cols-4`}>
+        <Stat label={`Member visits (${d.aggregate?.quarter ?? "quarter"})`} value={d.aggregate?.visitCount ?? "—"} />
+        <Stat label="Card spend at your studio" value={d.aggregate ? usd(d.aggregate.spendUsd) : "—"} />
+        <Stat label="Bilt Cash expiring within 1 mi" value={usd(d.expiringBiltCashUsd)} sub="next 30 days" />
+        <Stat label="Unsold seats, next 2 weeks" value={d.openSeatsNext2Weeks} sub={`~${usd(d.potentialUsd)} if 1 in 4 fill`} />
+      </div>
+      <div className="flex flex-wrap gap-2"><Simulated what="Simulated card-spend aggregate" /><Simulated what="Simulated schedule" /></div>
+      <div className="xl:hidden"><OutreachPanel studioId={studioId} /></div>
+    </section>
+  );
+}
+
+/** Right-hand panel for a non-partner: the first text Bilt would send. */
+function OutreachPanel({ studioId }: { studioId: string }) {
+  const d = usePreview(studioId);
+  return (
+    <div className={`flex flex-col ${card} p-6`}>
+      <p className="flex items-center gap-2 text-[17px] font-[460] text-ink"><IconMessage size={18} />Text from Bilt for Business</p>
+      <p className="mt-1 t-small text-muted">Preview of the first outreach text</p>
+      {d && (
+        <div className="mt-5 flex flex-col gap-1">
+          <span className="t-label text-muted">Bilt</span>
+          <p className="text-[16px] leading-[1.45] text-ink">
+            Hi from Bilt. {d.aggregate ? `${d.aggregate.memberCount} Bilt members` : "Bilt members"} visited {d.studio.name} this quarter.
+            Want to fill your open seats with them at about {d.samplePointsPrice.toLocaleString()} pts ({usd(d.samplePriceUsd)}) a seat? Works with {d.studio.bookingTool}. Reply JOIN to learn more.
+          </p>
+        </div>
+      )}
     </div>
   );
 }

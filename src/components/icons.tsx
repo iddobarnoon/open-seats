@@ -35,3 +35,7 @@ export function CategoryGlyph({ category, size = 14 }: { category: string; size?
   };
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d={d[category] ?? d.fitness} /></svg>;
 }
+export const IconChart = (p: P) => <S {...p}><path d="M4 3a1 1 0 0 1 1 1v15h15a1 1 0 1 1 0 2H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm4 9a1 1 0 0 1 1 1v3a1 1 0 1 1-2 0v-3a1 1 0 0 1 1-1Zm4-4a1 1 0 0 1 1 1v7a1 1 0 1 1-2 0V9a1 1 0 0 1 1-1Zm4-3a1 1 0 0 1 1 1v10a1 1 0 1 1-2 0V6a1 1 0 0 1 1-1Z" /></S>;
+export const IconUser = (p: P) => <S {...p}><path d="M12 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm0 12c4.4 0 8 2.2 8 5v1a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1c0-2.8 3.6-5 8-5Z" /></S>;
+export const IconMessage = (p: P) => <S {...p}><path d="M5 3h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-6.6l-4.8 3.6A1 1 0 0 1 6 20.8V18H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Zm2 5.5a1 1 0 0 0 0 2h10a1 1 0 1 0 0-2H7Zm0 4a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2H7Z" /></S>;
+export const IconSpark = (p: P) => <S {...p}><path d="M12 2c.5 0 .9.3 1 .8l1.3 4.6a3 3 0 0 0 2.1 2.1l4.6 1.3a1 1 0 0 1 0 2l-4.6 1.3a3 3 0 0 0-2.1 2.1L13 20.8a1 1 0 0 1-2 0l-1.3-4.6a3 3 0 0 0-2.1-2.1L3 12.8a1 1 0 0 1 0-2l4.6-1.3a3 3 0 0 0 2.1-2.1L11 2.8c.1-.5.5-.8 1-.8Z" /></S>;

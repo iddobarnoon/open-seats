@@ -155,6 +155,10 @@ Concierge-first and personal: "Curated by your concierge", "Your concierge will 
 - designlang extraction (`design-extract-output/`): motion. Its "primary #a6d3ff" is the marketing site's announcement-bar link color and doesn't appear in the member app.
 - Not seen in the screenshots, so not specified: forms, error states, checkout, dark mode.
 
+## Partner app
+
+Same frame as the member app: icon rail (This week, Results, Member app; studio initials as the avatar), a 760px feed, and a fixed right panel. The right panel holds the owner's **Approve by text** thread, styled like the concierge chat: the owner's replies in dark bubbles, Open Seats' texts as plain text, the same input pill. Recommendations are white 32px cards with a type pill (Fill is the dark one), a 20px/460 title, the reason in the italic serif, and Approve / Edit / Skip pills. No dark hero panels: the member app has none.
+
 ## Stand-ins in Open Seats
 
 - **Photos:** there are no class photos, so photo slots are colored tiles (`ClassTile`) with Bilt's sheen and scrim gradients. Swap in real photos when there are some.

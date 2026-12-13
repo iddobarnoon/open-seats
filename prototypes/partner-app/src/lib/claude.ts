@@ -256,3 +256,53 @@ export async function interpretPattern(text: string, classes: PatternClass[], st
     ...(out.lean !== "neither" ? { lean: out.lean } : {}),
   };
 }
+
+// ---------- Partner: a marketing automation the owner describes → a draft flow ----------
+
+export type DraftTrigger = { key: string; label: string; source: string; description: string; params: { key: string; label: string; kind: string; options?: { value: string; label: string }[]; min?: number; max?: number; unit?: string; default: number | string }[] };
+export type DraftedAutomation = {
+  name: string; triggerKey: string; triggerParams: Record<string, number | string>;
+  steps: ({ type: "wait"; hours: number } | { type: "send"; channel: "bilt" | "sms" | "email" | "instagram"; message: string; offerPoints: number | null; biltCashBonusPct: number | null } | { type: "branch"; if: "not_booked" | "not_opened"; else: "stop" })[];
+};
+
+/**
+ * Turn "text people with expiring Bilt Cash when it rains on a Saturday" into a trigger + steps.
+ * Null without a key or on failure; the caller validates the result and falls back to keyword matching.
+ */
+export async function draftAutomation(text: string, studio: { name: string; category: string; neighborhood: string }, triggers: DraftTrigger[]): Promise<DraftedAutomation | null> {
+  const schema = z.object({
+    name: z.string(),
+    triggerKey: z.enum(triggers.map((t) => t.key) as [string, ...string[]]),
+    params: z.array(z.object({ key: z.string(), value: z.union([z.number(), z.string()]) })),
+    steps: z.array(z.object({
+      type: z.enum(["wait", "send", "branch"]),
+      hours: z.number().int().nullable(),
+      channel: z.enum(["bilt", "sms", "email", "instagram"]).nullable(),
+      message: z.string().nullable(),
+      offerPoints: z.number().int().nullable(),
+      biltCashBonusPct: z.number().nullable(),
+      condition: z.enum(["not_booked", "not_opened"]).nullable(),
+    })),
+  });
+  const out = await parse(
+    schema,
+    "You set up a marketing automation for an independent studio owner on Bilt's Neighborhood OS. Pick exactly one trigger " +
+      "from the catalog (by key) and set its params using only the param keys and allowed values listed. Then write a short " +
+      "linear flow: wait steps (hours 0-336), send steps (channel bilt | sms | email | instagram; message 1-320 characters, " +
+      "friendly, no emoji; offerPoints only if the owner mentions points or an offer; biltCashBonusPct 0-0.25 only if they " +
+      "mention a Bilt Cash bonus), and branch steps (condition not_booked or not_opened: later steps only run if it holds). " +
+      "At least one send, at most 8 steps, a branch only between two sends. Messages may use {studio}, {class}, {when}, " +
+      "{points}, {seats}. If the owner combines a condition and an audience (\"people with expiring Bilt Cash when it rains\"), " +
+      "pick the condition as the trigger and set its audience param. name: 2-5 words, sentence case. Leave unused fields null.",
+    `Studio: ${studio.name} (${studio.category}, ${studio.neighborhood}).\n\nTrigger catalog:\n${JSON.stringify(triggers.map((t) => ({ key: t.key, label: t.label, source: t.source, description: t.description, params: t.params })))}\n\nOwner: ${text}`,
+  );
+  if (!out) return null;
+  return {
+    name: out.name,
+    triggerKey: out.triggerKey,
+    triggerParams: Object.fromEntries(out.params.map((p) => [p.key, p.value])),
+    steps: out.steps.map((s) => s.type === "wait" ? { type: "wait" as const, hours: s.hours ?? 0 }
+      : s.type === "branch" ? { type: "branch" as const, if: s.condition ?? "not_booked", else: "stop" as const }
+      : { type: "send" as const, channel: s.channel ?? "bilt", message: s.message ?? "", offerPoints: s.offerPoints, biltCashBonusPct: s.biltCashBonusPct }),
+  };
+}

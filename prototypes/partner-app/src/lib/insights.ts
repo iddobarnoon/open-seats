@@ -4,6 +4,7 @@ import { and, asc, eq, gte } from "drizzle-orm";
 import { db, studios, classSessions, bookings, listings, recommendations, visitHistory, automations } from "@/db";
 import { forecastSession, miles } from "./engine";
 import { liveListingsFor, results } from "./partner";
+import { flowsFor } from "./flows";
 
 // Everything the four partner tabs show. Revenue, bookings, fill and
 // recommendations come from the local database. CRM names, campaigns,
@@ -286,7 +287,8 @@ export function marketing(studioId: string) {
     bilt.clicked = Math.max(bilt.clicked, bilt.booked * 3);
     bilt.daily = Array.from({ length: 14 }, (_, j) => os30.filter((b) => Math.floor((now - new Date(b.createdAt).getTime()) / DAY) === 13 - j).length);
   }
-  const autos = db.select().from(automations).where(eq(automations.studioId, studioId)).all();
+  // Each automation with its flow (trigger, steps) and projected numbers; see src/lib/flows.ts.
+  const autos = flowsFor(studioId);
   const byChannel: Record<string, number> = {};
   for (const c of campaigns) byChannel[c.channel] = (byChannel[c.channel] ?? 0) + c.revenueUsd;
   for (const a of autos) byChannel[a.channel] = (byChannel[a.channel] ?? 0) + a.revenueUsd;

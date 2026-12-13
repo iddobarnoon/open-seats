@@ -44,14 +44,21 @@ export function CardHead({ title, sub, ask, right }: { title: ReactNode; sub?: R
   );
 }
 
+/** Fired after the owner changes their schedule or packs, so every view on screen reloads. */
+export const DATA_CHANGED = "partner:data-changed";
+export const dataChanged = () => window.dispatchEvent(new Event(DATA_CHANGED));
+
 /** Fetch one insights view for a studio. */
 export function useInsights<T>(studioId: string, view: string) {
   const [d, setD] = useState<{ key: string; data: T } | null>(null);
   const key = `${studioId}:${view}`;
   useEffect(() => {
     let alive = true;
-    fetch(`/api/partner/${studioId}/insights?view=${view}`).then((r) => r.json()).then((x) => alive && setD({ key, data: x }));
-    return () => { alive = false; };
+    const load = () => fetch(`/api/partner/${studioId}/insights?view=${view}`).then((r) => r.json()).then((x) => alive && setD({ key, data: x }));
+    void load();
+    // Schedule changes and new packs change what the insights say; refetch when one is saved.
+    window.addEventListener(DATA_CHANGED, load);
+    return () => { alive = false; window.removeEventListener(DATA_CHANGED, load); };
   }, [studioId, view, key]);
   return d?.key === key ? d.data : null;
 }

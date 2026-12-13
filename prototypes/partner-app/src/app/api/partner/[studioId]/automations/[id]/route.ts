@@ -1,12 +1,26 @@
-import { hasNeighborhoodOs, updateAutomation, type AutomationPatch } from "@/lib/insights";
+import { hasNeighborhoodOs } from "@/lib/insights";
+import { FlowError, deleteAutomation, patchAutomation, type FlowPatch } from "@/lib/flows";
 
+const LOCKED = { error: "Neighborhood OS is part of the Bilt partner plan" };
+
+/** Change status, name, trigger (triggerKey + triggerParams), steps, or the first step's waitHours / message / offerPoints. */
 export async function PATCH(req: Request, ctx: RouteContext<"/api/partner/[studioId]/automations/[id]">) {
   const { studioId, id } = await ctx.params;
-  if (!hasNeighborhoodOs(studioId)) return Response.json({ error: "Neighborhood OS is part of the Bilt partner plan" }, { status: 403 });
+  if (!hasNeighborhoodOs(studioId)) return Response.json(LOCKED, { status: 403 });
   try {
-    const body = (await req.json()) as AutomationPatch;
-    return Response.json(updateAutomation(studioId, id, body));
+    const body = (await req.json()) as FlowPatch;
+    return Response.json(patchAutomation(studioId, id, body));
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Failed" }, { status: 400 });
+    return Response.json({ error: e instanceof Error ? e.message : "Failed" }, { status: e instanceof FlowError && e.message === "Automation not found" ? 404 : 400 });
+  }
+}
+
+export async function DELETE(_req: Request, ctx: RouteContext<"/api/partner/[studioId]/automations/[id]">) {
+  const { studioId, id } = await ctx.params;
+  if (!hasNeighborhoodOs(studioId)) return Response.json(LOCKED, { status: 403 });
+  try {
+    return Response.json(deleteAutomation(studioId, id));
+  } catch (e) {
+    return Response.json({ error: e instanceof Error ? e.message : "Failed" }, { status: 404 });
   }
 }

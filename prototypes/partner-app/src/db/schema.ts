@@ -60,6 +60,9 @@ export const classSessions = sqliteTable("class_session", {
   cashPrice: real("cash_price").notNull(),
   materialCostPerSeat: real("material_cost_per_seat").notNull(),
   slotKey: text("slot_key").notNull(), // studio|title|dow|hour, groups the weekly series
+  description: text("description"),
+  instructor: text("instructor"),
+  durationMinutes: integer("duration_minutes"),
 });
 
 export const listings = sqliteTable("listing", {
@@ -178,4 +181,40 @@ export const automations = sqliteTable("automation", {
   converted: integer("converted").notNull(),
   revenueUsd: real("revenue_usd").notNull(),
   updatedAt: text("updated_at").notNull(),
+  // Owner-built flows (src/lib/flows.ts). NULL on rows made before flows: they read as one wait + one send.
+  triggerKey: text("trigger_key"), // a key from the trigger catalog
+  triggerParams: text("trigger_params"), // JSON: Record<string, number | string>
+  steps: text("steps"), // JSON: Step[]
+});
+
+// Schedule changes the owner made from the partner app (add, move, pause a weekly class). `snapshot` holds what
+// changed so Undo can put it back: inserted session ids, the rows as they were, and renamed slot keys.
+export const scheduleChanges = sqliteTable("schedule_change", {
+  id: text("id").primaryKey(),
+  studioId: text("studio_id").notNull(),
+  kind: text("kind").notNull(), // add | move | pause
+  summary: text("summary").notNull(),
+  suggestionId: text("suggestion_id"),
+  snapshot: text("snapshot").notNull(), // JSON
+  status: text("status").notNull(), // active | undone
+  createdAt: text("created_at").notNull(),
+  followUps: text("follow_ups"), // JSON: { id, text, done }[] — what the owner still has to do outside the app
+});
+
+// Class packs: N classes for one price, sold in the Bilt app (points or card) and the studio's booking tool.
+export const classPacks = sqliteTable("class_pack", {
+  id: text("id").primaryKey(),
+  studioId: text("studio_id").notNull(),
+  name: text("name").notNull(),
+  classCount: integer("class_count").notNull(),
+  priceUsd: real("price_usd").notNull(),
+  pointsPrice: integer("points_price").notNull(),
+  validDays: integer("valid_days").notNull(),
+  slotKeys: text("slot_keys"), // JSON array of weekly classes it covers; NULL = any class
+  audience: text("audience").notNull(), // occasional | new | lapsed | everyone
+  sellIn: text("sell_in").notNull(), // JSON: ("bilt" | "booking")[]
+  status: text("status").notNull(), // live | paused
+  sold: integer("sold").notNull(),
+  suggestionId: text("suggestion_id"),
+  createdAt: text("created_at").notNull(),
 });

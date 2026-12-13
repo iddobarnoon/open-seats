@@ -1,7 +1,7 @@
 import "server-only";
 import crypto from "node:crypto";
-import { eq } from "drizzle-orm";
-import { db, studios, classSessions, bookings, listings, visitHistory, demandSignals } from "@/db";
+import { and, eq } from "drizzle-orm";
+import { db, studios, classSessions, bookings, listings, visitHistory, demandSignals, classPacks } from "@/db";
 import { DAY_NAMES, hourLabel, nyParts } from "./time";
 
 // Neighborhood OS: Demand insights and Guest relations.
@@ -61,7 +61,7 @@ const CAT_LABEL: Record<string, string> = { fitness: "Fitness", pottery: "Potter
 
 // ---------------- Demand insights ----------------
 
-type Slot = { title: string; dow: number; hour: number; cap: number; price: number; fills: number[] };
+type Slot = { key: string; title: string; dow: number; hour: number; cap: number; price: number; fills: number[] };
 
 function weeklySlots(studioId: string) {
   const now = Date.now();
@@ -69,7 +69,7 @@ function weeklySlots(studioId: string) {
   const slots = new Map<string, Slot>();
   for (const s of sessions) {
     const p = nyParts(new Date(s.startsAt));
-    const e = slots.get(s.slotKey) ?? { title: s.title, dow: p.dow, hour: p.hour, cap: s.capacity, price: s.cashPrice, fills: [] };
+    const e = slots.get(s.slotKey) ?? { key: s.slotKey, title: s.title, dow: p.dow, hour: p.hour, cap: s.capacity, price: s.cashPrice, fills: [] };
     if (new Date(s.startsAt).getTime() < now) e.fills.push(s.booked / s.capacity);
     slots.set(s.slotKey, e);
   }
@@ -141,7 +141,7 @@ export function demand(studioId: string) {
   if (gap) {
     const seats = Math.min(avgCap, Math.max(4, Math.round((gap.members + gap.asks) * 0.3)));
     suggestions.push({
-      id: "add", kind: "add", title: `Add a ${slotLabel(gap.dow, gap.hour)} class${theme ? ` for “${theme.label.toLowerCase()}”` : ""}`,
+      id: `add:${gap.dow}:${gap.hour}`, kind: "add", title: `Add a ${slotLabel(gap.dow, gap.hour)} class${theme ? ` for “${theme.label.toLowerCase()}”` : ""}`,
       reason: `${gap.members} members nearby want ${studio.category} at this time${gap.asks ? ` and ${gap.asks} asked the concierge for it` : ""}, and you have nothing on the schedule within an hour.`,
       impactUsd: Math.round(seats * avgPrice), impactUnit: "a week", confidence: gap.members + gap.asks > 40 ? "high" : "medium",
       evidence: [{ label: "Expected seats", value: `${seats} of ${avgCap}` }],
@@ -159,6 +159,7 @@ export function demand(studioId: string) {
         }),
       },
       plan: `New weekly class on ${DAY_NAMES[gap.dow]} at ${hourLabel(gap.hour)}, ${avgCap} seats at $${Math.round(avgPrice)}. First two weeks go to Bilt members nearby.`,
+      action: { kind: "add", title: theme ? theme.label.replace(/^./, (c) => c.toUpperCase()).slice(0, 60) : `${DAY_NAMES[gap.dow]} ${studio.category === "fitness" ? "class" : "workshop"}`, dow: gap.dow, hour: gap.hour, capacity: avgCap, cashPrice: Math.round(avgPrice), weeks: 4 },
     });
   }
   const past = slots.filter((s) => s.fillPct != null);
@@ -167,7 +168,7 @@ export function demand(studioId: string) {
     const here = grid.get(key(weakest.dow, weakest.hour));
     const target = unserved.find((c) => c !== gap && c.dow !== gap?.dow) ?? unserved[1];
     suggestions.push({
-      id: "move", kind: target ? "move" : "remove",
+      id: `move:${weakest.key}:${target ? `${target.dow}:${target.hour}` : "pause"}`, kind: target ? "move" : "remove",
       title: target ? `Move ${weakest.title} from ${slotLabel(weakest.dow, weakest.hour)} to ${slotLabel(target.dow, target.hour)}` : `Pause ${weakest.title} on ${slotLabel(weakest.dow, weakest.hour)}`,
       reason: `It runs ${weakest.fillPct}% full on average${weakest.trend < 0 ? ` and is down ${Math.abs(weakest.trend)} points` : ""}; only ${here?.members ?? 0} members nearby look for a class then${target ? `, against ${target.members} at the new time` : ""}.`,
       impactUsd: Math.round(Math.max(1, ((target ? 0.75 : 0) - (weakest.fillPct ?? 0) / 100) * weakest.cap * weakest.price + (target ? 0 : weakest.cap * 4))),
@@ -181,12 +182,13 @@ export function demand(studioId: string) {
         ],
       },
       plan: target ? `Keep the teacher and the price; tell this class's regulars a week ahead and give them first booking at the new time.` : `Pause for four weeks and offer its regulars the nearest other class.`,
+      action: target ? { kind: "move", slotKey: weakest.key, title: weakest.title, dow: target.dow, hour: target.hour } : { kind: "pause", slotKey: weakest.key, title: weakest.title, weeks: 4 },
     });
   }
   const strongest = [...past].sort((a, b) => (b.fillPct ?? 0) - (a.fillPct ?? 0))[0];
   if (strongest && (strongest.fillPct ?? 0) >= 85) {
     suggestions.push({
-      id: "second", kind: "add", title: `Open a second ${strongest.title} the same week`,
+      id: `second:${strongest.key}`, kind: "add", title: `Open a second ${strongest.title} the same week`,
       reason: `${strongest.title} on ${slotLabel(strongest.dow, strongest.hour)} runs ${strongest.fillPct}% full, so people who'd come are turned away.`,
       impactUsd: Math.round(strongest.cap * 0.55 * strongest.price), impactUnit: "a week", confidence: "medium",
       evidence: [{ label: "Seats", value: String(strongest.cap) }],
@@ -195,6 +197,7 @@ export function demand(studioId: string) {
         bars: [{ label: `${strongest.title}, ${slotLabel(strongest.dow, strongest.hour)}`, value: strongest.fillPct ?? 0, max: 100, display: `${strongest.fillPct}%`, tone: "pick" as const }],
       },
       plan: `Same class, one day later at the same hour. Post half the seats on Open Seats for the first two weeks.`,
+      action: { kind: "add", title: strongest.title, dow: (strongest.dow + 1) % 7, hour: strongest.hour, capacity: strongest.cap, cashPrice: Math.round(strongest.price), weeks: 4 },
     });
   }
   // Class packs: guests with 2–4 visits in the last 60 days are the ones a pack converts.
@@ -203,7 +206,8 @@ export function demand(studioId: string) {
   for (const v of db.select().from(visitHistory).where(eq(visitHistory.studioId, studioId)).all()) if (new Date(v.visitedAt).getTime() >= since) refs.set(v.memberRef, (refs.get(v.memberRef) ?? 0) + 1);
   for (const b of db.select().from(bookings).where(eq(bookings.studioId, studioId)).all()) if (new Date(b.createdAt).getTime() >= since) refs.set(b.memberRef, (refs.get(b.memberRef) ?? 0) + 1);
   const occasional = [...refs.values()].filter((n) => n >= 2 && n <= 4).length;
-  if (occasional > 0) {
+  const livePack = db.select({ id: classPacks.id }).from(classPacks).where(and(eq(classPacks.studioId, studioId), eq(classPacks.status, "live"))).get();
+  if (occasional > 0 && !livePack) {
     const packPrice = Math.round(avgPrice * 4 * 0.85);
     const buyers = Math.max(1, Math.round(occasional * 0.25));
     suggestions.push({
@@ -219,6 +223,7 @@ export function demand(studioId: string) {
         ],
       },
       plan: `4 classes, any time, valid 60 days, sold in the Bilt app and your booking tool. Sent to occasional guests first.`,
+      action: { kind: "pack", name: "4-class pack", classCount: 4, priceUsd: packPrice, validDays: 60, audience: "occasional" },
     });
   }
 
@@ -242,7 +247,15 @@ export function demand(studioId: string) {
 export type Suggestion = {
   id: string; kind: "add" | "remove" | "move" | "package"; title: string; reason: string; impactUsd: number; impactUnit: string;
   confidence: "high" | "medium"; evidence: { label: string; value: string }[]; plan: string; proof: Proof;
+  /** What "Add to next week" does: prefills the class or pack editor. */
+  action: SuggestionAction;
 };
+
+export type SuggestionAction =
+  | { kind: "add"; title: string; dow: number; hour: number; capacity: number; cashPrice: number; weeks: number }
+  | { kind: "move"; slotKey: string; title: string; dow: number; hour: number }
+  | { kind: "pause"; slotKey: string; title: string; weeks: number }
+  | { kind: "pack"; name: string; classCount: number; priceUsd: number; validDays: number; audience: "occasional" | "new" | "lapsed" | "everyone" };
 
 /** What a suggestion's reasoning looks like as a picture: demand by hour on one day, or a few bars to compare. */
 export type ProofTone = "pick" | "yours" | "covered" | "plain";

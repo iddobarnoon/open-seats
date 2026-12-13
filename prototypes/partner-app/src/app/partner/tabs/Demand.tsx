@@ -3,8 +3,10 @@
 import { useState, type ReactNode } from "react";
 import { AskConcierge, useOnScreen } from "../concierge-context";
 import { useSchedulePlan } from "../schedule-plan";
+import { ScheduleEditor, useScheduleData, YourPlan, type EditorOpen } from "../schedule-editor";
 import { Badge, Button, PlannedTag, Simulated, SuggestedTag, suggestedBox } from "@/components/ui";
 import { IconPlus } from "@/components/icons";
+import type { SuggestionAction } from "@/lib/neighborhood";
 import { hourLabel, usd } from "@/lib/time";
 import { card, CardTitle, Delta, MetricWidget, Money, SectionTitle, useHoverIntent, useInsights, INK } from "../kit";
 
@@ -80,6 +82,9 @@ export default function Demand({ studioId, embedded }: { studioId: string; q: st
 
 export type ScheduleSuggestion = Suggestion;
 
+const MODE: Record<SuggestionAction["kind"], EditorOpen["mode"]> = { add: "add", move: "move", pause: "pause", pack: "pack" };
+const CTA: Record<SuggestionAction["kind"], string> = { add: "Add to next week", move: "Move it", pause: "Pause it", pack: "Set up the pack" };
+
 /**
  * Suggestions on Home (was "Next week's schedule"). Each row says plainly whether it's a concierge suggestion
  * (sky dashed), already in your plan (solid ink check) or skipped (grey), and opens to the evidence and Add / Not now.
@@ -87,7 +92,16 @@ export type ScheduleSuggestion = Suggestion;
  */
 export function NextWeekSchedule({ studioId, items, more }: { studioId: string; items: Suggestion[]; more?: ReactNode }) {
   const hover = useHoverIntent();
-  const { decisions: done, decide } = useSchedulePlan(studioId);
+  const { decisions, decide } = useSchedulePlan(studioId);
+  const data = useScheduleData(studioId);
+  const [editor, setEditor] = useState<EditorOpen | null>(null);
+  // In your plan = a saved schedule change or pack made from this suggestion; skipped stays in the browser.
+  const fromServer = new Set([...(data?.changes.filter((c) => c.status === "active").map((c) => c.suggestionId) ?? []), ...(data?.packs.map((p) => p.suggestionId) ?? [])]);
+  const done: Record<string, "approved" | "skipped"> = {};
+  for (const s of items) {
+    if (fromServer.has(s.id)) done[s.id] = "approved";
+    else if (decisions[s.id] === "skipped") done[s.id] = "skipped";
+  }
   const total = items.filter((s) => done[s.id] !== "skipped").reduce((a, s) => a + (s.impactUnit === "a week" ? s.impactUsd : 0), 0);
   const planned = items.filter((s) => done[s.id] === "approved").length;
   const openItem = items.find((s) => s.id === hover.open);
@@ -99,8 +113,14 @@ export function NextWeekSchedule({ studioId, items, more }: { studioId: string; 
           <span className="text-[17px] font-medium tracking-[-0.2px] text-ink">Suggestions</span>
           <span className="t-small text-muted">Class ideas for next week, from what nearby members book and ask for{planned ? ` · ${planned} in your plan` : ""}</span>
         </div>
-        <span className="inline-flex h-8 items-center rounded-full bg-sky-tint px-3 text-[14px] tabular-nums text-ink">+{usd(total)} a week if you add them all</span>
+        {total > 0 && (
+          <div className="flex flex-col items-end">
+            <span className="t-mono text-[36px] font-medium leading-none tracking-[-1.2px] text-ink">+{usd(total)}</span>
+            <span className="mt-1.5 t-small text-muted">a week if you add them all</span>
+          </div>
+        )}
       </div>
+      {items.length === 0 && <p className="mt-4 t-small text-muted">No new ideas this week. Your schedule matches what members nearby want.</p>}
       <div className="mt-4 flex flex-col gap-2" onMouseLeave={hover.leave}>
         {items.map((s) => {
           const state = done[s.id];
@@ -108,8 +128,7 @@ export function NextWeekSchedule({ studioId, items, more }: { studioId: string; 
           const look = state === "approved" ? "border border-primary bg-surface" : state === "skipped" ? "border border-hairline bg-subtle-bg opacity-60" : suggestedBox;
           return (
             <div key={s.id} onMouseEnter={() => hover.enter(s.id)} className={`rounded-[20px] transition-colors duration-200 ${look}`}>
-              <button type="button" aria-expanded={isOpen} onClick={() => hover.toggle(s.id)} className="flex w-full items-center gap-4 rounded-[20px] p-4 text-left">
-                <span aria-hidden className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-[14px] font-medium ${state === "approved" ? "bg-primary text-on-primary" : "bg-surface text-ink"}`}>{state === "approved" ? "✓" : KIND[s.kind].glyph}</span>
+              <button type="button" aria-expanded={isOpen} onClick={() => hover.toggle(s.id)} className="flex w-full items-center gap-4 rounded-[20px] px-5 py-4 text-left">
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="text-[15px] font-medium text-ink">{s.title}</span>
                   <span className="t-label text-muted">{KIND[s.kind].label}</span>
@@ -122,7 +141,7 @@ export function NextWeekSchedule({ studioId, items, more }: { studioId: string; 
                   <div className="mx-4 mb-4 rounded-[16px] bg-surface p-5">
                     <ProofChart proof={s.proof} />
                     <div className="mt-5 flex flex-wrap gap-2">
-                      {!state && <Button size="lg" onClick={() => { decide(s.id, "approved"); hover.close(); }}><IconPlus size={14} />Add to next week</Button>}
+                      {!state && <Button size="lg" onClick={() => { setEditor({ mode: MODE[s.action.kind], action: s.action, suggestionId: s.id, title: s.title }); hover.close(); }}><IconPlus size={14} />{CTA[s.action.kind]}</Button>}
                       <AskConcierge label="Ask about this" prompt={`Tell me more about this suggestion: ${s.title}. ${s.reason}`} about={{ title: s.title, sub: "Suggestion for next week" }} />
                       {!state && <Button size="lg" variant="ghost" onClick={() => { decide(s.id, "skipped"); hover.close(); }}>Not now</Button>}
                     </div>
@@ -133,7 +152,9 @@ export function NextWeekSchedule({ studioId, items, more }: { studioId: string; 
           );
         })}
       </div>
+      {data && <YourPlan studioId={studioId} data={data} />}
       {more}
+      {data && editor && <ScheduleEditor key={JSON.stringify(editor)} studioId={studioId} data={data} open={editor} onClose={() => setEditor(null)} />}
     </div>
   );
 }

@@ -1,22 +1,21 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { AskConcierge } from "../concierge-context";
-import { Badge, Button, Simulated, SuggestedTag, suggestedBox } from "@/components/ui";
-import { IconBolt, IconChevron, IconEdit } from "@/components/icons";
+import { useState } from "react";
+import { Badge, Button, Simulated } from "@/components/ui";
+import { IconPlus } from "@/components/icons";
 import { usd } from "@/lib/time";
+import type { FlowAutomation, FlowDraft, Template } from "@/lib/flow-types";
 import Demand from "./Demand";
 import { card, CHANNEL, ChannelChip, SectionTitle, Segmented, Spark, StackBar, Tile, useInsights, type ChannelKey } from "../kit";
+import { AutomationCard } from "./automations/AutomationCard";
+import { FlowBuilder } from "./automations/FlowBuilder";
+import { SourceChip, useFlowCatalog, type FlowCatalog } from "./automations/parts";
 
 type Campaign = {
   id: string; name: string; channel: ChannelKey; audience: string; status: "active" | "scheduled"; startedDaysAgo: number;
   sent: number; opened: number; clicked: number; booked: number; revenueUsd: number; daily: number[];
 };
-type Automation = {
-  id: string; name: string; channel: ChannelKey; trigger: string; waitHours: number; message: string; offerPoints: number | null;
-  audience: string; status: "running" | "paused"; triggered: number; converted: number; revenueUsd: number; updatedAt: string;
-};
-type Data = { campaigns: Campaign[]; automations: Automation[]; byChannel: Record<string, number> };
+type Data = { campaigns: Campaign[]; automations: FlowAutomation[]; byChannel: Record<string, number> };
 
 export type MarketingView = "campaigns" | "automations" | "demand";
 
@@ -73,11 +72,7 @@ function MarketingPage({ studioId, q, d, initialView }: { studioId: string; q: s
           {d.campaigns.map((c) => <CampaignCard key={c.id} c={c} />)}
         </div>
       ) : view === "automations" ? (
-        <div className="flex flex-col gap-5">
-          {autos.map((a) => (
-            <AutomationCard key={a.id} studioId={studioId} a={a} onSaved={(x) => setAutos((l) => l.map((y) => (y.id === x.id ? x : y)))} />
-          ))}
-        </div>
+        <Automations studioId={studioId} autos={autos} setAutos={setAutos} />
       ) : <Demand studioId={studioId} q={q} embedded />}
     </section>
   );
@@ -132,120 +127,64 @@ function CampaignCard({ c }: { c: Campaign }) {
   );
 }
 
-function Node({ step, title, children, tone = "light" }: { step: string; title: ReactNode; children?: ReactNode; tone?: "light" | "dark" }) {
+// ---------------- Automations: create, edit, delete ----------------
+
+type Editing = { id?: string; draft: FlowDraft } | null;
+
+function Automations({ studioId, autos, setAutos }: { studioId: string; autos: FlowAutomation[]; setAutos: (f: (l: FlowAutomation[]) => FlowAutomation[]) => void }) {
+  const catalog = useFlowCatalog(studioId);
+  const [editing, setEditing] = useState<Editing>(null);
+  const [picking, setPicking] = useState(false);
+  const blank = (c: FlowCatalog): FlowDraft => ({ name: "New automation", triggerKey: c.triggers[0]?.key ?? "", triggerParams: {}, steps: [{ type: "send", channel: "bilt", message: "" }] });
+  const start = (d: FlowDraft) => { setEditing({ draft: d }); setPicking(false); };
+  const saved = (a: FlowAutomation) => {
+    setAutos((l) => (l.some((x) => x.id === a.id) ? l.map((x) => (x.id === a.id ? a : x)) : [a, ...l]));
+    setEditing(null);
+  };
+
   return (
-    <div className={`flex min-w-0 flex-1 flex-col gap-1.5 rounded-[22px] p-4 ${tone === "dark" ? "bg-primary text-on-primary" : "bg-secondary text-ink"}`}>
-      <span className={`t-label ${tone === "dark" ? "text-[#b8babc]" : "text-muted"}`}>{step}</span>
-      <div className="text-[15px] leading-[1.4]">{title}</div>
-      {children}
+    <div className="flex flex-col gap-5">
+      {!editing && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button size="lg" disabled={!catalog} onClick={() => setPicking((p) => !p)}><IconPlus size={16} />New automation</Button>
+          <span className="t-small text-muted">Trigger on Bilt member data, the web (found by String) or your schedule.</span>
+        </div>
+      )}
+      {!editing && picking && catalog && (
+        <div className={`${card} p-6`}>
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
+            <span className="text-[17px] font-[460] tracking-[-0.2px] text-ink">Start from a template</span>
+            <Button variant="secondary" onClick={() => start(blank(catalog))}>Start from scratch</Button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {catalog.templates.map((t) => <TemplateTile key={t.id} t={t} catalog={catalog} onPick={() => start(t)} />)}
+          </div>
+        </div>
+      )}
+      {editing && catalog && !editing.id && (
+        <FlowBuilder studioId={studioId} catalog={catalog} initial={editing.draft} onSaved={saved} onCancel={() => setEditing(null)} />
+      )}
+      {autos.map((a) => editing?.id === a.id && catalog ? (
+        <FlowBuilder key={a.id} studioId={studioId} catalog={catalog} editingId={a.id} initial={editing.draft} onSaved={saved} onCancel={() => setEditing(null)} />
+      ) : (
+        <AutomationCard key={a.id} studioId={studioId} a={a}
+          onSaved={(x) => setAutos((l) => l.map((y) => (y.id === x.id ? x : y)))}
+          onDeleted={(id) => setAutos((l) => l.filter((y) => y.id !== id))}
+          onEdit={() => { setPicking(false); setEditing({ id: a.id, draft: { name: a.name, triggerKey: a.triggerKey ?? catalog?.triggers[0]?.key ?? "", triggerParams: a.triggerParams, steps: a.steps } }); }} />
+      ))}
     </div>
   );
 }
 
-function Arrow() {
-  return <span aria-hidden className="hidden shrink-0 items-center text-[#9a9c9e] md:flex"><IconChevron dir="right" size={18} /></span>;
-}
-
-function AutomationCard({ studioId, a, onSaved }: { studioId: string; a: Automation; onSaved: (a: Automation) => void }) {
-  const [editing, setEditing] = useState(false);
-  const [wait, setWait] = useState(a.waitHours);
-  const [msg, setMsg] = useState(a.message);
-  const [offer, setOffer] = useState<string>(a.offerPoints == null ? "" : String(a.offerPoints));
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const on = a.status === "running";
-
-  async function patch(body: Record<string, unknown>) {
-    setBusy(true); setErr(null);
-    const r = await fetch(`/api/partner/${studioId}/automations/${a.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    const j = await r.json();
-    setBusy(false);
-    if (!r.ok) { setErr(j.error ?? "Failed"); return false; }
-    onSaved(j);
-    return true;
-  }
-  async function save() {
-    if (await patch({ waitHours: wait, message: msg, offerPoints: offer === "" ? null : Number(offer) })) setEditing(false);
-  }
-  function cancel() { setWait(a.waitHours); setMsg(a.message); setOffer(a.offerPoints == null ? "" : String(a.offerPoints)); setEditing(false); setErr(null); }
-
-  const rate = Math.round((a.converted / Math.max(1, a.triggered)) * 100);
-  // One next step the concierge would take, from this automation's own numbers (rule-based for now).
-  const tweak: { text: string; cta: string; patch: Record<string, unknown> } | null = !on
-    ? (a.converted > 0 ? { text: `It booked ${a.converted} people before it was paused. Turn it back on?`, cta: "Turn on", patch: { status: "running" } } : null)
-    : rate < 12 && a.offerPoints == null ? { text: `Only ${rate}% book. Adding a 500 pts offer usually lifts that.`, cta: "Add 500 pts", patch: { offerPoints: 500 } }
-    : a.waitHours >= 24 ? { text: `It waits ${a.waitHours} hours. Sending at ${Math.round(a.waitHours / 2)} hours catches people sooner.`, cta: `Send at ${Math.round(a.waitHours / 2)}h`, patch: { waitHours: Math.round(a.waitHours / 2) } }
-    : null;
-  const field = "w-full rounded-2xl border border-hairline bg-surface px-3 py-2 text-[15px] text-ink outline-none";
-
+function TemplateTile({ t, catalog, onPick }: { t: Template; catalog: FlowCatalog; onPick: () => void }) {
+  const trig = catalog.triggers.find((x) => x.key === t.triggerKey);
+  const sends = t.steps.filter((s) => s.type === "send").length;
   return (
-    <article className={`${card} p-6 ${on ? "" : "opacity-90"}`}>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <span className="grid h-9 w-9 place-items-center rounded-full bg-secondary text-ink"><IconBolt size={18} /></span>
-        <h4 className="text-[20px] font-[460] tracking-[-0.3px] text-ink">{a.name}</h4>
-        <ChannelChip channel={a.channel} />
-        <span className="ml-auto flex items-center gap-3">
-          {editing && <AskConcierge label="Help me tune it" prompt={`Help me tune the "${a.name}" automation. I'm thinking: wait ${wait} hours, ${offer === "" ? "no offer" : `${offer} pts offer`}, message "${msg}". It has converted ${a.converted} of ${a.triggered}.`} />}
-          {!editing && <button onClick={() => setEditing(true)} className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[15px] text-ink hover:bg-secondary"><IconEdit size={16} />Edit</button>}
-          <button role="switch" aria-checked={on} aria-label={`${a.name} ${on ? "running" : "paused"}`} disabled={busy}
-            onClick={() => patch({ status: on ? "paused" : "running" })}
-            className="flex items-center gap-2 t-small text-muted">
-            <span className={`relative h-7 w-12 rounded-full transition-colors ${on ? "bg-primary" : "bg-secondary-active"}`}>
-              <span className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${on ? "left-6" : "left-1"}`} />
-            </span>
-            {on ? "Running" : "Paused"}
-          </button>
-        </span>
-      </div>
-
-      <div className="flex flex-col items-stretch gap-2 md:flex-row">
-        <Node step="When" title={a.trigger}><span className="t-label text-muted">Audience: {a.audience}</span></Node>
-        <Arrow />
-        <Node step="Wait" title={editing ? (
-          <label className="flex items-center gap-2"><input type="number" min={0} max={336} value={wait} onChange={(e) => setWait(Number(e.target.value))} className={`${field} w-20 tabular-nums`} aria-label="Wait hours" /> hours</label>
-        ) : a.waitHours === 0 ? "Right away" : `${a.waitHours} hours`} />
-        <Arrow />
-        <div className="flex min-w-0 flex-[2.2] flex-col gap-1.5 rounded-[22px] border border-hairline p-4">
-          <span className="flex items-center gap-1.5 t-label text-muted">Send · {CHANNEL[a.channel].label}</span>
-          {editing ? (
-            <textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} maxLength={320} className={field} aria-label="Message" />
-          ) : <p className="text-[15px] leading-[1.45] text-ink">{a.message}</p>}
-          {editing ? (
-            <label className="mt-1 flex items-center gap-2 t-small text-muted">Offer
-              <input type="number" step={100} min={0} value={offer} placeholder="none" onChange={(e) => setOffer(e.target.value)} className={`${field} w-28 tabular-nums`} aria-label="Offer points" /> pts
-            </label>
-          ) : a.offerPoints != null && <span className="mt-1 inline-flex w-fit rounded-full bg-secondary px-3 py-1 t-small text-ink">Offer: {a.offerPoints.toLocaleString()} pts</span>}
-        </div>
-        <Arrow />
-        <Node step="Results, last 30 days" tone="dark" title={<span className="t-mono text-[22px]">{usd(a.revenueUsd)}</span>}>
-          <span className="text-[13px] text-[#b8babc]">{a.triggered} triggered · {a.converted} booked</span>
-          <span className="mt-1 h-1.5 w-full rounded-full bg-white/20"><span className="block h-1.5 rounded-full bg-white" style={{ width: `${Math.min(100, rate * 3)}%` }} /></span>
-          <span className="text-[13px] text-[#b8babc]">{rate}% conversion</span>
-        </Node>
-      </div>
-
-      {!editing && (
-        <div className="mt-4 flex flex-col gap-3">
-          <p className="t-small text-muted">
-            <span className="font-medium text-ink">What the concierge did:</span>{" "}
-            {on ? `sent ${a.triggered} ${CHANNEL[a.channel].label} messages in the last 30 days; ${a.converted} people booked (${usd(a.revenueUsd)}).` : "nothing while paused. Turn it on and it runs by itself."}
-          </p>
-          {tweak && (
-            <div className={`flex flex-wrap items-center gap-3 rounded-[16px] p-3 pl-4 ${suggestedBox}`}>
-              <SuggestedTag />
-              <span className="min-w-0 flex-1 t-small text-ink">{tweak.text}</span>
-              <Button disabled={busy} onClick={() => void patch(tweak.patch)}>{tweak.cta}</Button>
-            </div>
-          )}
-        </div>
-      )}
-      {err && <p className="mt-3 t-small text-warning">{err}</p>}
-      {editing && (
-        <div className="mt-5 flex gap-2">
-          <Button size="lg" disabled={busy} onClick={save}>Save changes</Button>
-          <Button size="lg" variant="secondary" onClick={cancel}>Cancel</Button>
-        </div>
-      )}
-    </article>
+    <button onClick={onPick} className="flex flex-col gap-2 rounded-[22px] border border-hairline p-4 text-left transition-colors duration-200 hover:bg-secondary">
+      <span className="flex items-center gap-2">{trig && <SourceChip source={trig.source} />}<span className="t-label text-muted">{trig?.label}</span></span>
+      <span className="text-[16px] font-[460] text-ink">{t.name}</span>
+      <span className="t-small text-muted">{t.blurb}</span>
+      <span className="t-label text-muted">{t.steps.length} {t.steps.length === 1 ? "step" : "steps"} · {sends} {sends === 1 ? "message" : "messages"}</span>
+    </button>
   );
 }

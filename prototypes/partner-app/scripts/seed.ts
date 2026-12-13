@@ -141,7 +141,7 @@ const studios: StudioSeed[] = [
 ];
 
 const insStudio = db.prepare(`INSERT INTO studio VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,0.7)`);
-const insSession = db.prepare(`INSERT INTO class_session VALUES (?,?,?,?,?,?,?,?,?,?)`);
+const insSession = db.prepare(`INSERT INTO class_session (id, studio_id, title, category, starts_at, capacity, booked, cash_price, material_cost_per_seat, slot_key) VALUES (?,?,?,?,?,?,?,?,?,?)`);
 const insListing = db.prepare(`INSERT INTO listing VALUES (?,?,?,?,?,?,?,?,?)`);
 const insBooking = db.prepare(`INSERT INTO booking VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
 const insVisit = db.prepare(`INSERT INTO visit_history VALUES (?,?,?,?)`);
@@ -225,7 +225,8 @@ db.transaction(() => {
 
   // Past Open Seats drops over the last 30 days at every partner studio, so the
   // partner home has a 30-day revenue history. Simulated.
-  const insAuto = db.prepare(`INSERT INTO automation VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const insAuto = db.prepare(`INSERT INTO automation (id, studio_id, name, channel, trigger, wait_hours, message, offer_points, audience,
+    status, triggered, converted, revenue_usd, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   const partners = studios.filter((st) => st.partner);
   const tenders = ["points", "points", "biltCash", "card"] as const;
   for (const st of partners) {

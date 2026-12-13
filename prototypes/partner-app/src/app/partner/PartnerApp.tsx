@@ -14,6 +14,7 @@ import Marketing from "./tabs/Marketing";
 import Concierge, { ConciergeDrawer } from "./tabs/Concierge";
 import { AskConcierge, ConciergeProvider } from "./concierge-context";
 import OpenSeats from "./tabs/OpenSeats";
+import { ScheduleCard } from "./schedule-editor";
 import NeighborhoodOsUpsell from "./tabs/NeighborhoodOsUpsell";
 import Guests from "./tabs/Guests";
 
@@ -179,7 +180,7 @@ function HomeTab({ studioId, home, overview: o, q, hasNos, days, setDays }: {
       </section>
 
       {/* Suggestions: classes to add, move or pause next week */}
-      {hasNos ? <ScheduleIdeas studioId={studioId} q={q} /> : <ScheduleIdeasLocked studioId={studioId} q={q} />}
+      {hasNos ? <ScheduleIdeas studioId={studioId} q={q} /> : <><ScheduleIdeasLocked studioId={studioId} q={q} /><ScheduleCard studioId={studioId} /></>}
 
       {/* Overview chart + four metrics */}
       <section className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
@@ -221,7 +222,6 @@ function HomeTab({ studioId, home, overview: o, q, hasNos, days, setDays }: {
 function ScheduleIdeas({ studioId, q }: { studioId: string; q: string }) {
   const d = useInsights<{ suggestions: ScheduleSuggestion[] }>(studioId, "demand");
   if (!d) return <div className={`${card} h-[320px]`} aria-busy />;
-  if (d.suggestions.length === 0) return null;
   return (
     <NextWeekSchedule studioId={studioId} items={d.suggestions} more={
       <Link href={`/partner/demand${q}`} className="mt-4 inline-flex items-center gap-1 self-start t-small text-ink">

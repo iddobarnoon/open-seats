@@ -15,8 +15,8 @@ type Pt = readonly [number, number];
 
 const line = { stroke: INK, strokeWidth: 1.6, strokeLinejoin: "round", strokeLinecap: "round" } as const;
 
-/** A closed path through the points with each corner rounded off by up to `r`. */
-function rounded(points: readonly Pt[], r: number): string {
+/** A closed path through the points with each corner rounded off by up to `r` (one radius, or one per corner). */
+function rounded(points: readonly Pt[], r: number | readonly number[]): string {
   const n = points.length;
   const at = (i: number): Pt => points[((i % n) + n) % n] ?? points[0]!;
   const toward = (a: Pt, b: Pt, d: number): Pt => {
@@ -28,7 +28,8 @@ function rounded(points: readonly Pt[], r: number): string {
   let d = "";
   for (let i = 0; i < n; i++) {
     const p = at(i);
-    d += `${i === 0 ? "M" : "L"}${f(toward(p, at(i - 1), r))} Q${f(p)} ${f(toward(p, at(i + 1), r))} `;
+    const ri = typeof r === "number" ? r : (r[i] ?? 0);
+    d += `${i === 0 ? "M" : "L"}${f(toward(p, at(i - 1), ri))} Q${f(p)} ${f(toward(p, at(i + 1), ri))} `;
   }
   return `${d}Z`;
 }
@@ -51,15 +52,22 @@ function sideWalls(face: readonly Pt[], o: Pt): Pt[][] {
   return walls;
 }
 
-/** An extruded shape: rounded side walls first, then the rounded front face on top. */
-function Solid({ face, depth, r, fill, side, draw = false }: { face: readonly Pt[]; depth: Pt; r: number; fill: string; side: string; draw?: boolean }) {
+/**
+ * An extruded shape: rounded side walls first, then the rounded front face on top.
+ * With `sharpJoins`, corners where a side wall meets the front face stay sharp so the two join cleanly.
+ */
+function Solid({ face, depth, r, fill, side, draw = false, sharpJoins = false }: { face: readonly Pt[]; depth: Pt; r: number; fill: string; side: string; draw?: boolean; sharpJoins?: boolean }) {
   const drawAttr = draw ? { "data-draw": true } : {};
+  const walls = sideWalls(face, depth);
+  const joined = new Set(walls.flatMap((w) => [w[0], w[1]]));
+  const wallR = r * 0.6;
+  const faceRadii = face.map((p) => (sharpJoins && joined.has(p) ? 0 : r));
   return (
     <>
-      {sideWalls(face, depth).map((w, i) => (
-        <path key={i} d={rounded(w, r * 0.6)} fill={side} {...line} {...drawAttr} />
+      {walls.map((w, i) => (
+        <path key={i} d={rounded(w, sharpJoins ? [0, 0, wallR, wallR] : wallR)} fill={side} {...line} {...drawAttr} />
       ))}
-      <path d={rounded(face, r)} fill={fill} {...line} {...drawAttr} />
+      <path d={rounded(face, faceRadii)} fill={fill} {...line} {...drawAttr} />
     </>
   );
 }
@@ -71,7 +79,7 @@ const HOUSE_FRONT: Pt[] = [[110, 250], [110, 160], [170, 112], [230, 160], [230,
 function HouseShape() {
   return (
     <>
-      <Solid face={HOUSE_FRONT} depth={[18, -12]} r={10} fill="#ffffff" side={BLUE_TINT} draw />
+      <Solid face={HOUSE_FRONT} depth={[18, -12]} r={10} fill="#ffffff" side={BLUE_TINT} draw sharpJoins />
       <rect data-draw x={158} y={206} width={24} height={44} rx={9} fill="#cdeaff" {...line} />
       <rect data-draw x={123} y={175} width={22} height={22} rx={7} fill="#ffffff" {...line} />
       <rect data-draw x={195} y={175} width={22} height={22} rx={7} fill="#ffffff" {...line} />

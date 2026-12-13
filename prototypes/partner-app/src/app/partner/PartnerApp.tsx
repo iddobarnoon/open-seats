@@ -40,11 +40,10 @@ type Home = {
   expiringBiltCashUsd: number; recommendations: Rec[]; sms: Sms[]; claudeEnabled: boolean; overview: Overview | null;
 };
 const OS = "Open Seats", NOS = "Neighborhood OS";
-// The three demo stories, one seeded studio each. A merchant never picks their tier, so these sit in one quiet
+// The demo stories, one seeded studio each. A merchant never picks their tier, so these sit in one quiet
 // "Demo" dropdown at the top right instead of tabs (2026-12-13 review).
 const STORIES = [
   { id: "studio_kitchen", label: "New to Open Seats" },
-  { id: "studio_inkpress", label: "Open Seats" },
   { id: "studio_kiln", label: "Open Seats + Neighborhood OS" },
 ];
 import type { Tab, PartnerProps } from "../../integration/client.d.ts";
@@ -107,9 +106,10 @@ export default function PartnerApp({ studioId, tab, focus }: PartnerProps) {
 
   const picker = (
     <PillSelect label="Demo view" value={studioId} onChange={(v) => router.push(`${PATH[tab]}?studio=${v}`)} className="max-w-[300px]" menuWidth={280}
+      renderValue={(option) => option?.label ?? current?.name}
       options={[
         ...STORIES.map((st) => ({ value: st.id, label: `Demo: ${st.label}`, group: "Demo stories" })),
-        ...studios.filter((s) => !STORIES.some((st) => st.id === s.id)).map((s) => ({ value: s.id, label: s.name, group: "Other studios" })),
+        ...studios.filter((s) => s.id !== "studio_inkpress" && !STORIES.some((st) => st.id === s.id)).map((s) => ({ value: s.id, label: s.name, group: "Other studios" })),
       ]} />
   );
 

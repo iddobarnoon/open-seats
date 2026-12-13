@@ -72,11 +72,11 @@ export function forecastSession(s: Session, history: Session[], now = new Date()
   // top reason, in plain text
   let reason: string;
   if (histFill != null && histFill < FILL_THRESHOLD) {
-    reason = `This slot has averaged ${Math.round(histFill * 100)}% full over the last ${past.length} weeks`;
+    reason = `Usually only ${Math.round(histFill * 100)}% full`;
   } else if (pace < FILL_THRESHOLD) {
-    reason = `Bookings are behind pace: ${s.booked} of ${s.capacity} seats with ${Math.max(1, Math.round(days * 24))} hours to go`;
+    reason = `Only ${s.booked} of ${s.capacity} booked so far`;
   } else {
-    reason = `On pace: ${s.booked} of ${s.capacity} booked, similar slots usually fill`;
+    reason = `On pace: ${s.booked} of ${s.capacity} booked`;
   }
   return { fill: Math.round(fill * 100) / 100, histFill, histWeeks: past.length, pace, reason };
 }
@@ -138,7 +138,7 @@ export function computeRecommendations(studio: Studio, now = new Date()): Draft[
     drafts.push({
       type: "fill",
       topReason: f.reason,
-      template: `${when} ${shortTitle(s.title)} class is forecast at ${Math.round(f.fill * 100)}%. Post ${seats} seats at ${pts(price)}? Est. +${usd(impact)}.`,
+      template: `Post ${seats} seats in ${when.replace(/^(Tonight|Tomorrow|Today)/, (m) => m.toLowerCase() + "'s")} ${shortTitle(s.title)} class at ${pts(price)}?`,
       smsText: `Open Seats: ${seats} open seats in your ${shortTitle(s.title)} class, ${when.replace(/^(Tonight|Tomorrow|Today)/, (m) => m.toLowerCase())} (forecast ${Math.round(f.fill * 100)}% full). Post to nearby Bilt members at ${price.toLocaleString()} pts (${usd(priceUsd)} each)? Reply YES, EDIT <seats> <pts>, or SKIP.`,
       estimatedImpactUsd: impact,
       targetSessionId: s.id,
@@ -187,8 +187,8 @@ export function computeRecommendations(studio: Studio, now = new Date()): Draft[
     const slot = `${DAY_NAMES[gap.dayOfWeek]} ${hourLabel(gap.hour)}`;
     drafts.push({
       type: "create",
-      topReason: `${gap.memberCount} members near you travel ${gap.avgTravelMiles} mi on average for ${gap.category} around ${slot}; no studio within a mile offers it then`,
-      template: `Members near you travel ${gap.avgTravelMiles}+ miles for evening ${gap.category}. Nobody nearby offers it. Add a ${slot} class? Est. +${usd(impact)} per class.`,
+      topReason: `${gap.memberCount} members nearby want it; no one offers it`,
+      template: `Add a ${slot} ${gap.category} class?`,
       smsText: `Open Seats: ${gap.memberCount}+ Bilt members near you travel ${gap.avgTravelMiles} mi for ${gap.category} on ${DAY_NAMES[gap.dayOfWeek]}s around ${hourLabel(gap.hour)} and nobody nearby offers it. Add a ${slot} ${gap.category} class with ${introSeats} intro seats at ${price.toLocaleString()} pts? Reply YES, EDIT <seats> <pts>, or SKIP.`,
       estimatedImpactUsd: impact,
       targetSessionId: null,
@@ -240,8 +240,8 @@ export function computeRecommendations(studio: Studio, now = new Date()): Draft[
       const impact = Math.round((projected - cand.avg) * cand.sample.capacity * cand.sample.cashPrice);
       drafts.push({
         type: "shift",
-        topReason: `${cand.sample.title} has been under half full for ${cand.weeks} straight weeks (avg ${Math.round(cand.avg * 100)}%); ${target.memberCount} nearby members are looking for ${studio.category} ${to}`,
-        template: `Your ${from} ${shortTitle(cand.sample.title)} class has been under half full for ${cand.weeks} weeks. Move it to ${to}, when nearby demand peaks. Est. +${usd(impact)}/week.`,
+        topReason: `Under half full for ${cand.weeks} weeks; ${target.memberCount} members nearby want that time`,
+        template: `Move your ${from} ${shortTitle(cand.sample.title)} class to ${to}?`,
         smsText: `Open Seats: your ${from} ${shortTitle(cand.sample.title)} class has been under half full for ${cand.weeks} weeks. Nearby demand peaks ${to}. Move it there? Reply YES or SKIP.`,
         estimatedImpactUsd: impact,
         targetSessionId: cand.sample.id,

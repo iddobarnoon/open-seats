@@ -50,10 +50,10 @@ export async function phraseRecommendations(
   const schema = z.object({ cards: z.array(z.object({ index: z.number().int(), text: z.string() })) });
   const out = await parse(
     schema,
-    "You write recommendation cards for a busy independent studio owner. Each card is one or two short sentences, " +
-      "plain and specific, like a text from a sharp operations friend. Use exactly the numbers given (times, " +
-      "percentages, seats, points, dollars); never invent a number, member, or fact. End with the question the owner " +
-      "answers (approve or not). No exclamation marks, no emoji.",
+    "You write the headline of a recommendation card for a busy independent studio owner: one short question, " +
+      "under 14 words, that names the action (e.g. \"Post 4 seats in tomorrow's 7pm wheel class at 2,800 pts?\"). " +
+      "The card already shows the estimate and the reason, so leave both out. Use exactly the numbers given; never " +
+      "invent a number or fact. No exclamation marks, no emoji.",
     `Studio: ${studio.name} (${studio.category}).\n\n` +
       drafts.map((d, i) => `#${i} type=${d.type}\nfacts: ${d.topReason}\ndraft: ${d.template}\ndata: ${JSON.stringify(d.payload)}`).join("\n\n") +
       `\n\nReturn one card per #index.`,

@@ -33,7 +33,6 @@ type Home = {
 };
 export type Tab = "home" | "reports" | "crm" | "marketing" | "concierge";
 
-const TYPE_LABEL = { fill: "Fill", create: "Create", shift: "Shift" } as const;
 const PATH: Record<Tab, string> = { home: "/partner", reports: "/partner/reports", crm: "/partner/crm", marketing: "/partner/marketing", concierge: "/partner/concierge" };
 
 export default function PartnerApp({ studioId, tab }: { studioId: string; tab: Tab }) {
@@ -185,7 +184,6 @@ function HomeTab({ home, overview: o, reload, category, q }: { home: Home; overv
           </div>
         )}
         <Link href={`/partner/concierge${q}`} className="t-small text-ink underline underline-offset-4">Or ask the concierge to approve, skip or edit</Link>
-        <p className="t-small text-muted">Forecasts and rules run in code; {home.claudeEnabled ? "Claude writes the wording." : "template wording (no ANTHROPIC_API_KEY set)."}</p>
       </section>
 
       <Link href={`/partner/reports${q}`} className={`lift flex items-center justify-between ${card} p-6`}>
@@ -219,13 +217,16 @@ function RecCard({ rec, onDone, compact }: { rec: Rec; onDone: () => void; compa
   const field = "h-11 rounded-full border border-hairline bg-surface px-4 text-[16px] tabular-nums text-ink outline-none";
   return (
     <article className={compact ? "rounded-[24px] bg-secondary p-5" : `lift ${card} p-7`}>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <span className={`inline-flex h-8 items-center rounded-full px-3.5 text-[14px] font-[460] ${rec.type === "fill" ? "bg-primary text-on-primary" : "bg-secondary text-ink"}`}>{TYPE_LABEL[rec.type]}</span>
-        <span className="t-small text-muted">Est. +{usd(rec.estimatedImpactUsd)}{rec.phrasedBy === "claude" ? " · worded by Claude" : ""}</span>
-        {!pending && <span className="ml-auto"><Badge tone="positive">{rec.status}{rec.decidedVia === "sms" ? " by text" : rec.decidedVia === "chat" ? " in chat" : ""}</Badge></span>}
+      <div className="flex items-start gap-3">
+        <h3 className="flex-1 text-[20px] font-[460] leading-[1.35] tracking-[-0.3px] text-ink">{rec.reasoning}</h3>
+        {!pending && <Badge tone="positive">{rec.status}{rec.decidedVia === "sms" ? " by text" : rec.decidedVia === "chat" ? " in chat" : ""}</Badge>}
       </div>
-      <h3 className="text-[20px] font-[460] leading-[1.35] tracking-[-0.3px] text-ink">{rec.reasoning}</h3>
-      <p className="t-blurb mt-3 text-muted">Why: {rec.topReason}.</p>
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="inline-flex h-8 items-center rounded-full bg-[#e8f5ee] px-3 text-[15px] tabular-nums text-positive">
+          +{usd(rec.estimatedImpactUsd)}{rec.type === "create" ? " a class" : rec.type === "shift" ? " a week" : ""}
+        </span>
+        <span className="t-body text-muted">{rec.topReason}</span>
+      </div>
 
       {editing && pending && (
         <div className={`mt-5 grid grid-cols-2 gap-4 rounded-[24px] p-5 ${compact ? "bg-surface" : "bg-secondary"}`}>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { GroundShadow, Sparkle } from "@/components/Art";
+import { Coin, GroundShadow, Sparkle } from "@/components/Art";
 import { LineHouse, LineKey } from "@/components/LineArt";
 import { gsap, useGSAP } from "@/lib/gsap";
 
@@ -79,31 +79,34 @@ export default function RentDay({ name, rent, onContinue }: { name: string; rent
         </div>
 
         {/* Rewards */}
-        <div data-token className="absolute top-[8%] right-[19%]">
+        <div data-token className="absolute top-[30%] right-[27%]">
           <span className="flex rotate-[6deg] items-center gap-2 rounded-full border-[1.6px] border-ink bg-white py-2 pr-4 pl-2 text-[18px] font-semibold text-ink shadow-[0_10px_30px_rgba(95,182,245,0.25)]">
             <span className="rounded-full border-[1.6px] border-ink bg-blue px-2.5 py-0.5 text-[16px]">2x</span>
             points today
           </span>
         </div>
-        <div data-token className="absolute top-[38%] left-[20%]">
-          <span className="flex -rotate-6 items-center gap-2 rounded-full border-[1.6px] border-ink bg-white py-1.5 pr-4 pl-1.5 text-[16px] font-medium text-ink shadow-[0_10px_30px_rgba(95,182,245,0.25)]">
-            <span className="grid size-6 place-items-center rounded-full border-[1.6px] border-ink bg-blue">
+        <div data-token className="absolute top-[53%] left-[28%]">
+          <span className="flex -rotate-6 items-center gap-2 rounded-full bg-accent-soft py-1.5 pr-4 pl-1.5 text-[16px] font-medium text-[#1f8a52] shadow-[0_10px_24px_rgba(63,194,124,0.25)]">
+            <span className="grid size-6 place-items-center rounded-full bg-accent">
               <svg viewBox="0 0 12 12" className="w-3" aria-hidden="true">
-                <path d="M2.5 6.2 L5 8.5 L9.5 3.5" fill="none" stroke="#0a0a0b" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M2.5 6.2 L5 8.5 L9.5 3.5" fill="none" stroke="#ffffff" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </span>
             Rent paid
           </span>
         </div>
-        <div data-token className="absolute top-[44%] right-[21%] w-[120px]">
+        <div data-token className="absolute top-[57%] right-[26%] w-[112px]">
           <LineKey className="w-full -rotate-[18deg]" />
+        </div>
+        <div data-token className="absolute top-[30%] left-[31%] w-[66px]">
+          <Coin className="w-full -rotate-12 drop-shadow-[0_10px_14px_rgba(224,167,58,0.35)]" />
         </div>
 
         {/* Soft sparkles, the same as the Open Seats screen */}
-        <span data-token className="absolute top-[6%] left-[30%] w-7"><Sparkle color="#99d5ff" className="w-full" /></span>
-        <span data-token className="absolute top-[24%] right-[11%] w-6"><Sparkle color="#c9b8ff" className="w-full" /></span>
-        <span data-token className="absolute top-[64%] left-[17%] w-5"><Sparkle color="#5fb6f5" className="w-full" /></span>
-        <span data-token className="absolute top-[0%] left-[54%] w-4"><Sparkle color="#5fb6f5" className="w-full" /></span>
+        <span data-token className="absolute top-[20%] left-[40%] w-7"><Sparkle color="#99d5ff" className="w-full" /></span>
+        <span data-token className="absolute top-[44%] right-[21%] w-6"><Sparkle color="#c9b8ff" className="w-full" /></span>
+        <span data-token className="absolute top-[72%] left-[25%] w-5"><Sparkle color="#5fb6f5" className="w-full" /></span>
+        <span data-token className="absolute top-[14%] left-[57%] w-4"><Sparkle color="#5fb6f5" className="w-full" /></span>
       </div>
 
       <div data-cta className="mt-auto w-full max-w-[400px] pt-6">

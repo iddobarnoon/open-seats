@@ -43,10 +43,12 @@ const spread = (id: string): [number, number] => {
   return [Math.sin(a) * r, Math.cos(a) * r * 1.3]
 }
 
+const placeKey = (l: Listing): string => `${l.merchantName}|${l.neighborhood}`
 export const pinFor = (l: Listing): Coordinates | null => {
   const c = coordsFor(l.neighborhood)
   if (!c) return null
-  const [dy, dx] = spread(l.id)
+  // A studio has one place: every session there shares its spot (the markers fan out on the map).
+  const [dy, dx] = spread(placeKey(l))
   return [c[0] + dy, c[1] + dx]
 }
 
@@ -99,7 +101,9 @@ const fitPadding = (box: HTMLElement): number => Math.max(24, Math.min(70, Math.
 
 const ZOOMED = 13.3
 
-const priceLabel = (l: Listing) => l.openSeatPriceCents ? dollars(l.openSeatPriceCents).replace(/\.00$/, "") : "Free"
+const PIN_GAP = 30
+const CHIP_GAP = 104
+const priceLabel = (l: Listing) => l.pointsPrice > 0 ? points(l.pointsPrice) : l.openSeatPriceCents ? dollars(l.openSeatPriceCents).replace(/\.00$/, "") : "Free"
 
 export function PinMap({ listings, origin, me, home, activeId, focusId, onPick, onHover }: {
   listings: readonly Listing[]; origin: Coordinates | null; me: Coordinates | null; home: Coordinates | null; activeId: string | null; focusId: string | null
@@ -107,7 +111,8 @@ export function PinMap({ listings, origin, me, home, activeId, focusId, onPick, 
 }) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
-  const pins = useRef(new globalThis.Map<string, { marker: maplibregl.Marker; node: HTMLElement }>())
+  const zoomedRef = useRef(false)
+  const pins = useRef(new globalThis.Map<string, { marker: maplibregl.Marker; node: HTMLElement; slot: number }>())
   const meMarker = useRef<maplibregl.Marker | null>(null)
   const homeMarker = useRef<maplibregl.Marker | null>(null)
   const fitted = useRef("")
@@ -151,6 +156,10 @@ export function PinMap({ listings, origin, me, home, activeId, focusId, onPick, 
     for (const { marker } of pins.current.values()) marker.remove()
     pins.current.clear()
     const bounds = new maplibregl.LngLatBounds()
+    // Sessions at the same studio sit side by side: slot is this one's place in that row, centered on 0.
+    const sharing = new globalThis.Map<string, number>()
+    const seen = new globalThis.Map<string, number>()
+    for (const l of listings) sharing.set(placeKey(l), (sharing.get(placeKey(l)) ?? 0) + 1)
     for (const l of listings) {
       const at = pinFor(l)
       if (!at) continue
@@ -165,8 +174,11 @@ export function PinMap({ listings, origin, me, home, activeId, focusId, onPick, 
       node.addEventListener("click", e => { e.stopPropagation(); onPick(l.id) })
       node.addEventListener("mouseenter", () => onHover(l.id))
       node.addEventListener("mouseleave", () => onHover(null))
-      const marker = new maplibregl.Marker({ element: node, anchor: "bottom" }).setLngLat(lngLat(at)).addTo(m)
-      pins.current.set(l.id, { marker, node })
+      const nth = seen.get(placeKey(l)) ?? 0
+      seen.set(placeKey(l), nth + 1)
+      const slot = nth - ((sharing.get(placeKey(l)) ?? 1) - 1) / 2
+      const marker = new maplibregl.Marker({ element: node, anchor: "bottom", offset: [slot * (zoomedRef.current ? CHIP_GAP : PIN_GAP), 0] }).setLngLat(lngLat(at)).addTo(m)
+      pins.current.set(l.id, { marker, node, slot })
     }
     const key = JSON.stringify([origin, listings.map(l => l.id).sort()])
     if (key !== fitted.current && !bounds.isEmpty()) {
@@ -220,6 +232,13 @@ export function PinMap({ listings, origin, me, home, activeId, focusId, onPick, 
     m.flyTo({ center: lngLat(me), zoom: Math.max(m.getZoom(), 14), duration: 800 })
   }, [me])
 
+  // Price chips (zoomed in) are wider than teardrop pins, so neighbors need more room.
+  const zoomed = zoom >= ZOOMED
+  zoomedRef.current = zoomed
+  useEffect(() => {
+    for (const { marker, slot } of pins.current.values()) marker.setOffset([slot * (zoomed ? CHIP_GAP : PIN_GAP), 0])
+  }, [zoomed])
+
   return <div data-zoom={zoom.toFixed(1)} className={`size-full ${zoom >= ZOOMED ? "os-map-zoomed" : ""}`}><div ref={el} className="size-full" /></div>
 }
 
@@ -268,10 +287,14 @@ export function MapSplit({ listings, origin, me, home, onLocate, onBook }: {
   const [picked, setPicked] = useState<string | null>(null)
   const [locating, setLocating] = useState<string | null>(null)
   const active = hover ?? picked
+  // Clicking a pin highlights its row and opens that session's details and booking.
+  const open = useRef<(id: string) => void>(() => {})
+  open.current = id => { const l = listings.find(x => x.id === id); if (l) onBook(l) }
   const onPick = useRef((id: string | null) => {
     setPicked(id)
     if (!id) return
     document.getElementById(`map-row-${id}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+    open.current(id)
   }).current
   const onHover = useRef((id: string | null) => setHover(id)).current
   const offMap = listings.filter(l => !pinFor(l)).length

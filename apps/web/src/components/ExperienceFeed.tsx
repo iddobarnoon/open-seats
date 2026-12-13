@@ -9,7 +9,7 @@ import { keys } from "../api/queries.ts"
 import type { Member, MeView } from "../api/types.ts"
 import { Notice } from "../shared.tsx"
 import { useNow } from "../lib/clock.ts"
-import { coordsFor, coverImage, matchesInterests, fitsSchedule, milesFrom, type Coordinates } from "../lib/discovery.ts"
+import { coordsFor, coverImage, matchesInterests, matchesSearch, fitsSchedule, milesFrom, type Coordinates } from "../lib/discovery.ts"
 import { formatWhen, toMillis, dayLabel } from "../lib/time.ts"
 import { points, dollars, seatsLeft } from "../lib/format.ts"
 import { ratingFor } from "../lib/demo.ts"
@@ -187,9 +187,7 @@ export function ExperienceFeed({ listings, near, place, radius, query = "", onCl
   const origin = place.coords ?? coordsFor(place.short)
   const distance = (l: Listing) => milesFrom(place.coords ?? place.short,l.neighborhood)
   const q = query.trim().toLowerCase()
-  const words = q.split(/\s+/).filter(Boolean)
-  const searchable = (l: Listing) => `${l.title} ${l.merchantName} ${l.neighborhood} ${l.category} ${l.description} ${l.tags.join(" ")}`.toLowerCase()
-  const pool = listings.filter(l => toMillis(l.startsAt) > now && distance(l) <= radius && (!active || active.match(l,now,zone)) && matchesFilters(l, filters, now, zone) && words.every(w => searchable(l).includes(w)))
+  const pool = listings.filter(l => toMillis(l.startsAt) > now && distance(l) <= radius && (!active || active.match(l,now,zone)) && matchesFilters(l, filters, now, zone) && matchesSearch(l, q))
   const score = (l: Listing) => {
     const prefs = member?.preferences
     if (prefs?.less && matchesInterests(l, prefs.less)) return -1
@@ -258,9 +256,9 @@ export function ExperienceFeed({ listings, near, place, radius, query = "", onCl
       {pool.length === 0 ? (
         <div className="mt-16 flex flex-col items-center text-center">
           <p className="text-[17px] font-medium">Nothing matches right now</p>
-          <p className="mt-1 max-w-[340px] text-[14px] text-[#6b6b6b]">Try another day, a wider area, or fewer filters. New seats open up all the time.</p>
+          <p className="mt-1 max-w-[340px] text-[14px] text-[#6b6b6b]">{q ? `Nothing matches “${query.trim()}”. Check the spelling, or try an activity like pottery or pilates.` : "Try another day, a wider area, or fewer filters. New seats open up all the time."}</p>
           {(filters.activities.length > 0 || filters.times.length > 0 || filters.day !== null || q) && (
-            <button onClick={() => { setFilters(NO_FILTERS); onClearQuery?.() }} className="mt-5 h-10 rounded-full border border-[#2f6aa3] px-5 text-[14px] font-medium text-[#2f6aa3] hover:bg-[#f0f7fe]">Clear filters</button>
+            <button onClick={() => { setFilters(NO_FILTERS); onClearQuery?.() }} className="mt-5 h-10 rounded-full border border-[#000a14] px-5 text-[14px] font-medium text-[#000a14] hover:bg-[#f5f5f5]">{!q ? "Clear filters" : filters.activities.length === 0 && filters.times.length === 0 && filters.day === null ? "Clear search" : "Clear search and filters"}</button>
           )}
         </div>
       ) : results && mapOn ? (

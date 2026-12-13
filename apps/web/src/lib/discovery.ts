@@ -63,3 +63,16 @@ export function milesFrom(origin: string | Coordinates, neighborhood: string) {
   if (!start || !end) return Infinity
   return Math.hypot((start[0] - end[0]) * 69, (start[1] - end[1]) * 52.3)
 }
+
+/* Text search over listings. Every word typed must start a word in the title, studio, neighborhood,
+   category or tags ("pot" finds Pottery; "hi" does not find "tufting" through "this" in a description).
+   Words of four letters or more may also start a word in the description. */
+const wordsOf = (text: string): string[] => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+
+export const matchesSearch = (listing: Listing, query: string): boolean => {
+  const asked = wordsOf(query)
+  if (asked.length === 0) return true
+  const names = wordsOf(`${listing.title} ${listing.merchantName} ${listing.neighborhood} ${listing.category} ${listing.tags.join(" ")}`)
+  const detail = wordsOf(listing.description)
+  return asked.every(word => names.some(name => name.startsWith(word)) || (word.length >= 4 && detail.some(d => d.startsWith(word))))
+}

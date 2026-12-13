@@ -156,7 +156,9 @@ button:disabled { cursor: default; }
 .os-mapchip::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px; background: inherit; transform: translateX(-50%) rotate(45deg); border-radius: 0 0 2px 0; box-shadow: 2px 2px 3px rgba(0,10,20,.12); }
 .os-mapchip-icon { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; }
 .os-map-zoomed .os-mappin:not(.os-mappin-home) .os-mappin-body { display: none; }
-.os-mappin-home { cursor: default; pointer-events: none; }
+.os-mappin-home { cursor: default; pointer-events: none; z-index: 0; }
+.os-mappin:not(.os-mappin-home) { z-index: 1; }
+.os-mappin:not(.os-mappin-home):hover, .os-mappin-on { z-index: 3; }
 .os-map-zoomed .os-mapchip { display: inline-flex; }
 .os-mappin:hover .os-mapchip, .os-mappin-on .os-mapchip { background: #000a14; color: #fff; transform: scale(1.06); }
 .os-me { display: block; width: 16px; height: 16px; border-radius: 999px; background: #5aa2e6; box-shadow: 0 0 0 3px #fff, 0 0 0 10px rgba(90,162,230,.2); }

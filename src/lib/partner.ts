@@ -180,7 +180,21 @@ export function results(studioId: string) {
   const before = weeklyFill(studioId);
   // "after": this week's upcoming and recent classes that got an Open Seats listing, fill including Open Seats bookings
   const withListing = lst.map((l) => ({ title: l.session.title, startsAt: l.session.startsAt, fillPct: Math.round((l.session.booked / l.session.capacity) * 100), seatsFilled: l.seatsPosted - l.seats, seatsPosted: l.seatsPosted }));
+  // Before/after for the slot that got the most recent listing: same class, week over week.
+  let slot: { title: string; weeks: { label: string; fillPct: number }[]; currentPct: number; projectedPct: number } | null = null;
+  const focus = lst[0];
+  if (focus) {
+    const hist = db.select().from(classSessions).where(eq(classSessions.slotKey, focus.session.slotKey)).all()
+      .filter((x) => x.startsAt < focus.session.startsAt).sort((a, b) => a.startsAt.localeCompare(b.startsAt)).slice(-6);
+    slot = {
+      title: focus.session.title,
+      weeks: hist.map((x) => ({ label: new Date(x.startsAt).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" }), fillPct: Math.round((x.booked / x.capacity) * 100) })),
+      currentPct: Math.round((focus.session.booked / focus.session.capacity) * 100),
+      projectedPct: Math.round((Math.min(focus.session.capacity, focus.session.booked + focus.seats) / focus.session.capacity) * 100),
+    };
+  }
   return {
+    slot,
     week: {
       seatsFilled: week.length,
       revenueUsd: Math.round(week.reduce((a, b) => a + b.pricePaid, 0) * 100) / 100,

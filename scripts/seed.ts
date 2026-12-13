@@ -167,6 +167,18 @@ db.transaction(() => {
     }
   }
 
+  // Listings other partner studios approved earlier this week, so the member
+  // agent has a few options before the demo approval adds Kiln's seats.
+  const preApproved: [string, string, number, number][] = [
+    ["studio_forge", "Sunday Mobility", 3, 1800],
+    ["studio_inkpress", "Intro to Screen Printing", 3, 4500],
+  ];
+  for (const [sid, title, seats, price] of preApproved) {
+    const cs = db.prepare(`SELECT id, starts_at FROM class_session WHERE studio_id=? AND title=? AND starts_at > ?
+      ORDER BY starts_at LIMIT 1`).get(sid, title, now.toISOString()) as { id: string; starts_at: string } | undefined;
+    if (cs) insListing.run(id("lst"), cs.id, seats, seats, price, cs.starts_at, "live", null, new Date(now.getTime() - 2 * 86400000).toISOString());
+  }
+
   // Aggregated demand signals (simulated). Each row is a count of nearby
   // members, never an individual. A few rows are under 10 members on purpose:
   // the privacy filter must drop them.

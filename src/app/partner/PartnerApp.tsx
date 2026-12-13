@@ -254,6 +254,7 @@ type ResultsData = {
   latest: { pricePaid: number; isNewCustomer: boolean; paidWith: string; createdAt: string; mode: string } | null;
   fillBefore: { weekStart: string; fillPct: number }[];
   listings: { title: string; startsAt: string; fillPct: number; seatsFilled: number; seatsPosted: number }[];
+  slot: { title: string; weeks: { label: string; fillPct: number }[]; currentPct: number; projectedPct: number } | null;
 };
 
 function Results({ studioId }: { studioId: string }) {
@@ -296,41 +297,51 @@ function Results({ studioId }: { studioId: string }) {
           <h3 className="t-h3">Fill rate, before and after Open Seats</h3>
           <Simulated what="Seeded history" />
         </div>
-        <FillChart before={d.fillBefore} after={d.listings} avgBefore={avgBefore} />
+        {d.slot ? <FillChart slot={d.slot} /> : <p className="t-small text-muted">Post seats to see before and after for that class. Studio-wide weekly fill averaged {avgBefore}% over the last 6 weeks.</p>}
       </Card>
     </div>
   );
 }
 
-function FillChart({ before, after, avgBefore }: { before: ResultsData["fillBefore"]; after: ResultsData["listings"]; avgBefore: number }) {
+function FillChart({ slot }: { slot: NonNullable<ResultsData["slot"]> }) {
   const bars = [
-    ...before.map((b) => ({ label: new Date(b.weekStart).toLocaleDateString("en-US", { month: "short", day: "numeric" }), pct: b.fillPct, kind: "before" as const })),
-    ...after.slice(0, 4).map((a) => ({ label: a.title.split(" ").slice(0, 2).join(" "), pct: a.fillPct, kind: "after" as const })),
+    ...slot.weeks.map((w) => ({ label: w.label, pct: w.fillPct, kind: "before" as const })),
+    { label: "This week", pct: slot.currentPct, kind: "after" as const },
   ];
-  const H = 180, W = 64;
+  const avg = slot.weeks.length ? Math.round(slot.weeks.reduce((a, w) => a + w.fillPct, 0) / slot.weeks.length) : 0;
+  const H = 180, W = 72;
+  const y = (p: number) => H - (p / 100) * H + 8;
   return (
     <div>
-      <svg viewBox={`0 0 ${bars.length * W + 40} ${H + 40}`} className="w-full" role="img" aria-label="Weekly fill rate before Open Seats and fill rate of classes with Open Seats listings">
+      <p className="mb-3 t-small text-muted">{slot.title}: same weekly class, before Open Seats and this week with Open Seats seats posted.</p>
+      <svg viewBox={`0 0 ${bars.length * W + 48} ${H + 40}`} className="w-full max-w-3xl" role="img" aria-label={`${slot.title} fill rate by week`}>
         {[0, 50, 100].map((g) => (
           <g key={g}>
-            <line x1={32} x2={bars.length * W + 40} y1={H - (g / 100) * H + 8} y2={H - (g / 100) * H + 8} stroke="rgba(0,0,0,0.08)" />
-            <text x={0} y={H - (g / 100) * H + 12} fontSize={11} fill="#6b6f73">{g}%</text>
+            <line x1={32} x2={bars.length * W + 48} y1={y(g)} y2={y(g)} stroke="rgba(0,0,0,0.08)" />
+            <text x={0} y={y(g) + 4} fontSize={11} fill="#6b6f73">{g}%</text>
           </g>
         ))}
         {bars.map((b, i) => {
-          const h = (b.pct / 100) * H;
+          const x = 40 + i * W, w = W - 24;
+          const last = b.kind === "after";
           return (
             <g key={i}>
-              <rect x={40 + i * W} y={H - h + 8} width={W - 20} height={h} rx={8} fill={b.kind === "after" ? "#202223" : "#c9ced3"} />
-              <text x={40 + i * W + (W - 20) / 2} y={H - h + 2} fontSize={11} textAnchor="middle" fill="#202223">{b.pct}%</text>
-              <text x={40 + i * W + (W - 20) / 2} y={H + 26} fontSize={10} textAnchor="middle" fill="#6b6f73">{b.label}</text>
+              {last && slot.projectedPct > b.pct && (
+                <rect x={x} y={y(slot.projectedPct)} width={w} height={y(b.pct) - y(slot.projectedPct)} rx={8} fill="none" stroke="#202223" strokeDasharray="4 3" />
+              )}
+              <rect x={x} y={y(b.pct)} width={w} height={H + 8 - y(b.pct)} rx={8} fill={last ? "#202223" : "#c9ced3"} />
+              <text x={x + w / 2} y={(last ? Math.min(y(b.pct), y(slot.projectedPct)) : y(b.pct)) - 6} fontSize={11} textAnchor="middle" fill="#202223">
+                {last && slot.projectedPct > b.pct ? `${b.pct}% → ${slot.projectedPct}%` : `${b.pct}%`}
+              </text>
+              <text x={x + w / 2} y={H + 26} fontSize={10} textAnchor="middle" fill="#6b6f73">{b.label}</text>
             </g>
           );
         })}
       </svg>
-      <div className="mt-2 flex gap-4 t-label text-muted">
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#c9ced3]" />Weekly fill before (avg {avgBefore}%)</span>
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-primary" />Classes with Open Seats listings (current fill)</span>
+      <div className="mt-2 flex flex-wrap gap-4 t-label text-muted">
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#c9ced3]" />Before (avg {avg}%)</span>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-primary" />Booked now</span>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm border border-dashed border-primary" />If all posted seats fill</span>
       </div>
     </div>
   );

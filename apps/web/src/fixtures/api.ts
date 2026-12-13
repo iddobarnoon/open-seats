@@ -1,3 +1,4 @@
+import { cheaperAlternatives, cheaperRequest } from "@open-seats/domain/Alternatives"
 import { BILT_CASH_PROMPT, cashSuggestions, connectForCash } from "@open-seats/domain/BiltCash"
 import {
   ActivityId,
@@ -629,6 +630,11 @@ const chat = (messages: ReadonlyArray<ChatMessage>): ConciergeReply => {
   const text = last?.content.toLowerCase() ?? ""
   const now = nowMs()
   const state = getState()
+  const cheaper = cheaperRequest(last?.content ?? "")
+  if (cheaper) {
+    const selected = state.listings.find(l => l.id === cheaper.id)
+    return cheaperAlternatives(selected, feed({}), state.member.preferences?.partySize ?? 1)
+  }
   if (last?.content.trim() === BILT_CASH_PROMPT) {
     if (!state.bilt.connected) return connectForCash
     const balance = state.profile?.biltCashCents ?? null

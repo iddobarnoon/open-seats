@@ -1,6 +1,7 @@
 import { DateTime } from "effect"
 import type { ConciergeReply } from "./Api.ts"
 import type { Listing } from "./Listing.ts"
+import { formatDollars } from "./Pricing.ts"
 
 export const BILT_CASH_PROMPT = "Use my Bilt Cash before it expires"
 
@@ -10,8 +11,6 @@ export const cashNotice = (reply: string): ConciergeReply => ({
 })
 
 export const connectForCash = cashNotice("Connect Bilt on the Account page so I can check your Bilt Cash balance.")
-
-const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0 })
 
 // Both catalogs return upcoming sessions soonest first. Only the demo has an expiry schedule.
 export function cashSuggestions(
@@ -24,7 +23,7 @@ export function cashSuggestions(
   if (balance <= 0) return cashNotice("You have no Bilt Cash to use right now.")
 
   const budget = Math.min(expiring?.cents ?? balance, balance)
-  const amount = usd.format(budget / 100)
+  const amount = formatDollars(budget)
   const intro = expiring
     ? `${amount} of your Bilt Cash expires ${expiring.on}.`
     : `You have ${amount} in Bilt Cash. Check Bilt for the expiration date.`

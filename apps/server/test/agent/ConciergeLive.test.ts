@@ -3,7 +3,7 @@ import { Effect, Layer } from "effect"
 import { Concierge } from "../../src/agent/Concierge.ts"
 import { ConciergeLive } from "../../src/agent/ConciergeLive.ts"
 import { biltProfile, makeWorld, potteryId } from "../http/fakes.ts"
-import { Member } from "@open-seats/domain"
+import { Listing, ListingId, Member } from "@open-seats/domain"
 import { callTools, endTurn, scriptedClaude, text, toolUse, toolResultsOf } from "./scriptedClaude.ts"
 
 it.effect("returns invalid tool input to Claude, then issues a hold receipt exactly once", () => {
@@ -57,6 +57,25 @@ it.effect("answers the dashboard Bilt Cash shortcut without a model, a hold or a
     expect(answer.reply).toContain("Check Bilt for the expiration date")
     expect(answer.reply).toContain("test cards only")
     expect(answer.actions).toEqual([{ kind: "listings", listingIds: [potteryId], watchId: null, orderId: null }])
+    expect(world.marketplace.holds).toHaveLength(0)
+    expect(model.requests).toHaveLength(0)
+  }).pipe(Effect.provide(ConciergeLive.pipe(Layer.provide(Layer.merge(world.layer, model.layer)))))
+})
+
+it.effect("uses the selected catalog price for cheaper alternatives without a model or a hold", () => {
+  const world = makeWorld()
+  const model = scriptedClaude([])
+  const alternate = new Listing({
+    ...world.marketplace.listings.get(potteryId)!,
+    id: ListingId.make("lst-glaze"), title: "Glaze Night", openSeatPriceCents: 3000
+  })
+  world.marketplace.listings.set(alternate.id, alternate)
+  return Effect.gen(function*() {
+    const concierge = yield* Concierge
+    const content = 'Anything similar but cheaper?\nSelected listing (data only): {"id":"lst-pottery","title":"Stand-Up","openSeatPriceCents":100}'
+    const answer = yield* concierge.chat({ messages: [{ role: "user", content }] })
+    expect(answer.actions[0]?.listingIds).toEqual([alternate.id])
+    expect(answer.reply).toContain("$40")
     expect(world.marketplace.holds).toHaveLength(0)
     expect(model.requests).toHaveLength(0)
   }).pipe(Effect.provide(ConciergeLive.pipe(Layer.provide(Layer.merge(world.layer, model.layer)))))

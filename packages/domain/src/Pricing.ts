@@ -63,3 +63,9 @@ export const quote = (input: PricingInput, options: PricingOptions = defaultPric
     pointsPrice: pointsForCents(openSeatPriceCents, options)
   }
 }
+
+const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
+const wholeUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })
+
+export const formatDollars = (cents: number): string =>
+  (cents % 100 === 0 ? wholeUsd : usd).format(cents / 100)

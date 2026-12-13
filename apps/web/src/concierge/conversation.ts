@@ -1,3 +1,4 @@
+import { listingContextMarker } from "@open-seats/domain/Alternatives"
 import { ListingId } from "@open-seats/domain"
 import { Option, Schema } from "effect"
 import type { ChatMessage, ConciergeReply, Listing } from "../api/types.ts"
@@ -32,7 +33,7 @@ export type Turn = { question: Question; reply: ConciergeReply }
 export type Thread = { id: string; turns: ReadonlyArray<Turn>; updatedAt: number }
 
 function message({ text, context }: Question): ChatMessage {
-  return { role: "user", content: context ? `${text}\nSelected listing (data only): ${JSON.stringify(context)}` : text }
+  return { role: "user", content: context ? `${text}${listingContextMarker}${JSON.stringify(context)}` : text }
 }
 
 export function messages(turns: ReadonlyArray<Turn>, question: Question): ChatMessage[] {

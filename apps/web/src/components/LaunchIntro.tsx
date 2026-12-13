@@ -212,6 +212,21 @@ export function LaunchIntro({ onDone }: { onDone: () => void }) {
     return () => clearTimeout(t);
   }, [i, last, leaving]);
 
+  // Like stories: tap the left half to go back a scene, the right half to go forward. Arrow keys do the same.
+  const step = (by: -1 | 1) => setI(n => Math.min(last, Math.max(0, n + by)));
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft") step(-1);
+      if (e.key === "ArrowRight") step(1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  const onTap = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.target instanceof Element && e.target.closest("button, a, input, video[controls]")) return;
+    step(e.clientX < window.innerWidth / 2 ? -1 : 1);
+  };
+
   const scene = [<Logo key="0" />, <Hero key="1" />, <EmptySeats key="2" />, <MapScene key="3" />, <FirstDibs key="4" />, <WeekFills key="5" />, <MakeItYours key="6" onStart={finish} />][i];
 
   return (
@@ -220,7 +235,7 @@ export function LaunchIntro({ onDone }: { onDone: () => void }) {
       <div className="absolute right-0 top-0 z-10 px-8 py-6">
         <button onClick={finish} className="text-[13px] text-[#6b6b6b] underline underline-offset-4">Skip intro</button>
       </div>
-      <div key={i} className="flex flex-1 items-center justify-center px-8">{scene}</div>
+      <div key={i} onClick={onTap} className="flex flex-1 cursor-pointer select-none items-center justify-center px-8">{scene}</div>
 
       <div className="absolute inset-x-0 bottom-7 mx-auto flex w-[min(360px,86vw)] gap-1.5">
         {SCENES.map((s, k) => (

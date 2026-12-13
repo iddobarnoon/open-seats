@@ -104,7 +104,7 @@ export default function OpenSeatsIntro({ onExplore, onLater }: { onExplore: () =
         <span data-spark className="absolute top-[20%] left-[49%] w-4"><Sparkle color="#5fb6f5" className="w-full" /></span>
       </div>
 
-      <div className="mt-auto flex w-full flex-col items-center gap-3 pt-6">
+      <div className="mt-2 flex w-full flex-col items-center gap-3 pt-4">
         <div data-cta className="flex justify-center gap-3">
           <button type="button" onClick={onLater} className="btn btn-secondary !px-7">
             Maybe later

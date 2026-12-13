@@ -1,10 +1,17 @@
 # Open Seats™ member intro (prototype)
 
-The member side of the story, in the Bilt app: right after a member pays rent, they see a
-"Congrats, you paid your rent" moment, and then Open Seats™ is introduced to them as something
-made from their interests.
+The opener for the demo, on desktop. It's Rent Day, and lots of members are in the Bilt app:
 
-The screens render inside an iPhone-sized frame on a laptop, and full screen on a phone.
+1. **Paying rent**: a short animation that resolves to "Rent paid", then moves on by itself.
+2. **Happy Rent Day**: "$2,189 rent paid. Today, everything else earns 2x points." Rewards burst
+   out of a glowing platform.
+3. **Introducing Open Seats™**: a "New" badge, "Your neighborhood, unlocked.", and four places
+   nearby fanned out as cards. "Explore near me" will lead into the member's Open Seats onboarding.
+
+Click the Bilt logo to restart the demo.
+
+On Rent Day, Bilt doubles points on everything except rent (up to 1,000 bonus points), so the copy
+says "everything else earns 2x", not that rent earned 2x.
 
 ## Run it
 
@@ -22,13 +29,16 @@ or 3001) and the partner app.
 
 ## Where things are
 
-- `src/components/IntroFlow.tsx`: the screens, in order. Each is a placeholder for now.
-- `src/components/PhoneFrame.tsx`: the phone frame.
+- `src/components/IntroFlow.tsx`: the screens in order, the member's name and rent amount.
+- `src/components/screens/`: one file per screen, each with its own GSAP timeline.
+- `src/components/Art.tsx`: the SVG platform, house, key, coin, sparkle and check.
+- `public/places/`: the four place photos, copied from the merchant site.
 - `src/app/globals.css`: Bilt colors, type and button styles, shared with
   `prototypes/merchant-onboarding`.
 - Motion for small interactions, GSAP (`src/lib/gsap.ts`) for big animations.
 
 ## Notes before this goes anywhere public
 
+- The place photos are other people's work, fine for a hackathon demo only.
 - The serif is Canela, loaded from trial font files in `src/fonts`. Trial fonts are for evaluation
   only: buy a license or switch fonts before a public launch.

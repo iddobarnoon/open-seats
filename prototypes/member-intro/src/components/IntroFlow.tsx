@@ -2,71 +2,61 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
+import OpenSeatsIntro from "@/components/screens/OpenSeatsIntro";
+import PayingRent from "@/components/screens/PayingRent";
+import RentDay from "@/components/screens/RentDay";
 
-/**
- * Placeholder screens for the member flow. Replace each one with the real design:
- * 1. Rent paid: "Congrats, Alex. You just paid your rent."
- * 2. Open Seats intro: "We made this for you, based on what you like."
- */
-const SCREENS = ["rent-paid", "open-seats-intro"] as const;
-type Screen = (typeof SCREENS)[number];
+const MEMBER = { firstName: "Alex", rent: 2189 };
 
-const MEMBER = { firstName: "Alex", rent: 2850, points: 2850 };
+const SCREENS = ["paying", "rent-day", "open-seats"] as const;
 
+/** The demo opener: rent gets paid on Rent Day, then Open Seats is introduced as a new feature. */
 export default function IntroFlow() {
   const [index, setIndex] = useState(0);
-  const screen: Screen = SCREENS[index] ?? "rent-paid";
+  // Bumped on restart so the first screen remounts and its animation plays again.
+  const [run, setRun] = useState(0);
+  const screen = SCREENS[index] ?? "paying";
   const next = () => setIndex((i) => Math.min(i + 1, SCREENS.length - 1));
-  const back = () => setIndex((i) => Math.max(i - 1, 0));
+  const restart = () => {
+    setIndex(0);
+    setRun((r) => r + 1);
+  };
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex min-h-dvh flex-col">
+      <div className="backdrop" aria-hidden="true">
+        <span className="b1" />
+        <span className="b2" />
+        <span className="b3" />
+        <span className="b4" />
+      </div>
+
+      <header className="flex h-[76px] shrink-0 items-center px-6 md:px-10">
+        <button type="button" onClick={restart} aria-label="Bilt, restart the demo" className="flex items-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/bilt-logo.png" alt="Bilt" className="block h-[18px] w-auto" />
+        </button>
+      </header>
+
       <AnimatePresence mode="wait">
-        <motion.div
-          key={screen}
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -8 }}
-          transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-          className="flex flex-1 flex-col px-6 pt-20 pb-10"
+        <motion.main
+          key={`${screen}-${run}`}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.3 }}
+          className="flex flex-1 flex-col"
         >
-          {screen === "rent-paid" ? (
-            <>
-              <p className="eyebrow">Rent paid</p>
-              <h1 className="display mt-3 text-[34px]">
-                Congrats, {MEMBER.firstName}.
-                <br />
-                <span className="serif-italic">You just paid your rent.</span>
-              </h1>
-              <p className="mt-4 text-[15px] text-ink-soft">
-                ${MEMBER.rent.toLocaleString()} paid · {MEMBER.points.toLocaleString()} points earned
-              </p>
-              <div className="mt-auto">
-                <button type="button" onClick={next} className="btn btn-primary w-full">
-                  Continue
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <p className="eyebrow">New on Bilt</p>
-              <h1 className="display mt-3 text-[34px]">
-                Open Seats<sup className="text-[0.45em]">™</sup>
-              </h1>
-              <p className="mt-4 text-[15px] text-ink-soft">
-                Placeholder: introduce the feature here, built from the member&apos;s interests.
-              </p>
-              <div className="mt-auto flex flex-col gap-2">
-                <button type="button" className="btn btn-blue w-full">
-                  See tonight&apos;s seats
-                </button>
-                <button type="button" onClick={back} className="btn btn-ghost w-full">
-                  Back
-                </button>
-              </div>
-            </>
+          {screen === "paying" && <PayingRent onDone={next} />}
+          {screen === "rent-day" && <RentDay name={MEMBER.firstName} rent={MEMBER.rent} onContinue={next} />}
+          {screen === "open-seats" && (
+            <OpenSeatsIntro
+              // TODO: lead into the member's Open Seats onboarding once it exists.
+              onExplore={() => {}}
+              onLater={restart}
+            />
           )}
-        </motion.div>
+        </motion.main>
       </AnimatePresence>
     </div>
   );

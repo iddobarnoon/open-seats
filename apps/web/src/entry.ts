@@ -1,3 +1,5 @@
+import "./netlify-badge.css"
+
 // Keep the merchant site's global typography and Tailwind theme isolated from the member app.
 const path = window.location.pathname.replace(/\/+$/, "")
 if (path === "/merchant-onboarding" || path === "/merchant-onboarding/setup") {

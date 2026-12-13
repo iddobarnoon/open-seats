@@ -1,0 +1,34 @@
+/* Netlify injects this frame with inline bottom-right positioning. Move only
+   the public badge, leaving its contents, sizing and launch controls intact. */
+iframe#nl-badge-frame {
+  right: auto !important;
+  left: max(8px, env(safe-area-inset-left)) !important;
+  bottom: calc(var(--badge-clearance, 0px) + env(safe-area-inset-bottom)) !important;
+}
+
+/* Both desktop dashboards put account controls at the foot of the left rail. */
+@media (min-width: 48rem) {
+  body:has(#root nav[aria-label="Main"]) #nl-badge-frame {
+    left: 84px !important;
+  }
+}
+
+/* Leave Back, the chat composer and small-screen floating buttons usable. */
+body:has([data-flow-footer]) #nl-badge-frame {
+  --badge-clearance: 88px;
+}
+@media (max-width: 75rem) {
+  body:has(#root input[placeholder^="Ask"]:not([inert] input), #root .sticky.bottom-0) #nl-badge-frame {
+    --badge-clearance: 76px;
+  }
+}
+@media (max-width: 26rem) {
+  iframe#nl-badge-frame {
+    left: env(safe-area-inset-left) !important;
+  }
+}
+@media (max-width: 24rem) {
+  iframe#nl-badge-frame {
+    --badge-clearance: 66px;
+  }
+}

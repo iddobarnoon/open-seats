@@ -91,6 +91,50 @@ export function CategoryTabs({ value, onChange }: { value: string | null; onChan
   )
 }
 
+/* The way from the curated rows into the list-and-map view: a card shaped like the others, with a
+   drawn map for its picture (Airbnb puts a "Search with map" tile in the row the same way). */
+function MapCard({ count, near, onOpen }: { count: number; near: string; onOpen: () => void }) {
+  const chips: [number, number, string, string][] = [[70, 58, "$42", "#183f78"], [196, 44, "Free", "#7f4f27"], [182, 108, "$18", "#6c4166"], [58, 136, "$35", "#7e3045"], [236, 140, "$23", "#5f6826"]]
+  return (
+    <article className="flex w-[min(330px,82vw)] shrink-0 snap-start flex-col overflow-hidden rounded-[20px] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.06),0_0_0_1px_#eceff1]">
+      <button onClick={onOpen} aria-label={`Search with map: all ${count} experiences near ${near}`} className="group relative m-1.5 block h-[176px] overflow-hidden rounded-[16px] bg-[#eef0f2]">
+        <svg viewBox="0 0 318 176" preserveAspectRatio="xMidYMid slice" className="size-full transition-transform duration-300 group-hover:scale-[1.04]" aria-hidden>
+          <rect width="318" height="176" fill="#eef0f2" />
+          <path d="M262 0c-8 40 6 70-4 104s4 56 2 72h58V0Z" fill="#cfe3f5" />
+          <rect x="96" y="96" width="44" height="34" rx="4" fill="#dcebd9" />
+          <g stroke="#fff" strokeWidth="7" strokeLinecap="round">
+            <path d="M-10 30 330 70M-10 92 330 132M-10 154 330 194" />
+            <path d="M40 -10 10 190M120 -10 90 190M200 -10 170 190" />
+          </g>
+          <g stroke="#fff" strokeWidth="3"><path d="M-10 61 330 101M-10 123 330 163M80 -10 50 190M160 -10 130 190M240 -10 210 190" /></g>
+          <path d="M-10 6 330 48" stroke="#c9d6e6" strokeWidth="9" strokeLinecap="round" />
+          <g>
+            <path d="M159 70c-9 0-15 6-15 14 0 10 15 22 15 22s15-12 15-22c0-8-6-14-15-14Z" fill="#2f6aa3" stroke="#fff" strokeWidth="2" />
+            <circle cx="159" cy="84" r="4.5" fill="#fff" />
+          </g>
+          {chips.map(([x, y, t, c]) => (
+            <g key={t + x} transform={`translate(${x} ${y})`}>
+              <rect x="-2" y="-1" width={t.length * 7 + 26} height="22" rx="11" fill="#fff" stroke="#e3e5e8" />
+              <circle cx="9" cy="10" r="6" fill={c} />
+              <text x="19" y="14.5" fontSize="11" fontWeight="600" fill="#000a14">{t}</text>
+            </g>
+          ))}
+        </svg>
+      </button>
+      <div className="flex flex-1 flex-col px-4 pb-4 pt-2.5">
+        <h3 className="text-[17px] font-medium leading-6">Search with map</h3>
+        <p className="mt-0.5 text-[14px] text-[#6b6b6b]">All {count} experiences near {near}, by distance</p>
+        <div className="mt-auto flex justify-end border-t border-dashed border-[#e3e5e8] pt-3">
+          <button onClick={onOpen} className="flex h-9 items-center gap-2 rounded-full border border-[#2f6aa3] px-4 text-[14px] font-medium text-[#2f6aa3] transition-colors hover:bg-[#f0f7fe]">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden><path d="m2.5 5 5-2 5 2 5-2v12l-5 2-5-2-5 2V5ZM7.5 3v12M12.5 5v12" /></svg>
+            Show map
+          </button>
+        </div>
+      </div>
+    </article>
+  )
+}
+
 function Row({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   return (
@@ -207,14 +251,7 @@ export function ExperienceFeed({ listings, near, place, radius, query = "", onCl
             </label>
           </div>
         </div>
-      ) : (
-        <div className="mt-8 flex items-center justify-end">
-          <button onClick={onResults} className="flex h-10 items-center gap-2 rounded-full border border-[#dddfe1] bg-white px-4 text-[14px] font-medium transition-colors hover:border-[#b5b8bb] hover:bg-[#f8f8f8]">
-            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden><path d="m2.5 5 5-2 5 2 5-2v12l-5 2-5-2-5 2V5ZM7.5 3v12M12.5 5v12" /></svg>
-            See all {pool.length} on the map
-          </button>
-        </div>
-      )}
+      ) : null}
 
       {pool.length === 0 ? (
         <div className="mt-16 flex flex-col items-center text-center">
@@ -231,7 +268,7 @@ export function ExperienceFeed({ listings, near, place, radius, query = "", onCl
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-4 [&>article]:w-full">{cards(ranked, "plain")}</div>
         </section>
       ) : <>
-      {top.length > 0 && <Row title="Top picks near you" sub="Bilt partners first">{cards(top)}</Row>}
+      {top.length > 0 && <Row title="Top picks near you" sub="Bilt partners first">{onResults && <MapCard count={pool.length} near={near} onOpen={onResults} />}{cards(top)}</Row>}
       {soon.length > 0 && <Row title="Save before it's too late" sub="Starting in the next few hours">{cards(soon,"gold")}</Row>}
       {covered.length > 0 && <Row title="Covered by your Bilt Cash" sub={`${dollars(cash)} available`}>{cards(covered, "sky")}</Row>}
       {!cat && (

@@ -66,19 +66,19 @@ export default function OpenSeatsIntro({ onExplore, onLater }: { onExplore: () =
         pay with points.
       </p>
 
-      <div className="stage-fit relative mt-2 h-[clamp(330px,50vh,440px)] w-[min(920px,100%)]">
+      <div className="stage-fit relative mt-2 [@media(min-height:681px)]:-mt-6 h-[clamp(330px,50vh,440px)] w-[min(920px,100%)]">
         <div
           data-glow
-          className="absolute bottom-[40px] left-1/2 h-[85%] w-[640px] -translate-x-1/2 origin-bottom"
+          className="absolute bottom-[40px] [@media(min-height:681px)]:bottom-[64px] left-1/2 h-[85%] w-[640px] -translate-x-1/2 origin-bottom"
           style={{ background: "radial-gradient(ellipse 50% 50% at 50% 55%, rgba(153,213,255,0.2), rgba(153,213,255,0.08) 55%, rgba(153,213,255,0) 100%)" }}
         />
-        <div data-platform className="absolute bottom-[8px] left-1/2 h-[80px] w-[760px] -translate-x-1/2">
+        <div data-platform className="absolute bottom-[8px] [@media(min-height:681px)]:bottom-[32px] left-1/2 h-[80px] w-[760px] -translate-x-1/2">
           <GroundShadow className="size-full" />
         </div>
         {PLACES.map((p) => (
           <div
             key={p.what}
-            className="absolute bottom-[44px] left-1/2"
+            className="absolute bottom-[44px] [@media(min-height:681px)]:bottom-[68px] left-1/2"
             style={{ transform: `translate(calc(-50% + ${p.x}px), ${p.y}px)` }}
           >
             <figure
@@ -99,9 +99,9 @@ export default function OpenSeatsIntro({ onExplore, onLater }: { onExplore: () =
             </figure>
           </div>
         ))}
-        <span data-spark className="absolute top-[19%] left-[19%] w-7"><Sparkle color="#99d5ff" className="w-full" /></span>
-        <span data-spark className="absolute top-[17%] right-[17%] w-6"><Sparkle color="#c9b8ff" className="w-full" /></span>
-        <span data-spark className="absolute top-[20%] left-[49%] w-4"><Sparkle color="#5fb6f5" className="w-full" /></span>
+        <span data-spark className="absolute top-[19%] [@media(min-height:681px)]:top-[13%] left-[19%] w-7"><Sparkle color="#99d5ff" className="w-full" /></span>
+        <span data-spark className="absolute top-[17%] [@media(min-height:681px)]:top-[11%] right-[17%] w-6"><Sparkle color="#c9b8ff" className="w-full" /></span>
+        <span data-spark className="absolute top-[20%] [@media(min-height:681px)]:top-[14%] left-[49%] w-4"><Sparkle color="#5fb6f5" className="w-full" /></span>
       </div>
 
       <div className="mt-2 flex w-full flex-col items-center gap-3 pt-4">

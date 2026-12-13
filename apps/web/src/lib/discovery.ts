@@ -20,19 +20,9 @@ export function coverImage(listing: Listing): string | null {
   return listing.imageUrl ?? null
 }
 
-const topics: Record<string, Category> = {
-  "live music": "music", "supper clubs": "social", "author talks": "talk"
-}
+export { matchesInterests } from "@open-seats/domain/Discovery"
 
 type Session = Pick<Listing, "category" | "title" | "tags" | "description" | "startsAt" | "seatsLeft" | "openSeatPriceCents">
-
-export function matchesInterests(listing: Session, interests: readonly string[]) {
-  const text = [listing.title, ...listing.tags, listing.description].join(" ").toLowerCase()
-  return interests.some((item) => {
-    const term = item.trim().toLowerCase()
-    return term && (listing.category === (topics[term] ?? term) || text.includes(term))
-  })
-}
 
 export function fitsSchedule(listing: Session, prefs: MemberPreferences, zone: string) {
   const ms = toMillis(listing.startsAt)

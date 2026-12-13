@@ -1,3 +1,4 @@
+import { dateNightIdeas, DATE_NIGHT_PROMPT } from "@open-seats/domain/Discovery"
 import { cheaperAlternatives, cheaperRequest } from "@open-seats/domain/Alternatives"
 import { BILT_CASH_PROMPT, cashSuggestions, connectForCash } from "@open-seats/domain/BiltCash"
 import {
@@ -630,6 +631,9 @@ const chat = (messages: ReadonlyArray<ChatMessage>): ConciergeReply => {
   const text = last?.content.toLowerCase() ?? ""
   const now = nowMs()
   const state = getState()
+  if (text.trim() === DATE_NIGHT_PROMPT.toLowerCase()) {
+    return dateNightIdeas(feed({}), state.member, at(now), DateTime.zoneMakeNamedUnsafe(FIXTURE_TIME_ZONE))
+  }
   const cheaper = cheaperRequest(last?.content ?? "")
   if (cheaper) {
     const selected = state.listings.find(l => l.id === cheaper.id)

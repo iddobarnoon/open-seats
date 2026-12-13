@@ -1,3 +1,4 @@
+import { dateNightIdeas, DATE_NIGHT_PROMPT } from "@open-seats/domain/Discovery"
 import { cheaperAlternatives, cheaperRequest } from "@open-seats/domain/Alternatives"
 import type Anthropic from "@anthropic-ai/sdk"
 import { LlmError, type ChatMessage, type ConciergeAction } from "@open-seats/domain"
@@ -31,7 +32,12 @@ export const ConciergeLive = Layer.effect(Concierge, Effect.gen(function*() {
   const chat = Effect.fn("Concierge.chat")(function*(input: { readonly messages: readonly ChatMessage[] }) {
     const last = input.messages.at(-1)
     if (last?.role !== "user" || !last.content.trim()) return yield* new LlmError({ message: "Send a question about open seats." })
-    const { interests, preferences, homeNeighborhood } = yield* context.marketplace.currentMember
+    const member = yield* context.marketplace.currentMember
+    const { interests, preferences, homeNeighborhood } = member
+    if (last.content.trim().toLowerCase() === DATE_NIGHT_PROMPT.toLowerCase()) {
+      const upcoming = yield* context.marketplace.searchListings({ limit: 200 })
+      return dateNightIdeas(upcoming, member, yield* DateTime.now, context.zone)
+    }
     if (last.content.trim() === BILT_CASH_PROMPT) return yield* suggestBiltCash(preferences?.partySize ?? 1)
     const cheaper = cheaperRequest(last.content)
     if (cheaper) {

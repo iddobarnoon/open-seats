@@ -1,10 +1,11 @@
+import { DATE_NIGHT_PROMPT } from "@open-seats/domain/Discovery"
 import { listingContextMarker } from "@open-seats/domain/Alternatives"
 import { ListingId } from "@open-seats/domain"
 import { Option, Schema } from "effect"
 import type { ChatMessage, ConciergeReply, Listing } from "../api/types.ts"
 
 export const suggestions = [
-  "Date night ideas this week",
+  DATE_NIGHT_PROMPT,
   "Book a SoulCycle class",
   "Any last-minute seats tonight near me?",
   "Watch for a pottery class Thursday night"

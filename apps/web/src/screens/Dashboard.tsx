@@ -147,7 +147,6 @@ export function Dashboard() {
             <span className="h-9 w-px shrink-0 bg-[#e6e8ea]" />
             <div id="location" className="relative min-w-0 flex-1 basis-0">
               <button type="button" onClick={() => setPicking(!picking)} aria-expanded={picking} className={`flex w-full items-center gap-2.5 rounded-full py-2 pl-6 pr-4 text-left outline-none transition-colors hover:bg-[#f5f5f5] focus:outline-none ${picking ? "bg-[#f5f5f5]" : ""}`}>
-                <span className="text-[#2f6aa3]"><Icon name={place.icon} size={20} /></span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="text-[12px] font-medium">Where</span>
                   <span className="truncate text-[14px]"><span className="font-medium">{place.label}</span> <span className="text-[#8f9294]">{place.area}{Number.isFinite(radius) ? ` · ${radius} mi` : ""}</span></span>
@@ -178,7 +177,7 @@ export function Dashboard() {
               </button>
               <span className="h-6 w-px shrink-0 bg-[#e6e8ea]" />
               <button tabIndex={compact ? 0 : -1} onClick={() => jumpTo(() => setPicking(true))} className="flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-[15px] font-medium hover:bg-[#f5f5f5]">
-                <span className="text-[#2f6aa3]"><Icon name={place.icon} size={17} /></span>{place.label}
+                {place.label}
               </button>
               <span className="h-6 w-px shrink-0 bg-[#e6e8ea]" />
               <button tabIndex={compact ? 0 : -1} onClick={() => jumpTo()} className={`whitespace-nowrap rounded-full px-4 py-2 text-[15px] hover:bg-[#f5f5f5] ${pickedWhen ? "font-medium" : "text-[#6b6b6b]"}`}>{pickedWhen ?? "Any time"}</button>

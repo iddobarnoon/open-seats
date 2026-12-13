@@ -530,8 +530,8 @@ export const seedState = (): FixtureState => {
     clockOffsetMs: offset,
     member: {
       id: FIXTURE_MEMBER_ID,
-      displayName: "Maya Okafor",
-      email: "maya@example.com",
+      displayName: "Maia Okafor",
+      email: "maia@example.com",
       phone: "+1 212 555 0142",
       homeNeighborhood: "Murray Hill",
       interests: ["pottery", "live music", "cooking"],
@@ -547,7 +547,7 @@ export const seedState = (): FixtureState => {
       toolCount: 31
     },
     profile: {
-      displayName: "Maya Okafor",
+      displayName: "Maia Okafor",
       pointsBalance: 48_210,
       statusTier: "Gold",
       biltCashCents: 3500,

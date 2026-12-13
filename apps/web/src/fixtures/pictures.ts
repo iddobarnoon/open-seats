@@ -14,8 +14,8 @@ export const screenshotDataUrl = (options: {
     ? `<rect x="560" y="250" width="560" height="54" rx="8" fill="#fff" stroke="#d6d3cb"/><text x="580" y="284" font-size="19" fill="#9a968c">Card number</text>
        <rect x="560" y="322" width="270" height="54" rx="8" fill="#fff" stroke="#d6d3cb"/><text x="580" y="356" font-size="19" fill="#9a968c">MM / YY</text>
        <rect x="850" y="322" width="270" height="54" rx="8" fill="#fff" stroke="#d6d3cb"/><text x="870" y="356" font-size="19" fill="#9a968c">CVC</text>`
-    : `<rect x="560" y="250" width="560" height="54" rx="8" fill="#fff" stroke="#d6d3cb"/><text x="580" y="284" font-size="19" fill="#22201b">Maya Okafor</text>
-       <rect x="560" y="322" width="560" height="54" rx="8" fill="#fff" stroke="#d6d3cb"/><text x="580" y="356" font-size="19" fill="#22201b">maya@example.com</text>
+    : `<rect x="560" y="250" width="560" height="54" rx="8" fill="#fff" stroke="#d6d3cb"/><text x="580" y="284" font-size="19" fill="#22201b">Maia Okafor</text>
+       <rect x="560" y="322" width="560" height="54" rx="8" fill="#fff" stroke="#d6d3cb"/><text x="580" y="356" font-size="19" fill="#22201b">maia@example.com</text>
        <rect x="560" y="398" width="22" height="22" rx="4" fill="#22201b"/><text x="596" y="416" font-size="17" fill="#55524a">I agree to the organiser's terms</text>`
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif">
     <rect width="1280" height="800" fill="#f7f7f5"/>

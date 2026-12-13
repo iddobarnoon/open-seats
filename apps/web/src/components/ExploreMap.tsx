@@ -6,6 +6,7 @@ import type { Listing } from "../api/types.ts"
 import { useNow } from "../lib/clock.ts"
 import { ratingFor } from "../lib/demo.ts"
 import { coordsFor, coverImage, type Coordinates } from "../lib/discovery.ts"
+import { AskBell } from "./Ask.tsx"
 import { dollars, points } from "../lib/format.ts"
 import { shortDuration, formatTime, dayLabel, toMillis } from "../lib/time.ts"
 
@@ -250,7 +251,10 @@ function Row({ l, origin, on, selected, onSelect, onHover, onBook }: {
           <span className="text-[15px] font-semibold">{l.openSeatPriceCents ? dollars(l.openSeatPriceCents) : "Free"}</span>
           {l.pointsPrice > 0 && <span className="text-[11.5px] text-[#6b6b6b]">or {points(l.pointsPrice)}</span>}
         </span>
-        <button onClick={onBook} className="h-8 rounded-full border border-[#2f6aa3] px-4 text-[13px] font-medium text-[#2f6aa3] transition-colors hover:bg-[#f0f7fe]">Book</button>
+        <span className="flex items-center gap-1.5">
+          <AskBell ctx={{ kind: "listing", id: l.id, title: l.title, place: `${l.merchantName} · ${l.neighborhood}`, ...(coverImage(l) ? { img: coverImage(l) ?? "" } : { bg: "#f0f0f0", glyph: "🎟️" }), prompts: ["Hold 2 seats for me", "Is it good for a first-timer?", "Find something similar but cheaper", "What else is near there after?"] }} />
+          <button onClick={onBook} className="h-8 rounded-full border border-[#2f6aa3] px-4 text-[13px] font-medium text-[#2f6aa3] transition-colors hover:bg-[#f0f7fe]">Book</button>
+        </span>
       </div>
     </article>
   )

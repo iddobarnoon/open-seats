@@ -57,7 +57,7 @@ describe("merchant onboarding", () => {
   it("syncs estimator neighborhood changes without resetting the profile or release", () => {
     const draft = freshState(new URLSearchParams())
     const edited = updateProfile(draft, { ...draft.business, name: "Test Studio" })
-    const changed = updateEstimate(edited, { ...edited.est, neighborhood: "Harlem", spots: 12 })
+    const changed = updateEstimate(edited, { ...edited.est, neighborhood: "Harlem", spots: edited.est.spots + 1 })
     expect(changed.business).toEqual({ ...edited.business, neighborhood: "Harlem" })
     expect(changed.release).toEqual(edited.release)
   })

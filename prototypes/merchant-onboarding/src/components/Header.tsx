@@ -1,5 +1,8 @@
 import Link from "next/link";
 
+/** Where the member app runs; set NEXT_PUBLIC_MEMBER_APP_URL to point somewhere else. */
+const MEMBER_APP_URL = process.env.NEXT_PUBLIC_MEMBER_APP_URL ?? "http://localhost:5173";
+
 export default function Header() {
   return (
     <header className="sticky top-0 z-30 bg-background/85 backdrop-blur-md">
@@ -9,9 +12,15 @@ export default function Header() {
           <img src="/bilt-logo.png" alt="Bilt" className="block h-[14px] w-auto md:h-4" />
           <span className="hidden border-l border-line pl-3 text-sm leading-none text-ink-soft sm:inline">Open Seats™</span>
         </Link>
-        <Link href="/onboarding" className="btn btn-blue">
-          Get Started
-        </Link>
+        <div className="flex items-center gap-2">
+          {/* The member side of Open Seats (apps/web in this repo). Light grey on hover, no stroke. */}
+          <a href={MEMBER_APP_URL} className="btn btn-ghost hidden sm:inline-flex">
+            Switch to Bilt member
+          </a>
+          <Link href="/onboarding" className="btn btn-blue">
+            Get Started
+          </Link>
+        </div>
       </div>
     </header>
   );

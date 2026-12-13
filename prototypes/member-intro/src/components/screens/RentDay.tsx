@@ -53,7 +53,7 @@ export default function RentDay({ name, rent, onContinue }: { name: string; rent
   );
 
   return (
-    <div ref={root} className="flex flex-1 flex-col items-center px-6 pt-[4vh] pb-10 text-center">
+    <div ref={root} className="flex flex-1 flex-col items-center justify-center px-6 pb-[7vh] text-center">
       <h1 className="display text-[clamp(40px,4.4vw,60px)]">
         <span data-line className="block">
           Happy <span className="serif-italic">Rent Day</span>, {name}.
@@ -64,7 +64,7 @@ export default function RentDay({ name, rent, onContinue }: { name: string; rent
         Today, everything else earns <span className="font-semibold text-ink">2x points</span>.
       </p>
 
-      <div data-stage className="stage-fit relative mt-4 h-[clamp(380px,56vh,520px)] w-[min(880px,100%)]">
+      <div data-stage className="stage-fit relative mt-2 h-[clamp(340px,46vh,420px)] w-[min(880px,100%)]">
         {/* Soft glow behind the house, as on the Open Seats screen */}
         <div
           data-glow
@@ -79,12 +79,12 @@ export default function RentDay({ name, rent, onContinue }: { name: string; rent
         </div>
 
         {/* Rewards */}
-        <div data-token className="absolute top-[30%] right-[27%]">
+        <div data-token className="absolute top-[28%] right-[25%]">
           <span className="block rotate-[6deg] rounded-full bg-white px-5 py-2.5 text-[19px] font-semibold text-[#2f7fd0] shadow-[0_10px_30px_rgba(95,182,245,0.35)]">
             ✦ 2x points today
           </span>
         </div>
-        <div data-token className="absolute top-[53%] left-[28%]">
+        <div data-token className="absolute top-[50%] left-[25%]">
           <span className="flex -rotate-6 items-center gap-2 rounded-full bg-accent-soft py-1.5 pr-4 pl-1.5 text-[16px] font-medium text-[#1f8a52] shadow-[0_10px_24px_rgba(63,194,124,0.25)]">
             <span className="grid size-6 place-items-center rounded-full bg-accent">
               <svg viewBox="0 0 12 12" className="w-3" aria-hidden="true">
@@ -108,7 +108,7 @@ export default function RentDay({ name, rent, onContinue }: { name: string; rent
         <span data-token className="absolute top-[14%] left-[57%] w-4"><Sparkle color="#5fb6f5" className="w-full" /></span>
       </div>
 
-      <div data-cta className="mt-auto pt-6">
+      <div data-cta className="mt-6">
         <button type="button" onClick={onContinue} className="btn btn-primary min-w-[180px] !px-10">
           Continue
         </button>

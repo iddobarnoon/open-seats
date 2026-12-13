@@ -96,9 +96,9 @@ export default function OpenSeatsIntro({ onExplore, onLater }: { onExplore: () =
             </figure>
           </div>
         ))}
-        <span data-spark className="absolute top-[4%] left-[18%] w-7"><Sparkle color="#99d5ff" className="w-full" /></span>
-        <span data-spark className="absolute top-[10%] right-[16%] w-6"><Sparkle color="#c9b8ff" className="w-full" /></span>
-        <span data-spark className="absolute top-[0%] left-[52%] w-4"><Sparkle color="#5fb6f5" className="w-full" /></span>
+        <span data-spark className="absolute top-[26%] left-[19%] w-7"><Sparkle color="#99d5ff" className="w-full" /></span>
+        <span data-spark className="absolute top-[24%] right-[17%] w-6"><Sparkle color="#c9b8ff" className="w-full" /></span>
+        <span data-spark className="absolute top-[28%] left-[49%] w-4"><Sparkle color="#5fb6f5" className="w-full" /></span>
       </div>
 
       <div className="mt-auto flex w-full flex-col items-center gap-3 pt-6">

@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source("..");
 
 /* Tokens aligned with the onboarding flows on main (design/src/app/globals.css, Kaya's Figma "Colors" 5:84),
    per the 2026-12-13 review: ink #000a14, one grey, cool off-white surfaces, a sky accent, SF Pro type. */

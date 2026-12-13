@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { DateTime, Effect, Option, Schema } from "effect"
 import { SqlClient, SqlError, SqlModel, SqlSchema } from "effect/sql"
 import {
@@ -268,6 +269,33 @@ export const makeStore = Effect.gen(function*() {
       Effect.orDie
     )
 
+  const bookingLimit = (id: ListingId) =>
+    sql<{ max: number }>`SELECT p.max_per_booking AS max FROM partner_setup p
+      JOIN class_session c ON c.studio_id = p.studio_id JOIN listing l ON l.session_id = c.id
+      WHERE l.id = ${id}`.pipe(Effect.map(rows => rows[0]?.max ?? Infinity), Effect.orDie)
+
+  // Partner reports count a booking per seat. Only the successful transition
+  // to confirmed writes these rows, in the same transaction as the order.
+  const recordPartnerSale = Effect.fn("Store.recordPartnerSale")(function*(order: Order) {
+    const [release] = yield* sql<{ studioId: string; sessionId: string }>`
+      SELECT c.studio_id AS studioId, c.id AS sessionId FROM class_session c
+      JOIN listing l ON l.session_id = c.id WHERE l.id = ${order.listingId}`
+    if (!release) return yield* Effect.die(new Error("Partner release missing for confirmed order"))
+    const ref = createHash("sha256").update(release.studioId + ":" + order.memberId).digest("hex").slice(0, 16)
+    const unit = order.amountCents / order.quantity / 100
+    const now = iso(yield* DateTime.now)
+    for (let i = 0; i < order.quantity; i++) {
+      yield* sql`INSERT INTO booking(id, listing_id, studio_id, member_ref, price_paid, paid_with, points_used,
+        bilt_cash_used, card_usd, is_new_customer, checkout_session_id, checkout_mode, created_at)
+        VALUES (${order.id + ":" + i}, ${order.listingId}, ${release.studioId}, ${ref}, ${unit}, 'card', 0, 0, ${unit},
+          NOT EXISTS (SELECT 1 FROM booking WHERE studio_id = ${release.studioId} AND member_ref = ${ref}),
+          ${order.checkoutSessionId}, ${order.checkoutSessionId ? "bilt-staging" : "free"}, ${now})`
+    }
+    yield* sql`UPDATE listing SET seats = seats - ${order.quantity},
+      status = CASE WHEN seats = ${order.quantity} THEN 'sold-out' ELSE 'live' END WHERE id = ${order.listingId}`
+    yield* sql`UPDATE class_session SET booked = booked + ${order.quantity} WHERE id = ${release.sessionId}`
+  }, Effect.orDie)
+
   const saveSupply = (id: ListingId, seats: number | null) =>
     sql`INSERT INTO listing_supply (listingId,seats) VALUES (${id},${seats})
         ON CONFLICT(listingId) DO UPDATE SET seats = excluded.seats`.pipe(Effect.asVoid, Effect.orDie)
@@ -282,6 +310,8 @@ export const makeStore = Effect.gen(function*() {
       sql`DELETE FROM checkout_attempts WHERE orderId = ${orderId} AND attempt = ${attempt} AND sessionId IS NULL`.pipe(Effect.asVoid, Effect.orDie),
     supply,
     saveSupply,
+    bookingLimit,
+    recordPartnerSale,
     transaction,
     firstMember,
     insertMember,

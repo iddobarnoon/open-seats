@@ -1,11 +1,10 @@
 // Class packs: N classes for one price, valid for a number of days. Always sold to Bilt members in the Bilt app
 // (points, Bilt Cash or card). Sales are simulated until Bilt Checkout supports
 // packs (one line item, many redemptions) and the booking tool is connected.
-import "server-only";
 import crypto from "node:crypto";
 import { and, desc, eq } from "drizzle-orm";
-import { db } from "@/db";
-import { bookings, classPacks, classSessions, studios, visitHistory } from "@/db/schema";
+import { db } from "#partner/db";
+import { bookings, classPacks, classSessions, studios, visitHistory } from "#partner/db/schema";
 import { POINT_VALUE_USD } from "./time";
 
 export class PackError extends Error {}

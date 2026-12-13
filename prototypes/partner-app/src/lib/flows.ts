@@ -1,7 +1,6 @@
-import "server-only";
 import crypto from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { db, automations, bookings, classSessions, studios, visitHistory } from "@/db";
+import { db, automations, bookings, classSessions, studios, visitHistory } from "#partner/db";
 import { NEIGHBORHOODS, PRIVACY_MIN_MEMBERS, miles, safeSignals } from "./engine";
 import { demand } from "./neighborhood";
 import { webSearch, type WebResult } from "./string-web";

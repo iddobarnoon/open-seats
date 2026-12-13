@@ -1,9 +1,8 @@
-import "server-only";
 import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import crypto from "node:crypto";
 import {
   db, studios, classSessions, recommendations, listings, bookings, smsMessages, merchantAggregates,
-} from "@/db";
+} from "#partner/db";
 import { nyDate, nyParts, pointsToUsd } from "./time";
 import { expiringCashNear, weeklyFill, PRIVACY_MIN_MEMBERS } from "./engine";
 
@@ -24,6 +23,10 @@ function nextOccurrence(dow: number, hour: number, minDays = 2) {
 export type Decision = { action: "approve" | "skip"; seats?: number; pointsPrice?: number; via: "web" | "sms" | "chat" };
 
 export function decideRecommendation(recId: string, d: Decision) {
+  return db.transaction(() => applyDecision(recId, d));
+}
+
+function applyDecision(recId: string, d: Decision) {
   const rec = db.select().from(recommendations).where(eq(recommendations.id, recId)).get();
   if (!rec) throw new GuardrailError("Recommendation not found");
   if (rec.status !== "pending") throw new GuardrailError(`Already ${rec.status}`);
@@ -54,7 +57,9 @@ export function decideRecommendation(recId: string, d: Decision) {
   let sessionId: string;
   if (rec.type === "fill") {
     sessionId = rec.targetSessionId!;
-    const s = db.select().from(classSessions).where(eq(classSessions.id, sessionId)).get()!;
+    const s = db.select().from(classSessions).where(eq(classSessions.id, sessionId)).get();
+    if (!s || s.studioId !== studio.id || p.startsAt !== s.startsAt) throw new GuardrailError("That class changed. Refresh the schedule.");
+    if (db.select().from(listings).where(eq(listings.sessionId, sessionId)).get()) throw new GuardrailError("Already posted");
     if (new Date(s.startsAt) < new Date()) throw new GuardrailError("That class already started");
     if (seats > s.capacity - s.booked) throw new GuardrailError(`Only ${s.capacity - s.booked} seats are open`);
   } else {
@@ -63,6 +68,7 @@ export function decideRecommendation(recId: string, d: Decision) {
     const hour = Number(rec.type === "create" ? p.hour : p.toHour);
     const startsAt = nextOccurrence(dow, hour).toISOString();
     const title = String(p.title);
+    if (seats > Number(p.capacity)) throw new GuardrailError("That exceeds class capacity");
     sessionId = nid("cls");
     db.insert(classSessions).values({
       id: sessionId, studioId: studio.id, title, category: rec.type === "create" ? String(p.category) : studio.category,

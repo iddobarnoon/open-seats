@@ -1,4 +1,4 @@
-import "server-only";
+import { services } from "../integration/services";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import * as z from "zod/v4";
@@ -7,30 +7,35 @@ import * as z from "zod/v4";
 // member plan message, and choosing among listings the code already filtered.
 // Every call has a deterministic fallback, so the demo works without a key.
 
-const MODEL = "claude-opus-5-5";
-
+// In the workspace, use the same configured client and model as member chat.
+// Only the standalone Next demo owns its own client.
 let client: Anthropic | null = null;
-function getClient() {
-  if (!process.env.ANTHROPIC_API_KEY) return null;
-  client ??= new Anthropic({ timeout: 25_000, maxRetries: 1 });
-  return client;
+export function modelProvider() {
+  const runtime = services.getStore();
+  if (runtime) return runtime.claude;
+  if (!process.env.ANTHROPIC_API_KEY) return undefined;
+  const sdk = client ??= new Anthropic({ timeout: 25_000, maxRetries: 1 });
+  return {
+    model: process.env.ANTHROPIC_MODEL ?? "claude-opus-5-5",
+    use: <A>(run: (client: Anthropic, signal: AbortSignal) => Promise<A>) => run(sdk, AbortSignal.timeout(45_000)),
+  };
 }
 
 export function claudeEnabled() {
-  return Boolean(process.env.ANTHROPIC_API_KEY);
+  return Boolean(modelProvider());
 }
 
 async function parse<T extends z.ZodType>(schema: T, system: string, user: string): Promise<z.infer<T> | null> {
-  const c = getClient();
+  const c = modelProvider();
   if (!c) return null;
   try {
-    const res = await c.messages.parse({
-      model: MODEL,
+    const res = await c.use((sdk, signal) => sdk.messages.parse({
+      model: c.model,
       max_tokens: 4000,
       system,
       output_config: { effort: "low", format: zodOutputFormat(schema) },
       messages: [{ role: "user", content: user }],
-    });
+    }, { signal, timeout: 25_000, maxRetries: 1 }));
     if (res.stop_reason === "refusal") return null;
     return (res.parsed_output as z.infer<T> | null) ?? null;
   } catch (err) {

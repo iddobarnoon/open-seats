@@ -1,7 +1,6 @@
-import "server-only";
 import { and, eq, gte, lt, desc, inArray } from "drizzle-orm";
 import crypto from "node:crypto";
-import { db, studios, classSessions, demandSignals, recommendations, listings } from "@/db";
+import { db, studios, classSessions, demandSignals, recommendations, listings } from "#partner/db";
 import { rulesOf, pointsAt, quoteSeat, planOf, rulesFor, weeklySlots } from "./pricing";
 import { DAY_NAMES, hourLabel, nyParts, whenLabel, POINT_VALUE_USD, pointsToUsd, pts, usd } from "./time";
 import { phraseRecommendations } from "./claude";
@@ -225,11 +224,11 @@ export function computeRecommendations(studio: Studio, now = new Date()): Draft[
   const cand = shiftCands.find((c) => c.slotKey !== fillSlot) ?? shiftCands[0];
   if (cand) {
     const occupied = new Set(all.map((s) => { const p = nyParts(new Date(s.startsAt)); return `${p.dow}|${p.hour}`; }));
-    const bl = JSON.parse(studio.blackoutTimes) as { dow: number; startHour: number; endHour: number }[];
+    const bl = JSON.parse(studio.blackoutTimes) as { holiday?: boolean; dow: number; startHour: number; endHour: number }[];
     const target = signalsNear(studio)
       .filter((g) => g.category === studio.category)
       .filter((g) => !occupied.has(`${g.dayOfWeek}|${g.hour}`))
-      .filter((g) => !bl.some((b) => b.dow === g.dayOfWeek && g.hour >= b.startHour && g.hour < b.endHour))
+      .filter((g) => !bl.some((b) => !b.holiday && b.dow === g.dayOfWeek && g.hour >= b.startHour && g.hour < b.endHour))
       .sort((a, b) => b.memberCount - a.memberCount)[0];
     if (target) {
       const p = nyParts(new Date(cand.sample.startsAt));
@@ -280,6 +279,11 @@ export async function ensureRecommendations(studioId: string, opts: { regenerate
     const createdAt = new Date().toISOString();
     for (let i = 0; i < drafts.length; i++) {
       const d = drafts[i];
+      // The studio may have changed its schedule or another request may have
+      // published the same suggestion while Claude was phrasing it.
+      const pending = db.select().from(recommendations).where(and(eq(recommendations.studioId, studioId),
+        eq(recommendations.type, d.type), gte(recommendations.createdAt, weekAgo))).get();
+      if (pending) continue;
       db.insert(recommendations).values({
         id: `rec_${crypto.randomBytes(5).toString("hex")}`,
         studioId, type: d.type,

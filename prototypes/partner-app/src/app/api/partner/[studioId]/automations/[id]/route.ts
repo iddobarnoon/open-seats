@@ -1,10 +1,10 @@
-import { hasNeighborhoodOs } from "@/lib/insights";
-import { FlowError, deleteAutomation, patchAutomation, type FlowPatch } from "@/lib/flows";
+import { hasNeighborhoodOs } from "#partner/lib/insights";
+import { FlowError, deleteAutomation, patchAutomation, type FlowPatch } from "#partner/lib/flows";
 
 const LOCKED = { error: "Neighborhood OS is part of the Bilt partner plan" };
 
 /** Change status, name, trigger (triggerKey + triggerParams), steps, or the first step's waitHours / message / offerPoints. */
-export async function PATCH(req: Request, ctx: RouteContext<"/api/partner/[studioId]/automations/[id]">) {
+export async function PATCH(req: Request, ctx: { params: Promise<{ studioId: string; id: string }> }) {
   const { studioId, id } = await ctx.params;
   if (!hasNeighborhoodOs(studioId)) return Response.json(LOCKED, { status: 403 });
   try {
@@ -15,7 +15,7 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/partner/[studi
   }
 }
 
-export async function DELETE(_req: Request, ctx: RouteContext<"/api/partner/[studioId]/automations/[id]">) {
+export async function DELETE(_req: Request, ctx: { params: Promise<{ studioId: string; id: string }> }) {
   const { studioId, id } = await ctx.params;
   if (!hasNeighborhoodOs(studioId)) return Response.json(LOCKED, { status: 403 });
   try {

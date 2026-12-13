@@ -1,12 +1,19 @@
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { partnerHandler } from "@open-seats/partner/server"
+import { openPartnerDatabase } from "../../src/partner/Inventory.ts"
+import { onboard } from "../../src/partner/Onboard.ts"
+import { jsonBody } from "../http/harness.ts"
 import { assert, describe, it } from "@effect/vitest"
 import { DateTime, Effect, Layer, Result } from "effect"
 import { TestClock } from "effect/testing"
-import { BookingError, type ListingDraft, type WatchRule } from "@open-seats/domain"
+import { BookingError, ListingId, PartnerReceipt, type ListingDraft, type WatchRule } from "@open-seats/domain"
 import { AppConfig } from "../../src/AppConfig.ts"
 import { ActivityFeed } from "../../src/ActivityFeed.ts"
 import { KeyValueSql } from "../../src/db/KeyValueSql.ts"
 import { ActivityFeedSql } from "../../src/db/ActivityFeedSql.ts"
-import { SqlTest } from "../../src/db/Sql.ts"
+import { SqlLive, SqlTest } from "../../src/db/Sql.ts"
 import { BiltCheckout, type CheckoutSession, type CreateCheckoutInput } from "../../src/bilt/BiltCheckout.ts"
 import { IntentParser } from "../../src/agent/IntentParser.ts"
 import { Booker } from "../../src/booker/Booker.ts"
@@ -20,7 +27,7 @@ const rule: WatchRule = {
   neighborhoods: [], maxPoints: null, partySize: 1, autoHold: true
 }
 
-function world() {
+function world(database = SqlTest) {
   const calls: CreateCheckoutInput[] = []
   const scans: string[] = []
   const session = {
@@ -29,7 +36,7 @@ function world() {
   } satisfies CheckoutSession
   const state: {session: CheckoutSession; bookings: number; refunds: number; fail: boolean; refundStatus: string} =
     { session, bookings: 0, refunds: 0, fail: false, refundStatus: "SUCCEEDED" }
-  const db = Layer.mergeAll(ActivityFeedSql, KeyValueSql).pipe(Layer.provideMerge(SqlTest))
+  const db = Layer.mergeAll(ActivityFeedSql, KeyValueSql).pipe(Layer.provideMerge(database))
   const layer = MarketplaceLive.pipe(Layer.provideMerge(Layer.mergeAll(db, AppConfig.layer,
     Layer.succeed(IntentParser, { parseWatch: () => Effect.succeed(rule) }),
     Layer.succeed(ScoutSources, {
@@ -222,4 +229,68 @@ describe("SQLite marketplace", () => {
       assert.equal((yield* market.getListing(listing.id)).seatsLeft, 1)
     }).pipe(Effect.provide(test.layer))
   })
+})
+
+describe("partner marketplace integration", () => {
+  it.effect("publishes once, preserves the locked quote and counts confirmed seats once", () =>
+    Effect.gen(function*() {
+      const dir = yield* Effect.acquireRelease(
+        Effect.sync(() => mkdtempSync(join(tmpdir(), "partner-test-"))),
+        dir => Effect.sync(() => rmSync(dir, { recursive: true, force: true }))
+      )
+      const config = yield* AppConfig.pipe(Effect.provide(AppConfig.layer))
+      const test = world(SqlLive.pipe(Layer.provide(Layer.succeed(AppConfig, { ...config, dataDir: dir }))))
+      yield* Effect.gen(function*() {
+        const market = yield* Marketplace
+        const open = () => Effect.acquireRelease(Effect.sync(() => openPartnerDatabase(dir)), db => Effect.sync(() => db.close()))
+        const db = yield* open()
+        const body = {
+          requestId: crypto.randomUUID(), lat: 40.71, lng: -73.96, goals: ["fill-slow"],
+          business: { name: "Test Clay", typeId: "pottery", neighborhood: "Williamsburg", address: "1 Test", bookingSystem: "Square" },
+          rules: { floor: 0.7, releaseWindowHours: 4, maxSeatsPerSession: 4, maxPerBooking: 2, neverRelease: ["Saturday nights"] },
+          release: { title: "Test throwing", startsAt: "2099-12-13T19:30", seats: 6, capacity: 12, price: 55 }
+        }
+        const now = yield* DateTime.now
+        assert.equal(onboard(db, { ...body, release: { ...body.release, seats: 13 } }, now).status, 422)
+        const published = onboard(db, body, now)
+        assert.equal(published.status, 201)
+        const receipt = yield* jsonBody(PartnerReceipt)(published)
+        const resumed = yield* open()
+        assert.deepStrictEqual(yield* jsonBody(PartnerReceipt)(onboard(resumed, body, now)), receipt)
+        const handler = partnerHandler(resumed)
+        const api = (path: string, init?: RequestInit) => Effect.promise(() =>
+          handler(new Request("http://localhost/api/partner/" + receipt.studioId + path, init)))
+        const totals = () => resumed.prepare("SELECT count(*) AS seats, sum(price_paid) AS revenue FROM booking WHERE studio_id = ?")
+          .get(receipt.studioId)
+        assert.equal((yield* api("/schedule")).status, 200)
+        assert.equal((yield* api("/open-seats")).status, 200)
+        const id = ListingId.make(receipt.listingId)
+        assert.equal((yield* market.searchListings({ q: "Test throwing", limit: 200 })).length, 1)
+        yield* (yield* MarketplaceJobs).repriceListings
+        const listing = yield* market.getListing(id)
+        assert.equal(DateTime.formatIso(listing.startsAt), "2099-12-14T00:30:00.000Z")
+        assert.equal(listing.seatsLeft, 4)
+        assert.equal(listing.pointsPrice, 3120)
+        assert.equal(listing.openSeatPriceCents, 3900)
+        assert.equal((yield* Effect.flip(market.hold({ listingId: id, quantity: 3 })))._tag, "ListingUnavailable")
+        const hold = yield* market.hold({ listingId: id, quantity: 2 })
+        assert.equal(totals()?.seats, 0)
+        yield* market.cancelOrder(hold.order.id)
+        assert.equal((yield* market.getListing(id)).seatsLeft, 4)
+        const { order } = yield* market.hold({ listingId: id, quantity: 2 })
+        yield* market.startCheckout(order.id)
+        assert.equal(order.amountCents, 7800)
+        test.state.session = { ...test.state.session, status: "COMPLETED", checkoutPaymentId: "paid" }
+        yield* market.confirmPayment(order.id)
+        yield* TestClock.adjust(1)
+        yield* market.confirmPayment(order.id)
+        assert.equal((yield* market.getOrder(order.id)).order.status, "confirmed")
+        assert.equal(totals()?.seats, 2)
+        assert.equal(totals()?.revenue, 78)
+        assert.equal((yield* market.getListing(id)).seatsLeft, 2)
+        assert.equal((yield* api("/insights?view=reports")).status, 200)
+        assert.equal(resumed.prepare("SELECT booked FROM class_session WHERE studio_id = ?").get(receipt.studioId)?.booked, 2)
+        assert.equal(test.state.bookings, 0)
+      }).pipe(Effect.provide(test.layer))
+    }))
 })

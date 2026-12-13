@@ -338,12 +338,12 @@ function BlockView({ b, studioId, onDone }: { b: Block; studioId: string; onDone
   }
 }
 
-function ruleChips(r: { floorPoints: number; releaseWindowHours: number; maxSeats: number; slowSlotBonusPct: number; releaseBelowPct?: number; neverRelease: { dow: number; startHour: number; endHour: number }[] }) {
+function ruleChips(r: { floorPoints: number; releaseWindowHours: number; maxSeats: number; slowSlotBonusPct: number; releaseBelowPct?: number; neverRelease: { holiday?: boolean; dow: number; startHour: number; endHour: number }[] }) {
   return [
     `Floor ${usd(Math.round(r.floorPoints * POINT_VALUE_USD))}`, `Opens ${r.releaseWindowHours}h before`, `Max ${r.maxSeats} seats`,
     ...(r.releaseBelowPct != null ? [`Release under ${Math.round(r.releaseBelowPct * 100)}% full`] : []),
     r.slowSlotBonusPct ? `+${Math.round(r.slowSlotBonusPct * 100)}% Bilt Cash on slow slots` : "No bonus",
-    ...r.neverRelease.map((n) => `Never ${DAY_NAMES[n.dow].slice(0, 3)} ${hourLabel(n.startHour)}–${hourLabel(n.endHour)}`),
+    ...r.neverRelease.map((n) => n.holiday ? "Never on holidays" : `Never ${DAY_NAMES[n.dow].slice(0, 3)} ${hourLabel(n.startHour)}–${hourLabel(n.endHour)}`),
   ];
 }
 
@@ -353,7 +353,7 @@ function fmtRule(k: string, x: unknown) {
   if (k === "maxSeats") return `${x} seats`;
   if (k === "releaseBelowPct") return `${Math.round(Number(x) * 100)}% full`;
   if (k === "slowSlotBonusPct") return Number(x) ? `${Math.round(Number(x) * 100)}%` : "off";
-  if (k === "neverRelease") return (x as { dow: number; startHour: number; endHour: number }[]).map((n) => `${DAY_NAMES[n.dow].slice(0, 3)} ${hourLabel(n.startHour)}–${hourLabel(n.endHour)}`).join(", ") || "none";
+  if (k === "neverRelease") return (x as { holiday?: boolean; dow: number; startHour: number; endHour: number }[]).map((n) => n.holiday ? "holidays" : `${DAY_NAMES[n.dow].slice(0, 3)} ${hourLabel(n.startHour)}–${hourLabel(n.endHour)}`).join(", ") || "none";
   return String(x);
 }
 const RULE_LABEL: Record<string, string> = { floorPoints: "Floor", releaseWindowHours: "Window", maxSeats: "Max seats", slowSlotBonusPct: "Bonus", releaseBelowPct: "Release below", neverRelease: "Never" };

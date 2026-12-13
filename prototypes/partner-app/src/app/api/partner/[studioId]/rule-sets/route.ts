@@ -1,12 +1,12 @@
 import { eq } from "drizzle-orm";
-import { db, classSessions } from "@/db";
-import { ensureRecommendations } from "@/lib/engine";
-import { RulesError, addRuleSet, weeklySlots, type SetRules } from "@/lib/pricing";
+import { db, classSessions } from "#partner/db";
+import { ensureRecommendations } from "#partner/lib/engine";
+import { RulesError, addRuleSet, weeklySlots, type SetRules } from "#partner/lib/pricing";
 
 type Body = { name?: string; keys?: string[]; rules?: Partial<SetRules> };
 
 /** Add (or update by name) one rule set and move classes into it, then reprice pending recommendations. */
-export async function POST(req: Request, ctx: RouteContext<"/api/partner/[studioId]/rule-sets">) {
+export async function POST(req: Request, ctx: { params: Promise<{ studioId: string }> }) {
   const { studioId } = await ctx.params;
   try {
     const b = (await req.json()) as Body;

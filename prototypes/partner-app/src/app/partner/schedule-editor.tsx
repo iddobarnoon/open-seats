@@ -15,7 +15,7 @@ import type { Audience, ClassPack } from "@/lib/packs";
 // "In your plan" with Undo.
 
 export type WeeklyClass = {
-  key: string; title: string; dow: number; hour: number; cashPrice: number; avgFillPct: number | null; dates: number; booked: number; capacity: number;
+  key: string; title: string; dow: number; hour: number; minute: number; cashPrice: number; avgFillPct: number | null; dates: number; booked: number; capacity: number;
   instructor: string | null; description: string | null; durationMinutes: number | null; nextDates: string[];
 };
 export type ScheduleData = {
@@ -30,7 +30,7 @@ const HOURS = Array.from({ length: 17 }, (_, i) => 6 + i);
 // Filled, borderless inputs on a soft grey: the field reads as a place to type, not a box to inspect.
 const control = "w-full bg-[#f2f4f5] px-4 text-[15px] text-ink outline-none placeholder:text-[#9a9ea2] transition-[background-color,box-shadow] duration-150 hover:bg-[#eceef0] focus:bg-surface focus:shadow-[0_0_0_1.5px_#000a14] aria-[invalid=true]:shadow-[0_0_0_1.5px_#1f4f80]";
 const field = `h-11 rounded-full ${control}`;
-const when = (dow: number, hour: number) => `${DAY_NAMES[dow].slice(0, 3)} ${hourLabel(hour)}`;
+const when = (dow: number, hour: number, minute = 0) => `${DAY_NAMES[dow].slice(0, 3)} ${hourLabel(hour, minute)}`;
 const LENGTHS = [30, 45, 60, 75, 90, 120, 150, 180, 240];
 const minutesLabel = (m: number) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} hr ${m % 60} min` : `${m / 60} hr${m > 60 ? "s" : ""}`);
 /** "12:30pm" for a class starting at `hour` that runs `minutes`. */
@@ -187,12 +187,12 @@ const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { tim
 function ClassPicker({ classes, value, onChange }: { classes: WeeklyClass[]; value: string; onChange: (k: string) => void }) {
   const options: Opt[] = [...classes]
     .sort((a, b) => ((a.dow + 6) % 7) - ((b.dow + 6) % 7) || a.hour - b.hour)
-    .map((c) => ({ value: c.key, label: c.title, sub: hourLabel(c.hour), group: DAY_NAMES[c.dow] }));
+    .map((c) => ({ value: c.key, label: c.title, sub: hourLabel(c.hour, c.minute), group: DAY_NAMES[c.dow] }));
   return (
     <Dropdown label="Class" value={value} options={options} onChange={onChange}
       renderValue={(o) => {
         const c = classes.find((x) => x.key === o?.value);
-        return c ? <span>{c.title}<span className="text-muted"> · {DAY_NAMES[c.dow].slice(0, 3)} {hourLabel(c.hour)}</span></span> : "Pick a class";
+        return c ? <span>{c.title}<span className="text-muted"> · {DAY_NAMES[c.dow].slice(0, 3)} {hourLabel(c.hour, c.minute)}</span></span> : "Pick a class";
       }} />
   );
 }
@@ -217,7 +217,7 @@ function NowCard({ c }: { c: WeeklyClass }) {
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-[#e7e9eb] px-5 py-4">
         <span className="text-[16px] font-medium text-ink">{c.title}</span>
         <span className="text-[14px] text-ink">
-          {DAY_NAMES[c.dow]}s, {hourLabel(c.hour)}{c.durationMinutes ? `–${endsAt(c.hour, c.durationMinutes)}` : ""}
+          {DAY_NAMES[c.dow]}s, {hourLabel(c.hour, c.minute)}{c.durationMinutes ? `–${endsAt(c.hour, c.durationMinutes)}` : ""}
           <span className="text-muted"> · {c.capacity} seats</span>
         </span>
       </div>
@@ -466,7 +466,7 @@ export function ScheduleEditor({ studioId, data, open, onClose }: { studioId: st
                     <div className="flex flex-wrap gap-2 rounded-[20px] bg-[#f6f7f8] p-3">
                       {data.classes.map((c) => (
                         <Chip key={c.key} on={covers.includes(c.key)} onClick={() => setCovers((l) => (l.includes(c.key) ? l.filter((k) => k !== c.key) : [...l, c.key]))}>
-                          {c.title} · {when(c.dow, c.hour)}
+                          {c.title} · {when(c.dow, c.hour, c.minute)}
                         </Chip>
                       ))}
                     </div>

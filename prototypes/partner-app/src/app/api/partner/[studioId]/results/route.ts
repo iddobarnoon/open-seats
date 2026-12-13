@@ -1,6 +1,6 @@
-import { results } from "@/lib/partner";
+import { results } from "#partner/lib/partner";
 
-export async function GET(_req: Request, ctx: RouteContext<"/api/partner/[studioId]/results">) {
+export async function GET(_req: Request, ctx: { params: Promise<{ studioId: string }> }) {
   const { studioId } = await ctx.params;
   return Response.json(results(studioId));
 }

@@ -1,5 +1,6 @@
 packages:
   - "packages/*"
   - "apps/*"
+  - "prototypes/partner-app/src"
 onlyBuiltDependencies:
   - esbuild

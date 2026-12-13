@@ -1,6 +1,6 @@
-import { createPack, PackError, type PackInput } from "@/lib/packs";
+import { createPack, PackError, type PackInput } from "#partner/lib/packs";
 
-export async function POST(req: Request, ctx: RouteContext<"/api/partner/[studioId]/packs">) {
+export async function POST(req: Request, ctx: { params: Promise<{ studioId: string }> }) {
   const { studioId } = await ctx.params;
   try {
     return Response.json(createPack(studioId, (await req.json()) as PackInput));

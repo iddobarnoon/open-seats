@@ -11,13 +11,17 @@ The pnpm web app uses the desktop designs from PR #2. New members at `/` start w
 - `/desktop` opens Neighborhood directly. The bell carries a card into chat. The location filter estimates distances from neighborhood centers.
 - `/desktop/chat` uses the concierge API. Watches can notify or automatically hold a matching seat. Payment always requires a separate checkout. Chat history lives in the current browser session.
 - `/desktop/concierge` edits preferences and manages watches. Watch activity is real-time in the app. Alert frequency is saved, with no scheduled notification delivery.
-- `/merchant` opens Neighborhood OS. Class releases and **Manage inventory** use the API. Guest, campaign, analytics, merchant chat and demand examples are demo content. Hearts and pledge selections persist, but pledge counts are examples and do not schedule classes.
+- `/merchant` and `/desktop/merchant` open the partner dashboard. The last onboarded studio in this browser is selected by default. With no saved studio the dashboard opens the Kiln demo.
 
 The merged `design/` directory remains the reference for the original screens and variants. It is outside the runtime workspace.
 
 ## Merchant onboarding
 
-Open [the merchant landing page](http://localhost:5173/merchant-onboarding) on the same site as the member app. **Get Started** opens `/merchant-onboarding/setup`. The merchant draft lives in this browser, and **Done** opens the existing `/merchant` demo dashboard. The setup flow simulates its first release. Use **Manage inventory** in the dashboard to publish to the member feed.
+Open [the merchant landing page](http://localhost:5173/merchant-onboarding) on the same site as the member app. **Get Started** opens `/merchant-onboarding/setup`. The draft stays in this browser. **Finish setup** saves the studio, rules and first release in the marketplace database. **Done** opens `/partner?studio=…` for that studio. Times are New York local time. A manual first release is immediate, with the seat count capped at the session limit. Subsequent recommendations follow the saved rules.
+
+The workspace reuses the merged partner UI and request handlers from `prototypes/partner-app/src`. Run the normal pnpm commands below. The Effect server serves `/api/partner/*` and initializes partner tables alongside marketplace inventory on first launch. No separate Next server or seed command is needed. Approved seats have a locked price of 1.25¢ per point. Holds reserve inventory, and confirmed orders update class occupancy, guests and sales. The business concierge uses the configured Claude client and falls back to rules when unavailable. Public web signals use String where supported.
+
+This is a shared local demo with a studio picker and no merchant authentication. Demo histories, nearby demand, campaign delivery and outside booking-system connections are simulated. Schedule changes, bundles and automation definitions persist locally. Only individual seat releases go through the marketplace checkout.
 
 The web build uses the photos and trial fonts in `prototypes/merchant-onboarding` directly. The [prototype notes](prototypes/merchant-onboarding/README.md) cover demo data and licensing before public use.
 

@@ -1,0 +1,42 @@
+{
+  "name": "@open-seats/partner",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./server": {
+      "types": "./integration/api.d.ts",
+      "default": "./integration/server.ts"
+    },
+    "./client": {
+      "types": "./integration/client.d.ts",
+      "default": "./app/partner/PartnerApp.tsx"
+    },
+    "./styles.css": "./app/globals.css"
+  },
+  "imports": {
+    "#partner/db": {
+      "react-server": "./db/index.ts",
+      "default": "./integration/database.ts"
+    },
+    "#partner/db/schema": "./db/schema.ts",
+    "#partner/lib/*": "./lib/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.20.0",
+    "drizzle-orm": "1.0.0-rc.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "tailwindcss": "4.3.3",
+    "typescript": "7.0.2"
+  }
+}

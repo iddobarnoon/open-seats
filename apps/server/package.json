@@ -15,6 +15,7 @@
     "@effect/sql-sqlite-node": "4.2.1",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@open-seats/domain": "workspace:*",
+    "@open-seats/partner": "workspace:*",
     "effect": "4.2.1",
     "playwright-core": "1.66.0",
     "zod": "^4"

@@ -1,0 +1,16 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2023",
+    "incremental": false,
+    "allowImportingTsExtensions": true,
+    "plugins": [],
+    "paths": {
+      "@/*": ["./*"],
+      "next/link": ["../../../apps/web/src/partner/navigation.tsx"],
+      "next/navigation": ["../../../apps/web/src/partner/navigation.tsx"]
+    }
+  },
+  "exclude": ["node_modules"],
+  "include": ["integration/*.ts", "app/partner/PartnerApp.tsx"]
+}

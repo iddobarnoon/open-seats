@@ -1,6 +1,6 @@
-import { partnerChat, type ChatMsg } from "@/lib/partner-agent";
+import { partnerChat, type ChatMsg } from "#partner/lib/partner-agent";
 
-export async function POST(req: Request, ctx: RouteContext<"/api/partner/[studioId]/chat">) {
+export async function POST(req: Request, ctx: { params: Promise<{ studioId: string }> }) {
   const { studioId } = await ctx.params;
   const { messages } = (await req.json()) as { messages?: ChatMsg[] };
   const clean = (messages ?? [])

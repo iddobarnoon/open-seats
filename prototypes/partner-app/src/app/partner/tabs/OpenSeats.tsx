@@ -136,7 +136,7 @@ export default function OpenSeats({ studioId }: { studioId: string }) {
     for (const k of p.keys) assign[k] = { set: id, overrides: d.assign[k]?.overrides ?? {} };
     // Same as picking a class in Your week: a never-release time that covers it goes.
     const adding = view!.week.filter((s) => p.keys.includes(s.key));
-    const neverRelease = d.rules.neverRelease.filter((b) => !adding.some((s) => b.dow === s.dow && s.hour >= b.startHour && s.hour < b.endHour));
+    const neverRelease = d.rules.neverRelease.filter((b) => b.holiday || !adding.some((s) => b.dow === s.dow && s.hour >= b.startHour && s.hour < b.endHour));
     change({ ...d, rules: { ...d.rules, neverRelease }, slots: [...new Set([...d.slots, ...p.keys])], sets: [...d.sets, { id, name, rules: p.rules }], assign });
     setActive(id);
     return id;
@@ -148,7 +148,7 @@ export default function OpenSeats({ studioId }: { studioId: string }) {
   const countIn = (id: string) => draft.slots.filter((k) => setOfSlot(draft, k) === id).length;
   const suggest = view.setSuggest[activeId] ?? view.suggest;
   const floorUsd = (pts: number) => Math.round(pts * view.pointValueUsd);
-  const toPoints = (usdValue: number) => Math.round(usdValue / view.pointValueUsd / 100) * 100;
+  const toPoints = (usdValue: number) => Math.round(usdValue / view.pointValueUsd);
 
   const body = (
     <>
@@ -188,7 +188,7 @@ export default function OpenSeats({ studioId }: { studioId: string }) {
           <div className="flex items-center gap-2">
             <StepBtn label="Fewer seats" onClick={() => updateSet({ maxSeats: Math.max(1, activeRules.maxSeats - 1) })}>−</StepBtn>
             <span className="w-8 text-center t-mono t-h3 text-ink">{activeRules.maxSeats}</span>
-            <StepBtn label="More seats" onClick={() => updateSet({ maxSeats: Math.min(20, activeRules.maxSeats + 1) })}>+</StepBtn>
+            <StepBtn label="More seats" onClick={() => updateSet({ maxSeats: Math.min(30, activeRules.maxSeats + 1) })}>+</StepBtn>
           </div>
         </Rule>
       </div>
@@ -418,7 +418,7 @@ function ProposalCard({ p, draft, week, pointValueUsd, canAdd, onApply, onDismis
   const money = (pts: number) => usd(Math.round(pts * pointValueUsd));
   const inGroup = new Set(p.keys);
   const slots = week.filter((s) => inGroup.has(s.key));
-  const labels = slots.map((s) => `${SHORT_DAY[s.dow]} ${hourLabel(s.hour)} ${s.title}`);
+  const labels = slots.map((s) => `${SHORT_DAY[s.dow]} ${hourLabel(s.hour, s.minute)} ${s.title}`);
   const avgOf = (list: WeeklySlot[]) => {
     const f = list.map((s) => s.avgFillPct).filter((x): x is number => x != null);
     return f.length ? Math.round(f.reduce((x, y) => x + y, 0) / f.length) : null;
@@ -430,7 +430,7 @@ function ProposalCard({ p, draft, week, pointValueUsd, canAdd, onApply, onDismis
   const days = [...new Set(slots.map((s) => s.dow))];
   const dayPart = (h: number) => h < 12 ? "mornings" : h < 17 ? "afternoons" : "evenings";
   const parts = [...new Set(slots.map((s) => dayPart(s.hour)))];
-  const subject = slots.length === 1 && slots[0] ? `${DAY_NAMES[slots[0].dow]} ${hourLabel(slots[0].hour)} ${slots[0].title}`
+  const subject = slots.length === 1 && slots[0] ? `${DAY_NAMES[slots[0].dow]} ${hourLabel(slots[0].hour, slots[0].minute)} ${slots[0].title}`
     : days.length === 1 && days[0] != null ? `${DAY_NAMES[days[0]]}s`
       : /^(weekday|weekend|weeknight)/i.test(p.name) ? p.name
         : `${days.map((d) => SHORT_DAY[d]).join(", ").replace(/, ([^,]*)$/, " and $1")} ${parts.length === 1 ? parts[0] : slots.every((x) => x.hour < 17) ? "daytime classes" : "classes"}`;
@@ -499,7 +499,7 @@ function FillChart({ week, group, rest }: { week: WeeklySlot[]; group: Set<strin
   const H = 112;
   return (
     <div className="rounded-xl bg-surface px-4 pb-3 pt-4" role="img"
-      aria-label={`Usual fill by class. ${week.filter((s) => group.has(s.key)).map((s) => `${DAY_NAMES[s.dow]} ${hourLabel(s.hour)} ${s.title} ${s.avgFillPct ?? "no history"}%`).join(", ")}. Rest of week ${rest ?? "?"}%.`}>
+      aria-label={`Usual fill by class. ${week.filter((s) => group.has(s.key)).map((s) => `${DAY_NAMES[s.dow]} ${hourLabel(s.hour, s.minute)} ${s.title} ${s.avgFillPct ?? "no history"}%`).join(", ")}. Rest of week ${rest ?? "?"}%.`}>
       <div className="relative flex items-end gap-1.5" style={{ height: H + 18 }}>
         {rest != null && (
           <div className="pointer-events-none absolute inset-x-0 z-10 border-t border-dashed border-[#8a9097]" style={{ bottom: (rest / 100) * H }}>
@@ -509,7 +509,7 @@ function FillChart({ week, group, rest }: { week: WeeklySlot[]; group: Set<strin
         {week.map((s) => {
           const hit = group.has(s.key), pct = s.avgFillPct ?? 0;
           return (
-            <div key={s.key} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${DAY_NAMES[s.dow]} ${hourLabel(s.hour)} · ${s.title} · usually ${s.avgFillPct ?? "?"}% full`}>
+            <div key={s.key} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${DAY_NAMES[s.dow]} ${hourLabel(s.hour, s.minute)} · ${s.title} · usually ${s.avgFillPct ?? "?"}% full`}>
               {hit && <span className="t-label font-medium tabular-nums text-blue-700">{s.avgFillPct ?? "new"}{s.avgFillPct != null && "%"}</span>}
               <span className={`w-full max-w-9 rounded-t-md ${hit ? "bg-blue-600" : "bg-[#dfe3e7]"}`} style={{ height: Math.max(3, (pct / 100) * H) }} />
             </div>
@@ -522,7 +522,7 @@ function FillChart({ week, group, rest }: { week: WeeklySlot[]; group: Set<strin
           return (
             <span key={s.key} className={`flex min-w-0 flex-1 flex-col items-center text-[11px] leading-[14px] tabular-nums ${hit ? "font-medium text-ink" : "text-muted"}`}>
               <span className={newDay ? "" : "invisible"}>{SHORT_DAY[s.dow]}</span>
-              <span>{hourLabel(s.hour).replace(/:00/, "").replace(/m$/, "")}</span>
+              <span>{hourLabel(s.hour, s.minute).replace(/:00/, "").replace(/m$/, "")}</span>
             </span>
           );
         })}
@@ -535,7 +535,7 @@ function FillChart({ week, group, rest }: { week: WeeklySlot[]; group: Set<strin
 
 
 function blocked(rules: Rules, s: WeeklySlot) {
-  return rules.neverRelease.some((b) => b.dow === s.dow && s.hour >= b.startHour && s.hour < b.endHour);
+  return rules.neverRelease.some((b) => !b.holiday && b.dow === s.dow && s.hour >= b.startHour && s.hour < b.endHour);
 }
 
 function WeekCard({ week, draft, onChange, spot, onOpenSet, pointValueUsd }: {
@@ -548,7 +548,7 @@ function WeekCard({ week, draft, onChange, spot, onOpenSet, pointValueUsd }: {
   // Picking a class inside a never-release time takes that time off the never-release list.
   function pick(keys: string[]) {
     const add = week.filter((s) => keys.includes(s.key));
-    const neverRelease = draft.rules.neverRelease.filter((b) => !add.some((s) => b.dow === s.dow && s.hour >= b.startHour && s.hour < b.endHour));
+    const neverRelease = draft.rules.neverRelease.filter((b) => b.holiday || !add.some((s) => b.dow === s.dow && s.hour >= b.startHour && s.hour < b.endHour));
     onChange({ ...draft, rules: { ...draft.rules, neverRelease }, slots: [...new Set([...draft.slots, ...keys])] });
   }
   // What the owner switched this visit. It stays listed under the week, with Undo, after the panel closes
@@ -569,7 +569,7 @@ function WeekCard({ week, draft, onChange, spot, onOpenSet, pointValueUsd }: {
   const open = selKey != null;
   const sel = week.find((s) => s.key === (selKey ?? shownKey)) ?? null;
   const openSel = selKey ? week.find((s) => s.key === selKey) : null;
-  useOnScreen(openSel ? { title: `${SHORT_DAY[openSel.dow]} ${hourLabel(openSel.hour)} ${openSel.title}`, sub: "Class on your week" } : null);
+  useOnScreen(openSel ? { title: `${SHORT_DAY[openSel.dow]} ${hourLabel(openSel.hour, openSel.minute)} ${openSel.title}`, sub: "Class on your week" } : null);
   const choose = (key: string) => { const next = selKey === key ? null : key; setSelKey(next); if (next) setShownKey(next); };
   useEffect(() => {
     if (!open) return;
@@ -624,7 +624,7 @@ function WeekCard({ week, draft, onChange, spot, onOpenSet, pointValueUsd }: {
               return (
                 <div key={x.key} className="flex flex-wrap items-center gap-2 t-small text-ink">
                   <span aria-hidden className={`grid h-5 w-5 place-items-center rounded-full text-[12px] ${x.on ? "bg-primary text-on-primary" : "bg-secondary text-muted"}`}>{x.on ? "✓" : "–"}</span>
-                  {x.on ? "Added" : "Took off"} {SHORT_DAY[s.dow]} {hourLabel(s.hour)} {s.title} {x.on ? "to" : "from"} Open Seats
+                  {x.on ? "Added" : "Took off"} {SHORT_DAY[s.dow]} {hourLabel(s.hour, s.minute)} {s.title} {x.on ? "to" : "from"} Open Seats
                   <button onClick={() => { setLog((l) => l.filter((y) => y.key !== x.key)); if (x.on) onChange({ ...draft, slots: draft.slots.filter((k) => k !== s.key) }); else pick([s.key]); }}
                     className="ms-1 t-small text-muted underline underline-offset-2 hover:text-ink">Undo</button>
                   <button onClick={() => choose(s.key)} className="t-small text-muted underline underline-offset-2 hover:text-ink">Open</button>
@@ -664,10 +664,10 @@ function ClassChip({ s, on, setColor, picked, editing, dim, lit, onClick }: {
   const timeColor = on ? "text-blue-800" : s.offPeak ? "text-blue-600" : "text-muted";
   return (
     <button type="button" onClick={onClick} {...(editing ? { role: "checkbox", "aria-checked": on } : { "aria-expanded": picked })}
-      aria-label={`${s.title}, ${DAY_NAMES[s.dow]} ${hourLabel(s.hour)}${on ? ", on Open Seats" : s.offPeak ? ", off-peak" : ""}`}
+      aria-label={`${s.title}, ${DAY_NAMES[s.dow]} ${hourLabel(s.hour, s.minute)}${on ? ", on Open Seats" : s.offPeak ? ", off-peak" : ""}`}
       className={`flex h-[4.25rem] min-w-0 flex-col justify-start gap-0.5 overflow-hidden rounded-lg px-2.5 py-2 text-left transition-[opacity,transform,colors] duration-200 ${look} ${dim ? "opacity-30" : ""} ${lit ? "-translate-y-0.5" : ""} ${picked || lit ? "outline-2 outline-offset-2 outline-[#202223]" : ""}`}>
       <span className={`flex h-4 items-center gap-1 t-label tabular-nums ${timeColor}`}>
-        {hourLabel(s.hour)}
+        {hourLabel(s.hour, s.minute)}
         {editing
           ? <span aria-hidden className={`ms-auto grid h-4 w-4 place-items-center rounded-[5px] text-[12px] ${on ? "bg-ink text-on-primary" : "border-[1.5px] border-current opacity-50"}`}>{on ? "✓" : ""}</span>
           : on && setColor && <span aria-hidden className="ms-auto h-2 w-2 rounded-full" style={{ background: setColor }} />}
@@ -720,7 +720,7 @@ function ClassPanel({ s, week, draft, on, isBlocked, pointValueUsd, onToggle, on
   ];
 
   return (
-    <aside aria-label={`${s.title}, ${DAY_NAMES[s.dow]} ${hourLabel(s.hour)}`}
+    <aside aria-label={`${s.title}, ${DAY_NAMES[s.dow]} ${hourLabel(s.hour, s.minute)}`}
       className="relative flex h-full flex-col gap-6 overflow-y-auto rounded-l-[24px] bg-[#f3f4f5] p-6 shadow-[0_16px_48px_rgba(0,0,0,0.14)] lg:rounded-[24px] lg:shadow-none">
       <button onClick={onClose} aria-label="Close class details"
         className="absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-full bg-surface text-ink transition-transform duration-300 ease-[cubic-bezier(0.175,0.885,0.32,1.275)] hover:scale-110">
@@ -729,12 +729,12 @@ function ClassPanel({ s, week, draft, on, isBlocked, pointValueUsd, onToggle, on
 
       <div className="flex flex-col gap-3 pe-10">
         <p className="flex items-center gap-1.5 t-small tabular-nums text-muted">
-          {DAY_NAMES[s.dow]} {hourLabel(s.hour)}
+          {DAY_NAMES[s.dow]} {hourLabel(s.hour, s.minute)}
           {s.offPeak && <><span aria-hidden>·</span><span className="text-blue">Off-peak</span></>}
         </p>
         <h2 className="-mt-2 flex items-center gap-1 t-h2 text-ink">
           {s.title}
-          <AskConcierge variant="icon" about={{ title: `${SHORT_DAY[s.dow]} ${hourLabel(s.hour)} ${s.title}`, sub: "Class on your week" }} prompt={`Should ${s.title} on ${DAY_NAMES[s.dow]} ${hourLabel(s.hour)} be on Open Seats? ${reasons.join(" ")}${on ? ` It's on, following ${setName}.` : ""}`} />
+          <AskConcierge variant="icon" about={{ title: `${SHORT_DAY[s.dow]} ${hourLabel(s.hour, s.minute)} ${s.title}`, sub: "Class on your week" }} prompt={`Should ${s.title} on ${DAY_NAMES[s.dow]} ${hourLabel(s.hour, s.minute)} be on Open Seats? ${reasons.join(" ")}${on ? ` It's on, following ${setName}.` : ""}`} />
         </h2>
       </div>
       <button type="button" role="switch" aria-checked={on} onClick={onToggle}
@@ -815,7 +815,7 @@ function SetClasses({ week, draft, setId, setName, onChange }: {
       return;
     }
     // Same as picking a class in Your week: a never-release time that covers it goes.
-    const neverRelease = draft.rules.neverRelease.filter((b) => !(b.dow === s.dow && s.hour >= b.startHour && s.hour < b.endHour));
+    const neverRelease = draft.rules.neverRelease.filter((b) => b.holiday || !(b.dow === s.dow && s.hour >= b.startHour && s.hour < b.endHour));
     onChange({
       ...draft, rules: { ...draft.rules, neverRelease }, slots: [...new Set([...draft.slots, s.key])],
       assign: { ...draft.assign, [s.key]: { set: setId, overrides: {} } },
@@ -844,10 +844,10 @@ function SetClasses({ week, draft, setId, setName, onChange }: {
                 const status = on ? null : !isOn(s) ? "Not on Open Seats" : `In ${setNameIn(draft, from)}`;
                 return (
                   <button key={s.key} type="button" role="checkbox" aria-checked={on} onClick={() => toggle(s)} title={status ?? undefined}
-                    aria-label={`${s.title}, ${DAY_NAMES[s.dow]} ${hourLabel(s.hour)}${status ? `, ${status}` : ""}`}
+                    aria-label={`${s.title}, ${DAY_NAMES[s.dow]} ${hourLabel(s.hour, s.minute)}${status ? `, ${status}` : ""}`}
                     className={`flex h-[4.75rem] min-w-0 flex-col gap-1 rounded-xl border px-2 py-2 text-left transition-colors @3xl:px-2.5 ${on ? "border-[#000a14] bg-[#000a14] text-on-primary" : isOn(s) ? "border-hairline bg-surface text-ink hover:bg-secondary" : "border-dashed border-hairline bg-surface text-ink hover:bg-secondary"}`}>
                     <span className={`flex h-4 items-center gap-1 t-label tabular-nums ${on ? "text-blue-200" : "text-muted"}`}>
-                      {hourLabel(s.hour)}
+                      {hourLabel(s.hour, s.minute)}
                       {!on && isOn(s) && <span aria-hidden className="h-2 w-2 rounded-full" style={color ? { background: color } : { border: `1.5px solid ${SOFT}` }} />}
                       <span aria-hidden className={`ms-auto grid h-4 w-4 place-items-center rounded-[5px] text-[12px] ${on ? "bg-on-primary text-ink" : "border-[1.5px] border-current opacity-50"}`}>{on ? "✓" : ""}</span>
                     </span>

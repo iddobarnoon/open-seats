@@ -4,6 +4,7 @@ import { SplitText, gsap, useGSAP } from "../lib/gsap.ts";
 import type { Neighborhood } from "./merchants.ts";
 
 type Props = {
+  studioId: string;
   businessName: string;
   hood: Neighborhood;
   goals: string[];
@@ -19,7 +20,7 @@ type Props = {
  * "You're live": the listing card lands in the member feed, the settings check off one by one,
  * and nearby members get pinged on the map. One GSAP timeline, about 2.5 seconds.
  */
-export default function LiveScreen({ businessName, hood, goals, rules, listing, flipFrom, onReset }: Props) {
+export default function LiveScreen({ studioId, businessName, hood, goals, rules, listing, flipFrom, onReset }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const notified = Math.round(hood.membersWithinMile * 0.15);
 
@@ -135,11 +136,10 @@ export default function LiveScreen({ businessName, hood, goals, rules, listing, 
           ))}
         </dl>
         <p data-footnote className="mt-6 text-sm text-ink-soft">
-          Every week you&apos;ll get a recap by text: seats filled, revenue lift, and how many first-timers came back at full price.
-          In this prototype, releases are saved in your browser only.
+          Your dashboard tracks seats sold and revenue. Member notifications and text recaps are simulated.
         </p>
         <div data-actions className="mt-8 flex flex-wrap gap-3">
-          <a href="/merchant" className="btn-next">
+          <a href={`/partner?studio=${encodeURIComponent(studioId)}`} className="btn-next">
             Done
           </a>
           <button type="button" onClick={onReset} className="btn-next btn-next-outline">
@@ -165,7 +165,7 @@ export default function LiveScreen({ businessName, hood, goals, rules, listing, 
             <span data-notified className="font-medium tabular-nums text-ink">
               {notified.toLocaleString()}
             </span>{" "}
-            members within a mile were just notified
+            simulated member notifications within a mile
           </p>
         </div>
       </div>

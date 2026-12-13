@@ -1,7 +1,7 @@
-import "server-only";
+import { modelProvider } from "./claude";
 import Anthropic from "@anthropic-ai/sdk";
 import { and, eq } from "drizzle-orm";
-import { db, recommendations, studios } from "@/db";
+import { db, recommendations, studios } from "#partner/db";
 import { ensureRecommendations } from "./engine";
 import { crm, marketing, overview, reports } from "./insights";
 import { rulesView } from "./offering";
@@ -181,8 +181,8 @@ const TOOL_DEFS: Anthropic.Tool[] = [
   { name: "get_marketing", description: "Active campaigns (funnel and revenue per channel) and automations (ids, status, wait, message, offer, results).", input_schema: { type: "object", properties: { focus: { type: "string", enum: ["campaigns", "automations", "both"] } } } },
   { name: "propose_recommendation_decision", description: "Propose approving (optionally with edited seats / points) or skipping a pending recommendation. Shows a confirm card; it does not change anything by itself.", input_schema: { type: "object", properties: { recommendationId: { type: "string" }, action: { type: "string", enum: ["approve", "skip"] }, seats: { type: "integer" }, pointsPrice: { type: "integer" } }, required: ["recommendationId", "action"] } },
   { name: "get_offering_rules", description: "The owner's offering rules (floor price, release window, max seats per class, Bilt Cash bonus on slow slots, never-release times), how seats are priced under them, the next classes' current Open Seats price, and how each compares with ClassPass SmartRate (simulated).", input_schema: { type: "object", properties: {} } },
-  { name: "propose_rule_set", description: "Propose a named rule set for some weekly classes (\"Quiet classes\", \"Weekend afternoons\"), or a change to an existing one by passing its name. Classes in it follow its rules instead of Standard and are put on Open Seats. Get class keys from get_offering_rules weeklyClasses. Pass the rule values the set should have: floorUsd (dollars), releaseWindowHours (2-168), maxSeats (1-20), releaseBelowPct (0.3-1); values left out start from Standard (or the existing set). Shows a confirm card; it changes nothing by itself.", input_schema: { type: "object", properties: { name: { type: "string" }, classKeys: { type: "array", items: { type: "string" } }, floorUsd: { type: "number" }, releaseWindowHours: { type: "integer" }, maxSeats: { type: "integer" }, releaseBelowPct: { type: "number" } }, required: ["name", "classKeys"] } },
-  { name: "propose_rules_change", description: "Propose a change to the offering rules of the Standard rule set (the default; other rule sets and per-class tweaks are edited on the Open Seats page). Pass only what changes: floorUsd (dollars) or floorPoints, releaseWindowHours (2-168), maxSeats (1-20), slowSlotBonusPct (0-0.25, e.g. 0.1 for 10%), releaseBelowPct (0.3-1: only release seats while a class is booked below this share of capacity, e.g. 0.7), neverRelease (the full new list of {dow 0=Sunday, startHour, endHour}). Shows a confirm card; it does not change anything by itself.", input_schema: { type: "object", properties: { floorUsd: { type: "number" }, floorPoints: { type: "integer" }, releaseWindowHours: { type: "integer" }, maxSeats: { type: "integer" }, slowSlotBonusPct: { type: "number" }, releaseBelowPct: { type: "number" }, neverRelease: { type: "array", items: { type: "object", properties: { dow: { type: "integer" }, startHour: { type: "integer" }, endHour: { type: "integer" } }, required: ["dow", "startHour", "endHour"] } } } } },
+  { name: "propose_rule_set", description: "Propose a named rule set for some weekly classes (\"Quiet classes\", \"Weekend afternoons\"), or a change to an existing one by passing its name. Classes in it follow its rules instead of Standard and are put on Open Seats. Get class keys from get_offering_rules weeklyClasses. Pass the rule values the set should have: floorUsd (dollars), releaseWindowHours (2-168), maxSeats (1-30), releaseBelowPct (0.3-1); values left out start from Standard (or the existing set). Shows a confirm card; it changes nothing by itself.", input_schema: { type: "object", properties: { name: { type: "string" }, classKeys: { type: "array", items: { type: "string" } }, floorUsd: { type: "number" }, releaseWindowHours: { type: "integer" }, maxSeats: { type: "integer" }, releaseBelowPct: { type: "number" } }, required: ["name", "classKeys"] } },
+  { name: "propose_rules_change", description: "Propose a change to the offering rules of the Standard rule set (the default; other rule sets and per-class tweaks are edited on the Open Seats page). Pass only what changes: floorUsd (dollars) or floorPoints, releaseWindowHours (2-168), maxSeats (1-30), slowSlotBonusPct (0-0.25, e.g. 0.1 for 10%), releaseBelowPct (0.3-1: only release seats while a class is booked below this share of capacity, e.g. 0.7), neverRelease (the full new list of {dow 0=Sunday, startHour, endHour}). Shows a confirm card; it does not change anything by itself.", input_schema: { type: "object", properties: { floorUsd: { type: "number" }, floorPoints: { type: "integer" }, releaseWindowHours: { type: "integer" }, maxSeats: { type: "integer" }, slowSlotBonusPct: { type: "number" }, releaseBelowPct: { type: "number" }, neverRelease: { type: "array", items: { type: "object", properties: { dow: { type: "integer" }, startHour: { type: "integer" }, endHour: { type: "integer" } }, required: ["dow", "startHour", "endHour"] } } } } },
   { name: "propose_automation_change", description: "Propose pausing/resuming an automation or changing its wait (hours), message, or points offer (null removes the offer). Shows a confirm card; it does not change anything by itself.", input_schema: { type: "object", properties: { automationId: { type: "string" }, status: { type: "string", enum: ["running", "paused"] }, waitHours: { type: "integer" }, message: { type: "string" }, offerPoints: { type: ["integer", "null"] } }, required: ["automationId"] } },
 ];
 
@@ -195,11 +195,10 @@ async function runTool(c: Ctx, name: string, input: unknown) {
 
 // ---------------- Claude path ----------------
 
-let client: Anthropic | null = null;
 
 async function withClaude(c: Ctx, studioName: string, history: ChatMsg[]): Promise<string | null> {
-  if (!process.env.ANTHROPIC_API_KEY) return null;
-  client ??= new Anthropic({ timeout: 45_000, maxRetries: 1 });
+  const provider = modelProvider();
+  if (!provider) return null;
   const system =
     `You are the Open Seats business concierge for ${studioName}, an independent studio on Bilt. The owner asks about ` +
     "their business in plain language. Use the tools to look things up; never invent numbers, names, or ids. Answer in " +
@@ -213,10 +212,10 @@ async function withClaude(c: Ctx, studioName: string, history: ChatMsg[]): Promi
   const messages: Anthropic.MessageParam[] = history.slice(-12).map((m) => ({ role: m.role, content: m.text }));
   try {
     for (let turn = 0; turn < 6; turn++) {
-      const res = await client.messages.create({
-        model: "claude-opus-5-5", max_tokens: 4000, system, tools: c.nos ? TOOL_DEFS : TOOL_DEFS.filter((t) => !NOS_TOOLS.has(t.name)), messages,
+      const res = await provider.use((client, signal) => client.messages.create({
+        model: provider.model, max_tokens: 4000, system, tools: c.nos ? TOOL_DEFS : TOOL_DEFS.filter((t) => !NOS_TOOLS.has(t.name)), messages,
         output_config: { effort: "low" },
-      });
+      }, { signal, timeout: 45_000, maxRetries: 1 }));
       if (res.stop_reason === "refusal") return null;
       messages.push({ role: "assistant", content: res.content });
       if (res.stop_reason !== "tool_use") {

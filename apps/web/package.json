@@ -17,6 +17,7 @@
     "@fontsource/ibm-plex-serif": "^5.3.1",
     "@gsap/react": "2.1.2",
     "@open-seats/domain": "workspace:*",
+    "@open-seats/partner": "workspace:*",
     "@tanstack/react-query": "5.108.7",
     "effect": "4.2.1",
     "gsap": "3.15.1",

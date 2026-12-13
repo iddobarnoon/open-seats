@@ -1,7 +1,6 @@
-import "server-only";
 import crypto from "node:crypto";
 import { and, eq, gte } from "drizzle-orm";
-import { db, studios, classSessions } from "@/db";
+import { db, studios, classSessions } from "#partner/db";
 import { guests, type Guest } from "./neighborhood";
 import { DAY_NAMES, hourLabel, nyParts, POINT_VALUE_USD } from "./time";
 import { personalCampaign } from "./claude";

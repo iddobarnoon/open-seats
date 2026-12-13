@@ -26,6 +26,18 @@ describe("merchant onboarding", () => {
     expect(next.business).toMatchObject({ typeId: "music", neighborhood: "Harlem" })
   })
 
+  it("lets a browser-only completion publish once before showing the live screen", () => {
+    const params = new URLSearchParams()
+    const old = { ...freshState(params), screen: 11, requestId: undefined }
+    vi.stubGlobal("localStorage", { getItem: () => JSON.stringify(old) })
+    const resumed = loadState(params, 12)
+    expect(resumed.screen).toBe(10)
+    expect(resumed.requestId).toBeTruthy()
+    const live = { ...resumed, screen: 11, studioId: "studio_new" }
+    vi.stubGlobal("localStorage", { getItem: () => JSON.stringify(live) })
+    expect(loadState(params, 12)).toEqual(live)
+  })
+
   it("starts safely when a stored draft is unreadable or out of bounds", () => {
     const params = new URLSearchParams()
     for (const saved of ["{", "null", JSON.stringify({ ...freshState(params), screen: 12 })]) {

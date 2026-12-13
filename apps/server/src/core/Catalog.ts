@@ -62,6 +62,9 @@ export const makeCatalog = Effect.fn("Marketplace.catalog")(function*(store: Sto
       !Number.isSafeInteger(quantity) || quantity < 1 || (listing.seatsLeft !== null && listing.seatsLeft < quantity)) {
       return yield* new ListingUnavailable({ id: listing.id, reason: "This session cannot accommodate that party." })
     }
+    if (listing.sourceName === "partner-app" && quantity > (yield* store.bookingLimit(listing.id))) {
+      return yield* new ListingUnavailable({ id: listing.id, reason: "This party exceeds the merchant’s booking limit." })
+    }
     if (input.watchId) {
       const watch = yield* store.findWatch(input.watchId)
       if (Option.isNone(watch) || watch.value.status !== "active" ||
@@ -100,7 +103,12 @@ export const makeCatalog = Effect.fn("Marketplace.catalog")(function*(store: Sto
       }
       const ordered = yield* store.orderedListingIds(watch.id)
       const listings = yield* store.openUpcomingListings(now)
-      const candidates = rankCandidates(listings.filter((row) => !ordered.has(row.id) && matchesRule(watch.rule, row)))
+      const candidates = yield* Effect.filter(
+        rankCandidates(listings.filter((row) => !ordered.has(row.id) && matchesRule(watch.rule, row))),
+        row => row.sourceName === "partner-app"
+          ? store.bookingLimit(row.id).pipe(Effect.map(limit => partySize(watch.rule) <= limit))
+          : Effect.succeed(true)
+      )
       if (watch.rule.autoHold) {
         const best = candidates[0]
         if (best) {
@@ -212,6 +220,7 @@ export const makeCatalog = Effect.fn("Marketplace.catalog")(function*(store: Sto
     const now = yield* DateTime.now
     let changed = 0
     for (const row of yield* store.openUpcomingListings(now)) {
+      if (row.sourceName === "partner-app") continue // Locked until class time.
       const price = quote(row, now)
       if (row.openSeatPriceCents === price.openSeatPriceCents && row.pointsPrice === price.pointsPrice) continue
       yield* store.updateListing(row, price)

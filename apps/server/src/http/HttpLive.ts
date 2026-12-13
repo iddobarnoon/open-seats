@@ -1,3 +1,4 @@
+import { PartnerRoutes } from "./PartnerRoutes.ts"
 import { NodeHttpServer } from "@effect/platform-node"
 import { Api } from "@open-seats/domain"
 import { Effect, Layer } from "effect"
@@ -67,4 +68,4 @@ export const NodeServerLive = Layer.unwrap(Effect.gen(function*() {
   return NodeHttpServer.layerServer(createServer, { port: config.port, host: "127.0.0.1" })
 }))
 
-export const ServerLive = HttpRouter.serve(HttpLive).pipe(Layer.provide(NodeServerLive))
+export const ServerLive = HttpRouter.serve(Layer.merge(HttpLive, PartnerRoutes)).pipe(Layer.provide(NodeServerLive))

@@ -1,7 +1,7 @@
-import { addClass, moveClass, pauseClass, scheduleView, ScheduleError } from "@/lib/schedule";
-import { AUDIENCES, audienceSizes, listPacks } from "@/lib/packs";
+import { addClass, moveClass, pauseClass, scheduleView, ScheduleError } from "#partner/lib/schedule";
+import { AUDIENCES, audienceSizes, listPacks } from "#partner/lib/packs";
 
-export async function GET(_req: Request, ctx: RouteContext<"/api/partner/[studioId]/schedule">) {
+export async function GET(_req: Request, ctx: { params: Promise<{ studioId: string }> }) {
   const { studioId } = await ctx.params;
   try {
     return Response.json({ ...scheduleView(studioId), packs: listPacks(studioId), audiences: AUDIENCES, audienceSizes: audienceSizes(studioId) });
@@ -11,7 +11,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/partner/[studio
 }
 
 /** Body: { action: "add" | "move" | "pause", suggestionId?, ...the fields that action takes }. */
-export async function POST(req: Request, ctx: RouteContext<"/api/partner/[studioId]/schedule">) {
+export async function POST(req: Request, ctx: { params: Promise<{ studioId: string }> }) {
   const { studioId } = await ctx.params;
   try {
     const b = (await req.json()) as Record<string, unknown> & { action?: string; suggestionId?: string };

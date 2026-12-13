@@ -1,13 +1,12 @@
-import "server-only";
 import crypto from "node:crypto";
 import { and, asc, eq, gte } from "drizzle-orm";
-import { db, studios, classSessions, bookings, recommendations, visitHistory, automations } from "@/db";
+import { db, studios, classSessions, bookings, recommendations, visitHistory, automations } from "#partner/db";
 import { forecastSession, miles } from "./engine";
 import { liveListingsFor, results } from "./partner";
 import { offeredSlots, weeklySlots } from "./pricing";
 import { DAY_NAMES, hourLabel } from "./time";
 
-const slotWhen = (dow: number, hour: number) => `${DAY_NAMES[dow].slice(0, 3)} ${hourLabel(hour)}`;
+const slotWhen = (dow: number, hour: number, minute: number) => `${DAY_NAMES[dow].slice(0, 3)} ${hourLabel(hour, minute)}`;
 import { flowsFor } from "./flows";
 
 // Everything the four partner tabs show. Revenue, bookings, fill and
@@ -163,7 +162,7 @@ export function reports(studioId: string) {
   const classes = week.map((w) => {
     const past = pastOf(w.key);
     return {
-      key: w.key, title: w.title, when: slotWhen(w.dow, w.hour), fillPct: w.avgFillPct, sessions: past.length, cashPrice: w.cashPrice,
+      key: w.key, title: w.title, when: slotWhen(w.dow, w.hour, w.minute), fillPct: w.avgFillPct, sessions: past.length, cashPrice: w.cashPrice,
       onOpenSeats: offered.has(w.key), openSeatsNights: past.filter((s) => soldBySession.has(s.id)).length,
       firstDate: w.avgFillPct == null ? w.next?.startsAt ?? null : null,
     };
@@ -184,7 +183,7 @@ export function reports(studioId: string) {
     });
     const avg = (l: typeof weeks) => (l.length ? Math.round(l.reduce((a, x) => a + x.fillPct, 0) / l.length) : null);
     return {
-      title: focus.title, when: slotWhen(focus.dow, focus.hour), capacity: focus.capacity, weeks,
+      title: focus.title, when: slotWhen(focus.dow, focus.hour, focus.minute), capacity: focus.capacity, weeks,
       withPct: avg(weeks.filter((x) => x.posted)), withoutPct: avg(weeks.filter((x) => !x.posted)),
       soldTotal: weeks.reduce((a, x) => a + x.sold, 0),
     };

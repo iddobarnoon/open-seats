@@ -1,7 +1,7 @@
 // The Offering rules view: the rules, and what they do to the next classes.
 import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { classSessions, listings, studios } from "@/db/schema";
+import { db } from "#partner/db";
+import { classSessions, listings, studios } from "#partner/db/schema";
 import { forecastSession } from "./engine";
 import { classPassRate, verdict, type MarketRate, type Verdict } from "./market-rates";
 import { STANDARD, planOf, priceCurve, quoteSeat, rulesFor, setNameOf, validatePlan, weeklySlots, type Plan, type PlanDraft, type Rules, type SeatQuote, type WeeklySlot } from "./pricing";

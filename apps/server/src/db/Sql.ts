@@ -152,7 +152,7 @@ const migrations = SqliteMigrator.fromRecord({
 
 const MigratorLive = SqliteMigrator.layer({ loader: migrations })
 
-const databaseFile = "open-seats.db"
+export const databaseFile = "open-seats.db"
 
 const ClientLive = Layer.unwrap(
   Effect.gen(function*() {

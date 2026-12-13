@@ -1,8 +1,8 @@
-import { hasNeighborhoodOs } from "@/lib/insights";
-import { FlowError, draft } from "@/lib/flows";
+import { hasNeighborhoodOs } from "#partner/lib/insights";
+import { FlowError, draft } from "#partner/lib/flows";
 
 /** { text } → a draft flow { name, triggerKey, triggerParams, steps } written by Claude, or the closest template without a key. Changes nothing. */
-export async function POST(req: Request, ctx: RouteContext<"/api/partner/[studioId]/automations/draft">) {
+export async function POST(req: Request, ctx: { params: Promise<{ studioId: string }> }) {
   const { studioId } = await ctx.params;
   if (!hasNeighborhoodOs(studioId)) return Response.json({ error: "Neighborhood OS is part of the Bilt partner plan" }, { status: 403 });
   try {

@@ -1,10 +1,9 @@
-import type { NextRequest } from "next/server";
-import { crm, hasNeighborhoodOs, marketing, neighborhoodOsTeaser, reports } from "@/lib/insights";
-import { demand, guests } from "@/lib/neighborhood";
+import { crm, hasNeighborhoodOs, marketing, neighborhoodOsTeaser, reports } from "#partner/lib/insights";
+import { demand, guests } from "#partner/lib/neighborhood";
 
-export async function GET(req: NextRequest, ctx: RouteContext<"/api/partner/[studioId]/insights">) {
+export async function GET(req: Request, ctx: { params: Promise<{ studioId: string }> }) {
   const { studioId } = await ctx.params;
-  const view = req.nextUrl.searchParams.get("view");
+  const view = new URL(req.url).searchParams.get("view");
   // CRM and marketing are Neighborhood OS: Bilt's member data, for full Bilt partners only.
   if ((view === "crm" || view === "marketing" || view === "demand" || view === "guests") && !hasNeighborhoodOs(studioId)) {
     return Response.json({ error: "Neighborhood OS is part of the Bilt partner plan" }, { status: 403 });

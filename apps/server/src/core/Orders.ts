@@ -122,7 +122,7 @@ export const makeOrders = Effect.fn("Marketplace.orders")(function*(store: Store
     const failed = completed.outcome === "failed" || completed.outcome === null
     const summary = completed.summary ?? (failed ? "Booking did not finish." : "Booking steps finished.")
     yield* store.transaction(Effect.gen(function*() {
-      yield* store.transitionOrder(id, ["booking"], (current) => ({
+      const finished = yield* store.transitionOrder(id, ["booking"], (current) => ({
         booking: {
           ...completed,
           browserSessionId: completed.browserSessionId ?? current.booking?.browserSessionId ?? null,
@@ -131,6 +131,9 @@ export const makeOrders = Effect.fn("Marketplace.orders")(function*(store: Store
         },
         status: failed ? "needs_attention" : "confirmed", failureReason: failed ? summary : null
       }))
+      if (!failed && listing.sourceName === "partner-app" && Option.isSome(finished)) {
+        yield* store.recordPartnerSale(finished.value)
+      }
       if (completed.outcome === "failed" && order.checkoutPaymentId) yield* kv.set(refundKey(id), "pending")
       yield* feed.publish({ kind: failed ? "error" : "booking", orderId: id, listingId: listing.id, message: summary })
     }))

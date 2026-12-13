@@ -24,22 +24,22 @@ export function nyDate(y: number, m: number, d: number, hour: number): Date {
 /** Calendar parts of an instant in New York time. */
 export function nyParts(at: Date) {
   const f = new Intl.DateTimeFormat("en-US", {
-    timeZone: TZ, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", hourCycle: "h23", weekday: "short",
+    timeZone: TZ, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", hourCycle: "h23", weekday: "short",
   }).formatToParts(at);
   const get = (t: string) => f.find((p) => p.type === t)?.value ?? "";
   const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   return {
     y: Number(get("year")), m: Number(get("month")) - 1, d: Number(get("day")),
-    hour: Number(get("hour")), dow: days.indexOf(get("weekday")),
+    hour: Number(get("hour")), minute: Number(get("minute")), dow: days.indexOf(get("weekday")),
   };
 }
 
 export const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-export function hourLabel(h: number) {
+export function hourLabel(h: number, minute = 0) {
   const ap = h >= 12 ? "pm" : "am";
   const hh = h % 12 === 0 ? 12 : h % 12;
-  return `${hh}${ap}`;
+  return `${hh}${minute ? ":" + String(minute).padStart(2, "0") : ""}${ap}`;
 }
 
 /** "Tonight 7pm", "Tomorrow 7pm", "Thursday 7pm" relative to now, New York time. */
@@ -48,7 +48,7 @@ export function whenLabel(iso: string, now = new Date()): string {
   const a = nyParts(at);
   const n = nyParts(now);
   const dayDiff = Math.round((Date.UTC(a.y, a.m, a.d) - Date.UTC(n.y, n.m, n.d)) / 86400000);
-  const time = hourLabel(a.hour);
+  const time = hourLabel(a.hour, a.minute);
   if (dayDiff === 0) return a.hour >= 17 ? `Tonight ${time}` : `Today ${time}`;
   if (dayDiff === 1) return `Tomorrow ${time}`;
   if (dayDiff > 1 && dayDiff < 7) return `${DAY_NAMES[a.dow]} ${time}`;

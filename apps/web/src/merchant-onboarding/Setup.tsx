@@ -1,3 +1,5 @@
+import { PartnerReceipt } from "@open-seats/domain"
+import { Option, Schema } from "effect"
 import biltLogo from "../../../../prototypes/merchant-onboarding/public/bilt-logo.png"
 
 import { motion } from "motion/react";
@@ -102,11 +104,37 @@ export default function Setup() {
   const [publishing, setPublishing] = useState(false);
   const screenRef = useRef<HTMLDivElement>(null);
   const flipFrom = useRef<DOMRect | null>(null);
-  const finish = () => {
+  const [publishError, setPublishError] = useState("")
+  const finish = async () => {
     if (publishing) return;
     flipFrom.current = null;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return next();
     setPublishing(true);
+    setPublishError("")
+    try {
+      const response = await fetch("/api/partner/onboard", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestId: state.requestId, business: state.business, rules: state.rules,
+          goals: state.goals, release: state.release, lat: hood.lat, lng: hood.lng })
+      })
+      const result: unknown = await response.json()
+      const receipt = Schema.decodeUnknownOption(PartnerReceipt)(result)
+      if (!response.ok || Option.isNone(receipt)) {
+        setPublishError(response.status === 422 ? "Check the business name, price and future start time in New York." : "Couldn’t publish. Try again.")
+        setPublishing(false)
+        return
+      }
+      set("studioId", receipt.value.studioId)
+      history.replaceState(null, "", window.location.pathname)
+      try { localStorage.setItem("openseats.partner", receipt.value.studioId) } catch { /* Done carries the id too. */ }
+    } catch {
+      setPublishError("Couldn’t reach Open Seats. Try again.")
+      setPublishing(false)
+      return
+    }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setPublishing(false)
+      return next()
+    }
     window.setTimeout(() => {
       const form = screenRef.current?.querySelectorAll("h1, h1 + p, [data-release-fields], [data-release-note], [data-keep] > p") ?? [];
       gsap.to(form, { opacity: 0, y: -10, duration: 0.3, stagger: 0.04, ease: "power2.in" });
@@ -132,6 +160,7 @@ export default function Setup() {
     );
 
   const canContinue: Partial<Record<ScreenId, boolean>> = {
+    "goals-intro": !!state.business.name.trim(),
     goals: state.goals.length > 0,
     release: state.release.title.trim().length > 1 && !!state.release.startsAt && state.release.price >= 0 &&
       Number.isInteger(state.release.seats) && Number.isInteger(state.release.capacity) &&
@@ -162,7 +191,7 @@ export default function Setup() {
               photo={type.scenes[0].src}
               alt={type.scenes[0].alt}
             >
-              <KnownProfile business={state.business} onChange={(b) => set("business", b)} />
+              <KnownProfile business={state.business} onChange={(business) => setState(s => ({ ...s, business, est: { ...s.est, neighborhood: business.neighborhood } }))} />
             </StepIntro>
           )}
 
@@ -364,7 +393,8 @@ export default function Setup() {
 
           {screen === "release" && (
             <Question title="Which session has empty seats?" subtitle="You can hide or reopen it any time.">
-              <div data-release-fields className="overflow-hidden rounded-xl border border-[#b0b0b0]">
+              {publishError && <p role="alert" className="mb-3 text-sm text-red-700">{publishError}</p>}
+              <fieldset disabled={publishing} data-release-fields className="overflow-hidden rounded-xl border border-[#b0b0b0]">
                 <StackedField label="Session">
                   <input
                     className="w-full bg-transparent text-[16px] outline-none"
@@ -410,7 +440,7 @@ export default function Setup() {
                     />
                   </StackedField>
                 </div>
-              </div>
+              </fieldset>
               {state.release.seats > state.rules.maxSeatsPerSession && (
                 <p data-release-note className="text-sm text-[#b4551f]">
                   That&apos;s above your limit of {state.rules.maxSeatsPerSession} seats per session. Open Seats™ will cap it.
@@ -425,6 +455,7 @@ export default function Setup() {
 
           {screen === "live" && (
             <LiveScreen
+              studioId={state.studioId ?? ""}
               businessName={state.business.name}
               hood={hood}
               goals={state.goals.map((id) => GOALS.find((g) => g.id === id)?.title).filter((t): t is string => !!t)}
@@ -533,6 +564,7 @@ function FlowFooter({
         ) : (
           <button
             type="button"
+            disabled={busy}
             onClick={onBack}
             className="rounded-lg px-2 py-2 text-[16px] font-semibold underline underline-offset-4 hover:bg-surface"
           >

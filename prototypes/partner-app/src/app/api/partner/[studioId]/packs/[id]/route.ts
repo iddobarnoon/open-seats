@@ -1,6 +1,6 @@
-import { deletePack, PackError, updatePack } from "@/lib/packs";
+import { deletePack, PackError, updatePack } from "#partner/lib/packs";
 
-export async function PATCH(req: Request, ctx: RouteContext<"/api/partner/[studioId]/packs/[id]">) {
+export async function PATCH(req: Request, ctx: { params: Promise<{ studioId: string; id: string }> }) {
   const { studioId, id } = await ctx.params;
   try {
     return Response.json(updatePack(studioId, id, await req.json()));
@@ -9,7 +9,7 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/partner/[studi
   }
 }
 
-export async function DELETE(_req: Request, ctx: RouteContext<"/api/partner/[studioId]/packs/[id]">) {
+export async function DELETE(_req: Request, ctx: { params: Promise<{ studioId: string; id: string }> }) {
   const { studioId, id } = await ctx.params;
   try {
     return Response.json(deletePack(studioId, id));

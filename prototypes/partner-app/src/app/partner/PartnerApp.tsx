@@ -1,14 +1,14 @@
 "use client";
 
 import { PillSelect } from "@/components/select";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Badge, Button, buttonClass, Simulated } from "@/components/ui";
 import { IconBell, IconBolt, IconChart, IconChevron, IconHome, IconMessage, IconTag, IconUsers } from "@/components/icons";
 import { MemberFrame, Rail, type RailItem } from "@/app/member/shared";
 import { usd } from "@/lib/time";
-import { card, DailyBars, DateRangeChip, Delta, MetricWidget, RevenueHero, StackBar, useInsights, type OccupancyDay } from "./kit";
+import { card, DATA_CHANGED, DailyBars, DateRangeChip, Delta, MetricWidget, RevenueHero, StackBar, useInsights, type OccupancyDay } from "./kit";
 import { NextWeekSchedule, type ScheduleSuggestion } from "./tabs/Demand";
 import Reports from "./tabs/Reports";
 import Marketing from "./tabs/Marketing";
@@ -47,12 +47,13 @@ const STORIES = [
   { id: "studio_inkpress", label: "Open Seats" },
   { id: "studio_kiln", label: "Open Seats + Neighborhood OS" },
 ];
-export type Tab = "home" | "reports" | "crm" | "marketing" | "open-seats" | "concierge" | "demand" | "guests";
+import type { Tab, PartnerProps } from "../../integration/client.d.ts";
+export type { Tab };
 const NOS_TABS: Tab[] = ["crm", "marketing", "demand", "guests"];
 
 const PATH: Record<Tab, string> = { home: "/partner", reports: "/partner/reports", crm: "/partner/crm", marketing: "/partner/marketing", "open-seats": "/partner/open-seats", concierge: "/partner/concierge", demand: "/partner/demand", guests: "/partner/guests" };
 
-export default function PartnerApp({ studioId, tab, focus }: { studioId: string; tab: Tab; focus?: string }) {
+export default function PartnerApp({ studioId, tab, focus }: PartnerProps) {
   const router = useRouter();
   const [studios, setStudios] = useState<Studio[]>([]);
   const [home, setHome] = useState<Home | null>(null);
@@ -63,19 +64,33 @@ export default function PartnerApp({ studioId, tab, focus }: { studioId: string;
   const hasNos = !current || current.hasNeighborhoodOs;
 
   useEffect(() => {
-    fetch("/api/partner/studios").then((r) => r.json()).then((d) => setStudios(d.studios));
-  }, []);
+    fetch("/api/partner/studios").then((r) => r.json()).then((d) => {
+      if (!d.studios?.some((s: Studio) => s.id === studioId)) setError("Could not load this studio");
+      setStudios(d.studios ?? []);
+    }).catch(() => setError("Could not load this studio"));
+  }, [studioId]);
 
   const [days, setDays] = useState<Days>(30);
-  const load = useCallback(async (regenerate = false) => {
-    const r = await fetch(`/api/partner/${studioId}?days=${days}${regenerate ? "&regenerate=1" : ""}`);
-    if (!r.ok) { setError("Could not load this studio"); return; }
-    setError(null);
-    setHome(await r.json());
-  }, [studioId, days]);
-  // A new studio starts blank; a new timescale keeps the old numbers on screen until the new ones arrive.
-  useEffect(() => { void Promise.resolve().then(() => setHome(null)); }, [studioId]);
-  useEffect(() => { void Promise.resolve().then(() => load()); }, [load]);
+  useEffect(() => {
+    if (tab !== "home" || !current?.isBiltPartner) return;
+    let controller: AbortController | undefined;
+    const load = async () => {
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      try {
+        const r = await fetch(`/api/partner/${studioId}?days=${days}`, { signal });
+        if (!r.ok) throw new Error("Studio unavailable");
+        const data = await r.json();
+        if (!signal.aborted) { setError(null); setHome(data); }
+      } catch {
+        if (!signal.aborted) setError("Could not load this studio");
+      }
+    };
+    void load();
+    window.addEventListener(DATA_CHANGED, load);
+    return () => { controller?.abort(); window.removeEventListener(DATA_CHANGED, load); };
+  }, [studioId, days, tab, current?.isBiltPartner]);
 
   const q = `?studio=${studioId}`;
   const items: RailItem[] = [
@@ -106,11 +121,10 @@ export default function PartnerApp({ studioId, tab, focus }: { studioId: string;
           {current && !current.isBiltPartner && <Badge>Not on Open Seats yet</Badge>}
           {picker}
         </header>
-        {!isPartner ? (
+        {error ? <p role="alert" className="t-body text-warning">{error}</p> : !current ? <p className="t-body text-muted">Loading…</p> : !isPartner ? (
           <AcquisitionPreview studioId={studioId} />
         ) : tab === "home" ? (
-          error ? <p className="t-body text-warning">{error}</p>
-            : !home?.overview ? <p className="t-body text-muted">Running the forecast…</p>
+          !home?.overview ? <p className="t-body text-muted">Running the forecast…</p>
             : <HomeTab studioId={studioId} home={home} overview={home.overview} q={q} hasNos={hasNos} days={days} setDays={setDays} />
         ) : tab === "reports" ? <Reports studioId={studioId} />
           : NOS_TABS.includes(tab) && !hasNos ? <NeighborhoodOsUpsell key={studioId} studioId={studioId} focus={tab === "demand" || tab === "guests" || tab === "marketing" ? tab : "crm"} />
@@ -120,7 +134,7 @@ export default function PartnerApp({ studioId, tab, focus }: { studioId: string;
           : <Concierge studioName={current?.name ?? "your studio"} hasNos={hasNos} />}
         <footer className="mt-4 flex flex-wrap items-center gap-2 border-t border-hairline pt-6">
           <Simulated what="Simulated studio data" />
-          <span className="t-label text-subtle">Hackathon prototype. Studios, classes and demand are seeded.</span>
+          <span className="t-label text-subtle">Demo studios, nearby demand and campaign delivery are simulated.</span>
         </footer>
       </main>
     </MemberFrame>

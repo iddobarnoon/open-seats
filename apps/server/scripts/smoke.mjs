@@ -39,6 +39,43 @@ try {
     assert.equal(res.ok, true, `${path} returned HTTP ${res.status}`)
     return res.json()
   }
+  const post = (path, body, method = "POST") => json(path, {
+    method, headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+  })
+  const setup = {
+    requestId: crypto.randomUUID(), lat: 40.71, lng: -73.96, goals: ["fill-slow"],
+    business: { name: "Smoke Studio", typeId: "pottery", neighborhood: "Williamsburg", address: "", bookingSystem: "Square" },
+    rules: { floor: 0.7, releaseWindowHours: 4, maxSeatsPerSession: 4, maxPerBooking: 2, neverRelease: ["Holidays"] },
+    release: { title: "Smoke pottery", startsAt: "2099-12-13T19:30", seats: 3, capacity: 8, price: 40 }
+  }
+  const receipt = await post("/api/partner/onboard", setup)
+  assert.deepEqual(await post("/api/partner/onboard", setup), receipt)
+  const partner = "/api/partner/" + receipt.studioId
+  assert.equal((await fetch(origin + "/partner/reports?studio=" + receipt.studioId)).status, 200)
+  assert.equal((await json(partner)).studio.name, "Smoke Studio")
+  assert.equal((await json(partner + "/insights?view=reports")).totals.seatsPosted, 3)
+  const inventory = partner + "/open-seats"
+  const { plan } = await json(inventory)
+  assert.equal(plan.rules.floorPoints, 2240)
+  await post(inventory, { slots: [] }, "PATCH")
+  assert.equal((await json("/api/listings/" + receipt.listingId)).status, "hidden")
+  await post(inventory, { slots: plan.slots, rules: { releaseWindowHours: 24 } }, "PATCH")
+  assert.equal((await json(inventory)).rules.releaseWindowHours, 24)
+  assert.equal((await json("/api/listings/" + receipt.listingId)).status, "open")
+  const added = await post(partner + "/schedule", {
+    action: "add", title: "Smoke class", weeks: 1, dow: 2, hour: 12, capacity: 8, cashPrice: 25
+  })
+  await json(partner + "/schedule/" + added.id, { method: "DELETE" })
+  assert.equal((await json(partner + "/schedule")).classes.length, 1)
+  const kiln = await json("/api/partner/studio_kiln")
+  const rec = kiln.recommendations.find(r => r.type === "fill" && r.status === "pending")
+  if (rec) {
+    const approved = await post("/api/partner/recommendations/" + rec.id, { action: "approve" })
+    const live = await json("/api/listings/" + approved.listingId)
+    assert.equal(live.pointsPrice, rec.payload.pointsPrice)
+    assert.equal(live.seatsLeft, rec.payload.seats)
+    assert.equal(live.status, "open")
+  }
   const listings = await json("/api/listings")
   assert.ok(listings.length > 0, "seeded inventory")
   const listing = listings.find(item => item.seatsLeft > 0)

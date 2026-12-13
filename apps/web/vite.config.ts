@@ -15,6 +15,14 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
+    resolve: {
+      alias: {
+        "@": join(import.meta.dirname, "../../prototypes/partner-app/src"),
+        "next/navigation": join(import.meta.dirname, "src/partner/navigation.tsx"),
+        "next/link": join(import.meta.dirname, "src/partner/navigation.tsx")
+      },
+      dedupe: ["react", "react-dom"]
+    },
     plugins: [react(), tailwindcss()],
     define: {
       __FIXTURES__: JSON.stringify(fixtures),

@@ -1,7 +1,7 @@
-import { setFollowUp, undoChange, ScheduleError } from "@/lib/schedule";
+import { setFollowUp, undoChange, ScheduleError } from "#partner/lib/schedule";
 
 /** Tick a follow-up: { followUpId, done }. */
-export async function PATCH(req: Request, ctx: RouteContext<"/api/partner/[studioId]/schedule/[id]">) {
+export async function PATCH(req: Request, ctx: { params: Promise<{ studioId: string; id: string }> }) {
   const { studioId, id } = await ctx.params;
   try {
     const b = (await req.json()) as { followUpId?: string; done?: boolean };
@@ -12,7 +12,7 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/partner/[studi
 }
 
 /** Undo a schedule change. */
-export async function DELETE(_req: Request, ctx: RouteContext<"/api/partner/[studioId]/schedule/[id]">) {
+export async function DELETE(_req: Request, ctx: { params: Promise<{ studioId: string; id: string }> }) {
   const { studioId, id } = await ctx.params;
   try {
     return Response.json(undoChange(studioId, id));

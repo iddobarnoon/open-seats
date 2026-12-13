@@ -1,6 +1,6 @@
-import { decideRecommendation, GuardrailError } from "@/lib/partner";
+import { decideRecommendation, GuardrailError } from "#partner/lib/partner";
 
-export async function POST(req: Request, ctx: RouteContext<"/api/partner/recommendations/[id]">) {
+export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   const body = (await req.json()) as { action?: string; seats?: number; pointsPrice?: number; via?: string };
   if (body.action !== "approve" && body.action !== "skip") {

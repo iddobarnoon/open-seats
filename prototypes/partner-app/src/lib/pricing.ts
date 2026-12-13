@@ -8,12 +8,12 @@
 //   - slow slots (forecast under half full, or weekday daytime) add a Bilt Cash
 //     bonus for the member, paid as a percentage of the seat price.
 import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { classSessions, ruleSets, slotRules, studios } from "@/db/schema";
+import { db } from "#partner/db";
+import { classSessions, ruleSets, slotRules, studios } from "#partner/db/schema";
 import { POINT_VALUE_USD, nyParts, pointsToUsd } from "./time";
 
 type Studio = typeof studios.$inferSelect;
-export type NeverRelease = { dow: number; startHour: number; endHour: number };
+export type NeverRelease = { holiday?: boolean; dow: number; startHour: number; endHour: number };
 export type Rules = {
   floorPoints: number; releaseWindowHours: number; maxSeats: number; slowSlotBonusPct: number; neverRelease: NeverRelease[];
   /** Only release seats while the class is booked below this share of capacity (0.3–1). */
@@ -26,7 +26,7 @@ export const BEST_BET_FILL = 0.4;
 // The Bilt Cash bonus on slow slots is switched off for now; the rule is kept so it can come back.
 export const SLOW_SLOT_BONUS_ON = false;
 export const LIMITS = {
-  floorPoints: [400, 20000], releaseWindowHours: [2, 168], maxSeats: [1, 20], slowSlotBonusPct: [0, 0.25], releaseBelowPct: [0.3, 1],
+  floorPoints: [400, 20000], releaseWindowHours: [2, 168], maxSeats: [1, 30], slowSlotBonusPct: [0, 0.25], releaseBelowPct: [0.3, 1],
 } as const;
 
 export function rulesOf(studio: Studio): Rules {
@@ -47,7 +47,7 @@ export function validateRules(patch: Partial<Rules>, base: Rules): Rules {
   const out = { ...base };
   const num = (k: keyof typeof LIMITS, label: string, round = true) => {
     const v = patch[k];
-    if (v == null) return;
+    if (v == null || v === base[k]) return;
     const n = Number(v);
     const [lo, hi] = LIMITS[k];
     if (!Number.isFinite(n) || n < lo || n > hi) throw new RulesError(`${label} must be between ${lo} and ${hi}`);
@@ -65,7 +65,7 @@ export function validateRules(patch: Partial<Rules>, base: Rules): Rules {
       if (!(dow >= 0 && dow <= 6 && startHour >= 0 && endHour <= 24 && startHour < endHour)) {
         throw new RulesError("Each never-release time needs a day and a start before its end");
       }
-      return { dow, startHour, endHour };
+      return b.holiday ? { dow, startHour, endHour, holiday: true } : { dow, startHour, endHour };
     });
   }
   return out;
@@ -84,7 +84,18 @@ export function saveRules(studioId: string, patch: Partial<Rules>): Rules {
 
 export function inNeverRelease(rules: Rules, iso: string) {
   const p = nyParts(new Date(iso));
-  return rules.neverRelease.some((b) => b.dow === p.dow && p.hour >= b.startHour && p.hour < b.endHour);
+  return rules.neverRelease.some((b) => b.holiday ? isFederalHoliday(p)
+    : b.dow === p.dow && p.hour >= b.startHour && p.hour < b.endHour);
+}
+
+// Actual US federal holiday dates in the studio's New York calendar.
+function isFederalHoliday({ m, d, dow }: ReturnType<typeof nyParts>) {
+  const month = m + 1;
+  if (["1-1", "6-19", "7-4", "11-11", "12-25"].includes(`${month}-${d}`)) return true;
+  if (month === 11) return dow === 4 && d >= 22 && d <= 28;
+  if (dow !== 1) return false;
+  return ((month === 1 || month === 2) && d >= 15 && d <= 21)
+    || (month === 5 && d >= 25) || (month === 9 && d <= 7) || (month === 10 && d >= 8 && d <= 14);
 }
 
 /** Weekday classes that start before 5pm are off-peak. */
@@ -140,7 +151,7 @@ export function priceCurve(rules: Rules, cashPrice: number, steps = 24) {
 
 type Session = typeof classSessions.$inferSelect;
 export type WeeklySlot = {
-  key: string; title: string; dow: number; hour: number; cashPrice: number; capacity: number;
+  key: string; title: string; dow: number; hour: number; minute: number; cashPrice: number; capacity: number;
   avgFillPct: number | null; currentFillPct: number | null; offPeak: boolean; why: string;
   /** Off-peak and usually under BEST_BET_FILL full: the classes Open Seats helps most. */
   bestBet: boolean;
@@ -164,7 +175,7 @@ export function weeklySlots(sessions: Session[], now = new Date()): WeeklySlot[]
     const daytime = p.dow >= 1 && p.dow <= 5 && p.hour < 17;
     const slow = fill != null && fill < SLOW_FILL;
     out.push({
-      key, title: sample.title, dow: p.dow, hour: p.hour, cashPrice: sample.cashPrice, capacity: sample.capacity,
+      key, title: sample.title, dow: p.dow, hour: p.hour, minute: p.minute, cashPrice: sample.cashPrice, capacity: sample.capacity,
       avgFillPct: fill == null ? null : Math.round(fill * 100),
       currentFillPct: next ? Math.round((next.booked / next.capacity) * 100) : null, offPeak: slow || daytime,
       bestBet: (slow || daytime) && fill != null && fill < BEST_BET_FILL,

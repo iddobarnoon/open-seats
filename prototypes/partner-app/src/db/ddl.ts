@@ -12,13 +12,16 @@ CREATE TABLE IF NOT EXISTS class_pack (id TEXT PRIMARY KEY, studio_id TEXT NOT N
   price_usd REAL NOT NULL, points_price INTEGER NOT NULL, valid_days INTEGER NOT NULL, slot_keys TEXT, audience TEXT NOT NULL,
   sell_in TEXT NOT NULL, status TEXT NOT NULL, sold INTEGER NOT NULL, suggestion_id TEXT, created_at TEXT NOT NULL);`;
 
-export const DDL = `
+const RESET = `
 DROP TABLE IF EXISTS studio; DROP TABLE IF EXISTS class_session; DROP TABLE IF EXISTS listing;
 DROP TABLE IF EXISTS recommendation; DROP TABLE IF EXISTS demand_signal; DROP TABLE IF EXISTS booking;
 DROP TABLE IF EXISTS visit_history; DROP TABLE IF EXISTS merchant_aggregate; DROP TABLE IF EXISTS checkout_draft;
 DROP TABLE IF EXISTS sms_message; DROP TABLE IF EXISTS automation;
 DROP TABLE IF EXISTS rule_set; DROP TABLE IF EXISTS slot_rule;
 DROP TABLE IF EXISTS schedule_change; DROP TABLE IF EXISTS class_pack;
+`;
+
+export const PARTNER_TABLES = `
 CREATE TABLE studio (id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, neighborhood TEXT NOT NULL,
   lat REAL NOT NULL, lng REAL NOT NULL, is_bilt_partner INTEGER NOT NULL, booking_tool TEXT NOT NULL,
   min_points_price INTEGER NOT NULL, max_discount_seats_per_class INTEGER NOT NULL, discount_pct REAL NOT NULL,
@@ -56,3 +59,5 @@ CREATE TABLE automation (id TEXT PRIMARY KEY, studio_id TEXT NOT NULL, name TEXT
   trigger_key TEXT, trigger_params TEXT, steps TEXT);
 ${RULE_SET_DDL}
 `;
+
+export const DDL = RESET + PARTNER_TABLES;

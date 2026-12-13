@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createRoot } from "react-dom/client"
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router"
-import { lazy, Suspense, useEffect, useState } from "react"
+import { Suspense, useEffect, useState } from "react"
 import { ApiProvider } from "./api/context.tsx"
 import { ActivityProvider } from "./api/activity.tsx"
 import { makeLiveApi } from "./api/live.ts"
@@ -17,7 +17,6 @@ import { Account } from "./screens/Account.tsx"
 import { Result } from "./shared.tsx"
 import "./globals.css"
 
-const Merchant = lazy(() => import("./screens/Merchant.tsx").then(m => ({ default: m.Merchant })))
 
 function Home({ skipped }: { skipped: boolean }) {
   const me = useMe()
@@ -42,11 +41,9 @@ function App() {
       void navigate("/", { replace: true })
     }} />} />
     <Route path="/chat" element={<Chat />} />
-    <Route path="/merchant" element={<Merchant />} />
     <Route path="/desktop/chat" element={<Navigate replace to={"/chat" + search} />} />
     <Route path="/desktop/concierge" element={<Navigate replace to={"/concierge" + search + hash} />} />
     <Route path="/desktop/onboarding" element={<Navigate replace to="/onboarding" />} />
-    <Route path="/desktop/merchant" element={<Merchant />} />
     <Route path="/desktop/experiences" element={<Navigate replace to="/desktop#explore" />} />
     <Route path="/experiences" element={<Navigate replace to="/desktop#explore" />} />
     <Route path="/agent" element={<Navigate replace to={"/concierge" + search + hash} />} />

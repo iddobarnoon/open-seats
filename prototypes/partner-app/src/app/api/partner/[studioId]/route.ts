@@ -1,13 +1,12 @@
-import type { NextRequest } from "next/server";
-import { ensureRecommendations } from "@/lib/engine";
-import { ensureOutboundSms, headline, liveListingsFor, smsThread } from "@/lib/partner";
-import { claudeEnabled } from "@/lib/claude";
-import { overview } from "@/lib/insights";
+import { ensureRecommendations } from "#partner/lib/engine";
+import { ensureOutboundSms, headline, liveListingsFor, smsThread } from "#partner/lib/partner";
+import { claudeEnabled } from "#partner/lib/claude";
+import { overview } from "#partner/lib/insights";
 
-export async function GET(req: NextRequest, ctx: RouteContext<"/api/partner/[studioId]">) {
+export async function GET(req: Request, ctx: { params: Promise<{ studioId: string }> }) {
   const { studioId } = await ctx.params;
-  const regenerate = req.nextUrl.searchParams.get("regenerate") === "1";
-  const asked = Number(req.nextUrl.searchParams.get("days"));
+  const regenerate = new URL(req.url).searchParams.get("regenerate") === "1";
+  const asked = Number(new URL(req.url).searchParams.get("days"));
   // Any window from 1 day to a year, ending today (the Home date picker sends presets or a custom start date).
   const days = Number.isFinite(asked) && asked >= 1 && asked <= 365 ? Math.round(asked) : 30;
   const h = headline(studioId);

@@ -1,12 +1,12 @@
 import { eq } from "drizzle-orm";
-import { db, classSessions, studios } from "@/db";
-import { DescribeError, describePattern } from "@/lib/patterns";
-import { RulesError, planOf, validatePlan, weeklySlots, type PlanDraft } from "@/lib/pricing";
+import { db, classSessions, studios } from "#partner/db";
+import { DescribeError, describePattern } from "#partner/lib/patterns";
+import { RulesError, planOf, validatePlan, weeklySlots, type PlanDraft } from "#partner/lib/pricing";
 
 type Body = { text?: string; draft?: PlanDraft };
 
 /** The owner describes a pattern in plain words; returns a proposed rule set (or a question). Changes nothing. */
-export async function POST(req: Request, ctx: RouteContext<"/api/partner/[studioId]/describe-pattern">) {
+export async function POST(req: Request, ctx: { params: Promise<{ studioId: string }> }) {
   const { studioId } = await ctx.params;
   const studio = db.select().from(studios).where(eq(studios.id, studioId)).get();
   if (!studio) return Response.json({ error: "Unknown studio" }, { status: 404 });

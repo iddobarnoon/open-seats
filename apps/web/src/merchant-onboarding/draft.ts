@@ -1,10 +1,13 @@
-import { Option, Schema } from "effect"
+import { atLocalTime } from "../lib/time.ts"
+import { DateTime, Option, Schema } from "effect"
 import { DEFAULT_FLOOR, MERCHANT_TYPES, NEIGHBORHOODS, defaultWeek } from "./merchants.ts"
 
 export const STORAGE_KEY = "openseats.onboarding.v4"
 
 const Draft = Schema.Struct({
   screen: Schema.Int,
+  requestId: Schema.optional(Schema.String.check(Schema.isUUID(4))),
+  studioId: Schema.optional(Schema.String),
   est: Schema.Struct({
     typeId: Schema.String,
     neighborhood: Schema.String,
@@ -46,11 +49,11 @@ export function typeById(id: string) {
 
 /** The next 7:30 PM that is at least two hours away: a typical slow evening session. */
 function defaultStart() {
-  const d = new Date();
-  d.setHours(19, 30, 0, 0);
-  if (d.getTime() - Date.now() < 2 * 60 * 60 * 1000) d.setDate(d.getDate() + 1);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const now = Date.now()
+  const zone = "America/New_York"
+  const today = atLocalTime(now, zone, 0, 19, 30)
+  const start = DateTime.toEpochMillis(today) - now < 2 * 3600000 ? atLocalTime(now, zone, 1, 19, 30) : today
+  return DateTime.formatIsoZoned(DateTime.setZoneNamedUnsafe(start, zone)).slice(0, 16)
 }
 
 export function freshState(params: URLSearchParams): State {
@@ -58,6 +61,7 @@ export function freshState(params: URLSearchParams): State {
   const neighborhood = NEIGHBORHOODS.find(n => n.name === params.get("hood"))?.name ?? "Williamsburg";
   return {
     screen: 0,
+    requestId: crypto.randomUUID(),
     est: { typeId: type.id, neighborhood, ...defaultWeek(type) },
     business: { ...type.sample, typeId: type.id, neighborhood },
     goals: [],
@@ -76,7 +80,12 @@ export function loadState(params: URLSearchParams, screenCount: number): State {
   if (!params.get("type")) {
     try {
       const draft = decodeDraft(localStorage.getItem(STORAGE_KEY))
-      if (Option.isSome(draft) && draft.value.screen >= 0 && draft.value.screen < screenCount) return draft.value
+      if (Option.isSome(draft) && draft.value.screen >= 0 && draft.value.screen < screenCount) {
+        const state = draft.value
+        // Older drafts could reach “live” without ever publishing.
+        if (state.requestId && (state.screen !== screenCount - 1 || state.studioId)) return state
+        return { ...state, requestId: crypto.randomUUID(), screen: Math.min(state.screen, screenCount - 2) }
+      }
     } catch {
       // A storage restriction should not block setup.
     }

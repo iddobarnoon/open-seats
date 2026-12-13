@@ -3,11 +3,10 @@
 // reports read) and keeps a snapshot so Undo puts everything back.
 //
 // The studio's booking tool isn't connected (MISSING.md #6), so changes land in our database only.
-import "server-only";
 import crypto from "node:crypto";
 import { and, desc, eq, gt, inArray } from "drizzle-orm";
-import { db } from "@/db";
-import { automations, classSessions, listings, scheduleChanges, slotRules, studios } from "@/db/schema";
+import { db } from "#partner/db";
+import { automations, classSessions, listings, scheduleChanges, slotRules, studios } from "#partner/db/schema";
 import { weeklySlots } from "./pricing";
 import { DAY_NAMES, hourLabel, nyDate, nyParts } from "./time";
 
@@ -259,7 +258,7 @@ export function scheduleView(studioId: string) {
     e.dates++; e.booked += s.booked; e.nextDates.push(s.startsAt); upcoming.set(s.slotKey, e);
   }
   const classes = slots.filter((s) => upcoming.has(s.key)).map((s) => ({
-    key: s.key, title: s.title, dow: s.dow, hour: s.hour, cashPrice: s.cashPrice, avgFillPct: s.avgFillPct, ...upcoming.get(s.key)!,
+    key: s.key, title: s.title, dow: s.dow, hour: s.hour, minute: s.minute, cashPrice: s.cashPrice, avgFillPct: s.avgFillPct, ...upcoming.get(s.key)!,
   }));
   const avgPrice = classes.length ? classes.reduce((a, c) => a + c.cashPrice, 0) / classes.length : 40;
   const avgCap = classes.length ? Math.round(classes.reduce((a, c) => a + c.capacity, 0) / classes.length) : 12;

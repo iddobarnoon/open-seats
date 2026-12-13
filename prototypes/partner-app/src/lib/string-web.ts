@@ -1,4 +1,4 @@
-import "server-only";
+import { services } from "../integration/services";
 import crypto from "node:crypto";
 
 // String Web Access API: web search for public signals near a studio (competitor
@@ -22,7 +22,8 @@ export type WebResult = { title: string; url: string; snippet: string; source: s
 export type WebSearchOutput = { query: string; results: WebResult[]; simulated: boolean; error?: string };
 
 export function stringEnabled() {
-  return Boolean(process.env.STRING_API_KEY);
+  const runtime = services.getStore();
+  return runtime ? Boolean(runtime.search) : Boolean(process.env.STRING_API_KEY);
 }
 
 // The Free plan has a finite credit balance: cache identical queries for 30 minutes.
@@ -48,6 +49,21 @@ export async function webSearch(input: WebSearchInput, simulate: (query: string,
     ...(error ? { error } : {}),
   });
 
+  const runtime = services.getStore();
+  if (runtime) {
+    if (!runtime.search) return fallback();
+    try {
+      const rows = await runtime.search(input.query, input.location ?? "New York, NY", input.searchCount ?? 5);
+      const results = rows.flatMap((r, i) => r.title && r.url ? [{
+        title: r.title, url: r.url, snippet: r.snippet ?? "", source: r.source ?? "", position: r.position ?? i + 1,
+      }] : []);
+      const out = { query: input.query, results, simulated: false };
+      cache.set(key, { at: Date.now(), out });
+      return out;
+    } catch {
+      return fallback("String search unavailable");
+    }
+  }
   const apiKey = process.env.STRING_API_KEY;
   if (!apiKey) return fallback();
 

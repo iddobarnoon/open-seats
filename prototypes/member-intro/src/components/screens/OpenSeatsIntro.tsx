@@ -66,8 +66,8 @@ export default function OpenSeatsIntro({ onExplore, onLater }: { onExplore: () =
       <div className="stage-fit relative mt-2 h-[clamp(330px,50vh,440px)] w-[min(920px,100%)]">
         <div
           data-glow
-          className="absolute bottom-[40px] left-1/2 h-[85%] w-[640px] -translate-x-1/2 origin-bottom rounded-[50%]"
-          style={{ background: "radial-gradient(ellipse at 50% 100%, rgba(255,255,255,0.95), rgba(153,213,255,0.4) 45%, rgba(201,184,255,0) 72%)" }}
+          className="absolute bottom-[40px] left-1/2 h-[85%] w-[640px] -translate-x-1/2 origin-bottom"
+          style={{ background: "radial-gradient(ellipse 50% 50% at 50% 55%, rgba(153,213,255,0.2), rgba(153,213,255,0.08) 55%, rgba(153,213,255,0) 100%)" }}
         />
         <div data-platform className="absolute bottom-[8px] left-1/2 h-[80px] w-[760px] -translate-x-1/2">
           <GroundShadow className="size-full" />

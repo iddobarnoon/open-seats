@@ -281,6 +281,8 @@ input[type="range"].slider::-moz-range-thumb {
 .backdrop .b1 { width: 62vw; height: 52vw; left: -18vw; bottom: -26vw; background: #99d5ff; }
 .backdrop .b2 { width: 46vw; height: 40vw; left: 30vw; bottom: -26vw; background: #cdeaff; animation-delay: -6s; }
 .backdrop .b3 { width: 50vw; height: 44vw; right: -16vw; bottom: -24vw; background: #bfe4ff; animation-delay: -12s; }
+/* Plain: no gradient, just the page color */
+.backdrop.plain span { display: none; }
 .backdrop .b4 { width: 34vw; height: 30vw; right: 8vw; top: -18vw; background: #eef7ff; opacity: 0.9; }
 @keyframes drift {
   from { transform: translate3d(0, 0, 0) scale(1); }

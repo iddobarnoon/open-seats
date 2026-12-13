@@ -68,8 +68,8 @@ export default function RentDay({ name, rent, onContinue }: { name: string; rent
         {/* Soft glow behind the house, as on the Open Seats screen */}
         <div
           data-glow
-          className="absolute bottom-[50px] left-1/2 h-[80%] w-[600px] -translate-x-1/2 origin-bottom rounded-[50%]"
-          style={{ background: "radial-gradient(ellipse at 50% 100%, rgba(255,255,255,0.95), rgba(153,213,255,0.4) 45%, rgba(153,213,255,0) 72%)" }}
+          className="absolute bottom-[50px] left-1/2 h-[80%] w-[600px] -translate-x-1/2 origin-bottom"
+          style={{ background: "radial-gradient(ellipse 50% 50% at 50% 55%, rgba(153,213,255,0.2), rgba(153,213,255,0.08) 55%, rgba(153,213,255,0) 100%)" }}
         />
         <div data-platform className="absolute bottom-[22px] left-1/2 h-[64px] w-[360px] -translate-x-1/2">
           <GroundShadow className="size-full" />

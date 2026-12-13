@@ -24,7 +24,7 @@ export default function IntroFlow() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <div className="backdrop" aria-hidden="true">
+      <div className="backdrop plain" aria-hidden="true">
         <span className="b1" />
         <span className="b2" />
         <span className="b3" />

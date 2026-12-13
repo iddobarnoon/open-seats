@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Badge, Button, Simulated } from "@/components/ui";
-import { IconBolt, IconChart, IconEdit, IconSpark, IconUser } from "@/components/icons";
+import { IconBolt, IconChart, IconEdit, IconSpark, IconTag, IconUser } from "@/components/icons";
 import { ConciergeInput } from "@/app/member/shared";
-import { usd } from "@/lib/time";
+import { DAY_NAMES, hourLabel, POINT_VALUE_USD, usd } from "@/lib/time";
 import { Bars, CHANNEL, ChannelChip, INK, Meter, Spark, StackBar, type ChannelKey } from "../kit";
 import type { Block } from "@/lib/partner-agent";
 
@@ -16,6 +16,7 @@ const SUGGESTIONS = [
   { label: "Who's at risk of churning?", Icon: IconUser },
   { label: "How do I compare to studios nearby?", Icon: IconChart },
   { label: "Which campaigns are working?", Icon: IconBolt },
+  { label: "Is my pricing competitive with ClassPass?", Icon: IconTag },
   { label: "Turn the class reminder back on", Icon: IconBolt },
 ];
 
@@ -242,13 +243,57 @@ function BlockView({ b, studioId, onDone }: { b: Block; studioId: string; onDone
           ))}
         </div>
       );
+    case "rules": {
+      const VC: Record<string, string> = { competitive: "#6e7024", above: "#a65b2a", below: "#3f6b8a" };
+      const VL: Record<string, string> = { competitive: "In range", above: "Above", below: "Below" };
+      return (
+        <div className={box}>
+          <div className="mb-3 flex flex-wrap gap-2">
+            {ruleChips(b.rules).map((t) => <span key={t} className="rounded-full bg-secondary px-3 py-1 t-small text-ink">{t}</span>)}
+          </div>
+          {b.classes.map((c, i) => (
+            <div key={i} className="grid grid-cols-[1.4fr_1fr_1.3fr] items-center gap-3 border-t border-hairline py-2.5">
+              <span className="min-w-0"><span className="block truncate text-[15px] text-ink">{c.title}</span><span className="t-label text-muted">{c.when}</span></span>
+              <span className="t-small text-muted">{c.state === "never" ? "Never released" : c.state === "on-sale" ? "On sale now" : c.state === "live" ? "Live" : "Not yet open"}</span>
+              <span className="text-right t-small">
+                {c.state === "never" ? <span className="text-muted">Full price</span> : <>
+                  <span className="t-mono text-[15px] text-ink">{usd(Math.round(c.usd))}</span>
+                  {c.verdict && <span className="ml-2" style={{ color: VC[c.verdict] }}>{VL[c.verdict]}</span>}
+                  <span className="block t-label text-muted">ClassPass {usd(c.cpLow)}–{usd(c.cpHigh)}</span>
+                </>}
+              </span>
+            </div>
+          ))}
+          <div className="mt-2"><Simulated what="ClassPass rates simulated" /></div>
+        </div>
+      );
+    }
     case "proposeRec":
     case "proposeAuto":
+    case "proposeRules":
       return <Proposal b={b} studioId={studioId} onDone={onDone} />;
   }
 }
 
-function Proposal({ b, studioId, onDone }: { b: Extract<Block, { kind: "proposeRec" | "proposeAuto" }>; studioId: string; onDone: (t: string) => void }) {
+function ruleChips(r: { floorPoints: number; releaseWindowHours: number; maxSeats: number; slowSlotBonusPct: number; neverRelease: { dow: number; startHour: number; endHour: number }[] }) {
+  return [
+    `Floor ${usd(Math.round(r.floorPoints * POINT_VALUE_USD))}`, `Opens ${r.releaseWindowHours}h before`, `Max ${r.maxSeats} seats`,
+    r.slowSlotBonusPct ? `+${Math.round(r.slowSlotBonusPct * 100)}% Bilt Cash on slow slots` : "No bonus",
+    ...r.neverRelease.map((n) => `Never ${DAY_NAMES[n.dow].slice(0, 3)} ${hourLabel(n.startHour)}–${hourLabel(n.endHour)}`),
+  ];
+}
+
+function fmtRule(k: string, x: unknown) {
+  if (k === "floorPoints") return `${usd(Math.round(Number(x) * POINT_VALUE_USD))} (${Number(x).toLocaleString()} pts)`;
+  if (k === "releaseWindowHours") return `${x} hours before`;
+  if (k === "maxSeats") return `${x} seats`;
+  if (k === "slowSlotBonusPct") return Number(x) ? `${Math.round(Number(x) * 100)}%` : "off";
+  if (k === "neverRelease") return (x as { dow: number; startHour: number; endHour: number }[]).map((n) => `${DAY_NAMES[n.dow].slice(0, 3)} ${hourLabel(n.startHour)}–${hourLabel(n.endHour)}`).join(", ") || "none";
+  return String(x);
+}
+const RULE_LABEL: Record<string, string> = { floorPoints: "Floor", releaseWindowHours: "Window", maxSeats: "Max seats", slowSlotBonusPct: "Bonus", neverRelease: "Never" };
+
+function Proposal({ b, studioId, onDone }: { b: Extract<Block, { kind: "proposeRec" | "proposeAuto" | "proposeRules" }>; studioId: string; onDone: (t: string) => void }) {
   const [state, setState] = useState<"open" | "busy" | "done" | "dismissed">("open");
   const [err, setErr] = useState<string | null>(null);
 
@@ -256,16 +301,21 @@ function Proposal({ b, studioId, onDone }: { b: Extract<Block, { kind: "proposeR
     setState("busy"); setErr(null);
     const r = b.kind === "proposeRec"
       ? await fetch(`/api/partner/recommendations/${b.recId}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b.action === "skip" ? { action: "skip", via: "chat" } : { action: "approve", seats: b.seats, pointsPrice: b.pointsPrice, via: "chat" }) })
+      : b.kind === "proposeRules"
+      ? await fetch(`/api/partner/${studioId}/rules`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(b.changes) })
       : await fetch(`/api/partner/${studioId}/automations/${b.automationId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(b.changes) });
     const j = await r.json();
     if (!r.ok) { setErr(j.error ?? "Failed"); setState("open"); return; }
     setState("done");
     onDone(b.kind === "proposeRec"
       ? (b.action === "skip" ? "Skipped. It won't be posted." : `Done. ${b.seats} seats are live at ${b.pointsPrice.toLocaleString()} pts, price locked until class time.`)
+      : b.kind === "proposeRules" ? "Saved. Your offering rules are updated and empty seats are repriced."
       : `Saved. “${b.name}” is updated.`);
   }
 
-  const rows: [string, string, string][] = b.kind === "proposeRec" ? [] : Object.entries(b.changes).map(([k, v]) => {
+  const rows: [string, string, string][] = b.kind === "proposeRec" ? [] : b.kind === "proposeRules"
+    ? Object.entries(b.changes).map(([k, v]) => [RULE_LABEL[k] ?? k, fmtRule(k, (b.before as Record<string, unknown>)[k]), fmtRule(k, v)])
+    : Object.entries(b.changes).map(([k, v]) => {
     const before = (b.before as Record<string, unknown>)[k];
     const fmt = (x: unknown) => k === "waitHours" ? `${x} hours` : k === "offerPoints" ? (x == null ? "no offer" : `${Number(x).toLocaleString()} pts`) : String(x);
     return [{ status: "Status", waitHours: "Wait", message: "Message", offerPoints: "Offer" }[k] ?? k, fmt(before), fmt(v)];
@@ -274,7 +324,7 @@ function Proposal({ b, studioId, onDone }: { b: Extract<Block, { kind: "proposeR
   return (
     <div className="rounded-[24px] border-2 border-primary bg-surface p-5">
       <div className="mb-3 flex items-center gap-2">
-        <Badge tone="dark">{b.kind === "proposeRec" ? (b.action === "skip" ? "Skip recommendation" : b.edited ? "Approve with edits" : "Approve recommendation") : "Change automation"}</Badge>
+        <Badge tone="dark">{b.kind === "proposeRec" ? (b.action === "skip" ? "Skip recommendation" : b.edited ? "Approve with edits" : "Approve recommendation") : b.kind === "proposeRules" ? "Change offering rules" : "Change automation"}</Badge>
         {b.kind === "proposeAuto" && <ChannelChip channel={b.channel} />}
         <span className="ml-auto t-small text-muted">Needs your OK</span>
       </div>
@@ -291,7 +341,7 @@ function Proposal({ b, studioId, onDone }: { b: Extract<Block, { kind: "proposeR
         </>
       ) : (
         <div className="flex flex-col gap-2">
-          <p className="text-[16px] text-ink">{b.name}</p>
+          <p className="text-[16px] text-ink">{b.kind === "proposeAuto" ? b.name : "Offering rules"}</p>
           {rows.map(([label, from, to]) => (
             <div key={label} className="grid grid-cols-[72px_1fr] gap-3 t-small">
               <span className="text-muted">{label}</span>

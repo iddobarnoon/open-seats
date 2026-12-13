@@ -3,7 +3,7 @@
 Bilt hackathon prototype with two apps on one backend.
 
 - **Member app** (`/member`): an agent that spends a member's points and Bilt Cash on local classes at a locked price, and books through Bilt Checkout.
-- **Partner app** (`/partner`): forecasts which classes will under-fill, recommends weekly fill / create / shift actions, and reports results across five tabs: Home, Reports, CRM, Marketing & automations, and a Concierge the owner can chat with (it can approve, skip and edit too, after the owner confirms).
+- **Partner app** (`/partner`): forecasts which classes will under-fill, recommends weekly fill / create / shift actions, and reports results across six tabs: Home, Reports, CRM, Marketing & automations, Offering rules (floor price, release window, max seats, a Bilt Cash bonus on slow slots and never-release times, which drive how every empty seat is priced, with a ClassPass SmartRate comparison), and a Concierge the owner can chat with (it can approve, skip and edit too, after the owner confirms).
 
 See [DEMO.md](DEMO.md) for the 2-minute script and the real-vs-simulated table, and [MISSING.md](MISSING.md) for what we needed from Bilt.
 
@@ -33,7 +33,7 @@ npm run dev                  # http://localhost:3000 + OAuth listener on :45454
 
 ```
 src/app/member/*        member screens (plan, chat, booking, confirmation)
-src/app/partner/*       partner screens (home, reports, CRM, marketing & automations, concierge chat, non-partner preview)
+src/app/partner/*       partner screens (home, reports, CRM, marketing & automations, offering rules, concierge chat, non-partner preview)
 src/app/api/*           route handlers (everything touching credentials)
 src/lib/engine.ts       forecast + fill/create/shift rules (logic in code)
 src/lib/claude.ts       Claude: wording, plan, chat (with rule fallbacks)

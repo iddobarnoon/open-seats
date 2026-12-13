@@ -28,7 +28,7 @@ const tomorrowDow = (today.dow + 1) % 7;
 type Tpl = { title: string; dow: number; hour: number; cap: number; price: number; material: number; fill: number; noise?: number };
 type StudioSeed = {
   key: string; name: string; category: string; neighborhood: string; lat: number; lng: number;
-  partner: boolean; tool: string; minPts: number; maxSeats: number; discount: number;
+  partner: boolean; tool: string; minPts: number; maxSeats: number; discount: number; window?: number; bonus?: number;
   blackout: { dow: number; startHour: number; endHour: number }[]; templates: Tpl[];
 };
 
@@ -46,7 +46,7 @@ const studios: StudioSeed[] = [
   },
   {
     key: "forge", name: "Forge Strength Club", category: "fitness", neighborhood: "Lower East Side",
-    lat: 40.7189, lng: -73.9884, partner: true, tool: "Mindbody", minPts: 1600, maxSeats: 5, discount: 0.25,
+    lat: 40.7189, lng: -73.9884, partner: true, tool: "Mindbody", minPts: 1600, maxSeats: 5, discount: 0.25, window: 24, bonus: 0.05,
     blackout: [],
     templates: [
       // Chronically under half full: the "shift" candidate.
@@ -58,7 +58,7 @@ const studios: StudioSeed[] = [
   },
   {
     key: "inkpress", name: "Ink & Press Print Shop", category: "printmaking", neighborhood: "Lower East Side",
-    lat: 40.7203, lng: -73.9902, partner: true, tool: "Acuity", minPts: 2800, maxSeats: 3, discount: 0.2,
+    lat: 40.7203, lng: -73.9902, partner: true, tool: "Acuity", minPts: 2800, maxSeats: 3, discount: 0.2, window: 72, bonus: 0.15,
     blackout: [],
     templates: [
       { title: "Intro to Screen Printing", dow: 4, hour: 19, cap: 8, price: 70, material: 12, fill: 0.55 },
@@ -107,7 +107,7 @@ const studios: StudioSeed[] = [
   },
 ];
 
-const insStudio = db.prepare(`INSERT INTO studio VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+const insStudio = db.prepare(`INSERT INTO studio VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
 const insSession = db.prepare(`INSERT INTO class_session VALUES (?,?,?,?,?,?,?,?,?,?)`);
 const insListing = db.prepare(`INSERT INTO listing VALUES (?,?,?,?,?,?,?,?,?)`);
 const insBooking = db.prepare(`INSERT INTO booking VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
@@ -126,7 +126,7 @@ db.transaction(() => {
   for (const st of studios) {
     const studioId = `studio_${st.key}`;
     insStudio.run(studioId, st.name, st.category, st.neighborhood, st.lat, st.lng, st.partner ? 1 : 0, st.tool,
-      st.minPts, st.maxSeats, st.discount, JSON.stringify(st.blackout), `(917) 555-01${phoneN++}`);
+      st.minPts, st.maxSeats, st.discount, JSON.stringify(st.blackout), `(917) 555-01${phoneN++}`, st.window ?? 48, st.bonus ?? 0.1);
 
     for (const t of st.templates) {
       const slotKey = `${studioId}|${t.title}|${t.dow}|${t.hour}`;

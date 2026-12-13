@@ -14,6 +14,10 @@ export const studios = sqliteTable("studio", {
   discountPct: real("discount_pct").notNull(), // merchant's Open Seats discount off cash price
   blackoutTimes: text("blackout_times").notNull(), // JSON: [{dow, startHour, endHour}]
   ownerPhone: text("owner_phone").notNull(), // simulated, for the SMS panel
+  // Offering rules (set once by the owner). Floor = minPointsPrice, max seats = maxDiscountSeatsPerClass,
+  // never-release times = blackoutTimes.
+  releaseWindowHours: integer("release_window_hours").notNull(), // seats only go on sale this close to class
+  slowSlotBonusPct: real("slow_slot_bonus_pct").notNull(), // Bilt Cash back on slow slots, 0..0.25
 });
 
 export const classSessions = sqliteTable("class_session", {

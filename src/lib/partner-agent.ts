@@ -4,11 +4,14 @@ import { and, eq } from "drizzle-orm";
 import { db, recommendations, studios } from "@/db";
 import { ensureRecommendations } from "./engine";
 import { crm, marketing, overview, reports } from "./insights";
-import { usd, whenLabel } from "./time";
+import { rulesView } from "./offering";
+import { rulesOf, validateRules, type Rules } from "./pricing";
+import { POINT_VALUE_USD, usd, whenLabel } from "./time";
 
 // The partner concierge: a studio owner asks about their business in plain
 // language. Reads run as tools over the same data as the four tabs. Changes
-// (approve, skip, edit a recommendation; pause or edit an automation) are only
+// (approve, skip, edit a recommendation; pause or edit an automation; change the
+// offering rules) are only
 // ever *proposed*: the chat shows a card and the owner confirms it, which calls
 // the same endpoints the tabs use. With no ANTHROPIC_API_KEY a rule-based router
 // picks the same tools, so the demo works without a key.
@@ -27,6 +30,8 @@ export type Block =
   | { kind: "segment"; label: string; desc: string; count: number; contacts: { name: string; source: string; visits: number; lastVisitDays: number; spendUsd: number }[] }
   | { kind: "campaigns"; campaigns: { name: string; channel: string; status: string; sent: number; opened: number; clicked: number; booked: number; revenueUsd: number }[] }
   | { kind: "automations"; automations: { id: string; name: string; channel: string; status: string; waitHours: number; offerPoints: number | null; converted: number; revenueUsd: number }[] }
+  | { kind: "rules"; rules: Rules; classes: { title: string; when: string; state: string; usd: number; points: number; bonusPct: number; verdict: string | null; cpLow: number; cpHigh: number }[] }
+  | { kind: "proposeRules"; changes: Partial<Rules>; before: Rules }
   | { kind: "proposeAuto"; automationId: string; name: string; channel: string; changes: { status?: "running" | "paused"; waitHours?: number; message?: string; offerPoints?: number | null }; before: { status: string; waitHours: number; message: string; offerPoints: number | null } };
 
 type Ctx = { studioId: string; blocks: Block[] };
@@ -91,6 +96,37 @@ const TOOLS = {
     c.blocks.push({ kind: "proposeRec", recId: rec.id, type: rec.type, text: rec.reasoning, action: i.action, seats, pointsPrice: price, impactUsd: rec.estimatedImpactUsd, edited: seats !== Number(rec.payload.seats) || price !== Number(rec.payload.pointsPrice) });
     return { proposed: true, note: "Shown to the owner as a card. Nothing changes until they confirm." };
   },
+  async get_offering_rules(c: Ctx) {
+    const v = await rulesView(c.studioId);
+    if (!v) throw new Error("Unknown studio");
+    const classes = v.classes.map((x) => ({
+      title: x.title, when: whenLabel(x.startsAt), state: x.live ? "live" : x.quote.state, usd: x.quote.usd, points: x.quote.points,
+      bonusPct: x.quote.bonusPct, verdict: x.verdict, cpLow: x.market.lowUsd, cpHigh: x.market.highUsd,
+    }));
+    c.blocks.push({ kind: "rules", rules: v.rules, classes });
+    return {
+      rules: { ...v.rules, floorUsd: Math.round(v.rules.floorPoints * POINT_VALUE_USD) },
+      howPricingWorks: "Seats go on sale at the start of the release window at 10% off drop-in, then the price glides down to the floor by class time. Slow slots (forecast under half full, or weekday before 5pm) add the Bilt Cash bonus. Never-release times are never discounted.",
+      classes, summary: v.summary,
+      note: "ClassPass SmartRate figures are simulated estimates until the String web search is connected.",
+    };
+  },
+  propose_rules_change(c: Ctx, i: Partial<Rules> & { floorUsd?: number }) {
+    const studio = db.select().from(studios).where(eq(studios.id, c.studioId)).get();
+    if (!studio) throw new Error("Unknown studio");
+    const before = rulesOf(studio);
+    const patch: Partial<Rules> = { ...i };
+    if (i.floorUsd != null) patch.floorPoints = Math.round(i.floorUsd / POINT_VALUE_USD / 100) * 100;
+    delete (patch as { floorUsd?: number }).floorUsd;
+    const next = validateRules(patch, before);
+    const changes: Partial<Rules> = {};
+    for (const k of Object.keys(next) as (keyof Rules)[]) {
+      if (JSON.stringify(next[k]) !== JSON.stringify(before[k])) (changes as Record<string, unknown>)[k] = next[k];
+    }
+    if (!Object.keys(changes).length) return { error: "that's already your rule" };
+    c.blocks.push({ kind: "proposeRules", changes, before });
+    return { proposed: true, changes, note: "Shown to the owner as a card. Nothing changes until they confirm." };
+  },
   propose_automation_change(c: Ctx, i: { automationId: string; status?: "running" | "paused"; waitHours?: number; message?: string; offerPoints?: number | null }) {
     const a = marketing(c.studioId)!.automations.find((x) => x.id === i.automationId);
     if (!a) return { error: "No automation with that id" };
@@ -113,13 +149,15 @@ const TOOL_DEFS: Anthropic.Tool[] = [
   { name: "get_crm", description: "Contact segments. Omit segment for all counts; or pass one of new, risk (at risk of churning), vip (high-priority relationships), converted (Open Seats guests who came back), regular.", input_schema: { type: "object", properties: { segment: { type: "string", enum: ["new", "risk", "vip", "converted", "regular"] } } } },
   { name: "get_marketing", description: "Active campaigns (funnel and revenue per channel) and automations (ids, status, wait, message, offer, results).", input_schema: { type: "object", properties: { focus: { type: "string", enum: ["campaigns", "automations", "both"] } } } },
   { name: "propose_recommendation_decision", description: "Propose approving (optionally with edited seats / points) or skipping a pending recommendation. Shows a confirm card; it does not change anything by itself.", input_schema: { type: "object", properties: { recommendationId: { type: "string" }, action: { type: "string", enum: ["approve", "skip"] }, seats: { type: "integer" }, pointsPrice: { type: "integer" } }, required: ["recommendationId", "action"] } },
+  { name: "get_offering_rules", description: "The owner's offering rules (floor price, release window, max seats per class, Bilt Cash bonus on slow slots, never-release times), how seats are priced under them, the next classes' current Open Seats price, and how each compares with ClassPass SmartRate (simulated).", input_schema: { type: "object", properties: {} } },
+  { name: "propose_rules_change", description: "Propose a change to the offering rules. Pass only what changes: floorUsd (dollars) or floorPoints, releaseWindowHours (2-168), maxSeats (1-20), slowSlotBonusPct (0-0.25, e.g. 0.1 for 10%), neverRelease (the full new list of {dow 0=Sunday, startHour, endHour}). Shows a confirm card; it does not change anything by itself.", input_schema: { type: "object", properties: { floorUsd: { type: "number" }, floorPoints: { type: "integer" }, releaseWindowHours: { type: "integer" }, maxSeats: { type: "integer" }, slowSlotBonusPct: { type: "number" }, neverRelease: { type: "array", items: { type: "object", properties: { dow: { type: "integer" }, startHour: { type: "integer" }, endHour: { type: "integer" } }, required: ["dow", "startHour", "endHour"] } } } } },
   { name: "propose_automation_change", description: "Propose pausing/resuming an automation or changing its wait (hours), message, or points offer (null removes the offer). Shows a confirm card; it does not change anything by itself.", input_schema: { type: "object", properties: { automationId: { type: "string" }, status: { type: "string", enum: ["running", "paused"] }, waitHours: { type: "integer" }, message: { type: "string" }, offerPoints: { type: ["integer", "null"] } }, required: ["automationId"] } },
 ];
 
-function runTool(c: Ctx, name: string, input: unknown) {
+async function runTool(c: Ctx, name: string, input: unknown) {
   const fn = TOOLS[name as ToolName] as ((c: Ctx, i: unknown) => unknown) | undefined;
   if (!fn) return { error: `Unknown tool ${name}` };
-  try { return fn(c, (input ?? {}) as never); } catch (e) { return { error: (e as Error).message }; }
+  try { return await fn(c, (input ?? {}) as never); } catch (e) { return { error: (e as Error).message }; }
 }
 
 // ---------------- Claude path ----------------
@@ -134,8 +172,9 @@ async function withClaude(c: Ctx, studioName: string, history: ChatMsg[]): Promi
     "their business in plain language. Use the tools to look things up; never invent numbers, names, or ids. Answer in " +
     "two to four short sentences, like a sharp operations friend texting back. The app shows a visual card for every " +
     "tool you call, so don't repeat whole tables: say what matters and why. To change anything (approve, skip or edit a " +
-    "recommendation; pause, resume or edit an automation) call a propose_ tool and tell the owner to confirm the card. " +
-    "Never claim a change was made. Mention when data is simulated if it matters to the answer. No emoji.";
+    "recommendation; pause, resume or edit an automation; change an offering rule) call a propose_ tool and tell the owner to confirm the card. " +
+    "Never claim a change was made. Mention when data is simulated if it matters to the answer (ClassPass rates are simulated). " +
+    "When asked if pricing is competitive, compare each class's Open Seats price with its ClassPass range and suggest one rule change if it helps. No emoji.";
   const messages: Anthropic.MessageParam[] = history.slice(-12).map((m) => ({ role: m.role, content: m.text }));
   try {
     for (let turn = 0; turn < 6; turn++) {
@@ -148,8 +187,10 @@ async function withClaude(c: Ctx, studioName: string, history: ChatMsg[]): Promi
       if (res.stop_reason !== "tool_use") {
         return res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim() || null;
       }
-      const results: Anthropic.ToolResultBlockParam[] = res.content.flatMap((b) =>
-        b.type === "tool_use" ? [{ type: "tool_result" as const, tool_use_id: b.id, content: JSON.stringify(runTool(c, b.name, b.input)) }] : []);
+      const results: Anthropic.ToolResultBlockParam[] = [];
+      for (const b of res.content) {
+        if (b.type === "tool_use") results.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(await runTool(c, b.name, b.input)) });
+      }
       messages.push({ role: "user", content: results });
     }
     return "I looked through a lot there. Here's what I found.";
@@ -164,9 +205,34 @@ async function withClaude(c: Ctx, studioName: string, history: ChatMsg[]): Promi
 
 function nums(s: string) { return (s.replace(/,/g, "").match(/\d+(\.\d+)?k?/g) ?? []).map((x) => (x.endsWith("k") ? parseFloat(x) * 1000 : Number(x))); }
 
-function withRules(c: Ctx, q: string): string {
+async function withRules(c: Ctx, q: string): Promise<string> {
   const s = q.toLowerCase();
   const recs = pendingRecs(c.studioId);
+
+  // Offering rules and pricing
+  if (/floor|release window|\bwindow\b|bonus|never release|never-release|blackout|offering rule|classpass|smartrate|smart rate|competitive|pricing|max seats/.test(s)) {
+    const n = nums(s);
+    const wantsChange = /\b(set|change|lower|raise|make|drop|increase|decrease|turn|cut|bump|to)\b/.test(s) && (n.length || /\boff\b/.test(s));
+    if (wantsChange) {
+      const patch: Partial<Rules> & { floorUsd?: number } = {};
+      if (/floor/.test(s) && n.length) { if (/pts|points/.test(s)) patch.floorPoints = n[0]; else patch.floorUsd = n[0]; }
+      else if (/window/.test(s) && n.length) patch.releaseWindowHours = /day/.test(s) ? n[0] * 24 : n[0];
+      else if (/bonus/.test(s)) patch.slowSlotBonusPct = /\boff\b|no bonus/.test(s) ? 0 : (n[0] ?? 0) / 100;
+      else if (/seat/.test(s) && n.length) patch.maxSeats = n[0];
+      if (Object.keys(patch).length) {
+        const out = TOOLS.propose_rules_change(c, patch) as { error?: string };
+        return out.error ? `No change needed: ${out.error}.` : "Here's the rule change. Confirm it and every empty seat is repriced from now on.";
+      }
+    }
+    const out = await TOOLS.get_offering_rules(c);
+    const on = out.classes.filter((x) => x.state === "on-sale");
+    const above = out.classes.filter((x) => x.verdict === "above");
+    const lead = on.length ? `${on.length} class${on.length === 1 ? " is" : "es are"} on sale now; ${on[0].title} is at ${usd(Math.round(on[0].usd))}.` : "Nothing is on sale right now; seats open inside your release window.";
+    const cp = above.length
+      ? `${above[0].title} (${above[0].when}) opens at ${usd(Math.round(above[0].usd))}, above ClassPass's ${usd(above[0].cpLow)}–${usd(above[0].cpHigh)}, and drops into range as class gets closer.`
+      : `Every class that can go on sale sits within the ClassPass range.`;
+    return `${lead} ${cp} ClassPass rates are simulated.`;
+  }
 
   // Decisions on recommendations
   if (/\b(approve|post|yes|skip|edit|change)\b/.test(s) && recs.length && !/automation|campaign|email|sms|reminder|welcome|win back/.test(s)) {
@@ -269,7 +335,7 @@ function withRules(c: Ctx, q: string): string {
     return `Bilt brought you ${usd(Math.round(out.revenueLast30Days))} over the last 30 days from ${out.seatsFilled} seats. At this pace, plus what's posted and pending, next 30 days look like ${usd(Math.round(out.projectedNext30Days.total))}.`;
   }
 
-  return "I can look up revenue and projections, your next classes, reports and competitors, customer segments, and campaigns. I can also approve or skip recommendations and pause or edit automations. Try one of the suggestions.";
+  return "I can look up revenue and projections, your next classes, reports and competitors, customer segments, campaigns, and your offering rules and pricing. I can also approve or skip recommendations, pause or edit automations, and change your rules. Try one of the suggestions.";
 }
 
 // ---------------- Entry ----------------
@@ -283,5 +349,5 @@ export async function partnerChat(studioId: string, history: ChatMsg[]) {
   const viaClaude = await withClaude(c, studio.name, history);
   if (viaClaude) return { reply: viaClaude, blocks: c.blocks, by: "claude" as const };
   c.blocks = [];
-  return { reply: withRules(c, last), blocks: c.blocks, by: "rules" as const };
+  return { reply: await withRules(c, last), blocks: c.blocks, by: "rules" as const };
 }

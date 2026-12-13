@@ -58,3 +58,7 @@ Everything Open Seats needed from Bilt but couldn't get during the hackathon, an
 12. **"Monthly credits unused" isn't one field.** Credits are split across Bilt Cash, fitness credits, rent and travel credits. A single "credits expiring this month" value would power the member's credits tracker directly. Until the MCP returns it, that number is simulated.
 
 13. **No points-earned preview.** Checkout doesn't say how many points a payment will earn, so the confirmation uses a simulated earn rate of 1 point per $1 on the card portion.
+
+14. **ClassPass SmartRate comparison is simulated.** The Offering rules tab and the concierge compare each class's Open Seats price with a ClassPass range. The plan is to run that as a web search through String, but String's search API isn't wired yet (`searchWithString` in `src/lib/market-rates.ts`, key `STRING_SEARCH_API_KEY`). Until it is, the range is an estimate (about 65–85% of drop-in, lower off-peak and on the day) and is labelled "simulated". The search should send only class type, area and time, never member data.
+
+15. **The Bilt Cash bonus isn't paid out.** Slow-slot seats carry a bonus percentage in the recommendation and listing, but nothing credits Bilt Cash to the member yet. That needs a Bilt API for partner-funded Bilt Cash rewards; the MCP is read-only.

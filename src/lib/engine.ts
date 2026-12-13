@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, gte, lt, desc, inArray } from "drizzle-orm";
 import crypto from "node:crypto";
 import { db, studios, classSessions, demandSignals, recommendations, listings } from "@/db";
+import { rulesOf, pointsAt, quoteSeat } from "./pricing";
 import { DAY_NAMES, hourLabel, nyParts, whenLabel, POINT_VALUE_USD, pointsToUsd, pts, usd } from "./time";
 import { phraseRecommendations } from "./claude";
 
@@ -12,7 +13,6 @@ type Signal = typeof demandSignals.$inferSelect;
 export const PRIVACY_MIN_MEMBERS = 10;
 const NEARBY_MILES = 1;
 const FILL_THRESHOLD = 0.6;
-const FILL_WINDOW_HOURS = 48;
 const SHIFT_THRESHOLD = 0.5;
 const SHIFT_MIN_WEEKS = 4;
 
@@ -81,16 +81,10 @@ export function forecastSession(s: Session, history: Session[], now = new Date()
   return { fill: Math.round(fill * 100) / 100, histFill, histWeeks: past.length, pace, reason };
 }
 
-/** Locked points price: cash price minus the merchant's discount, never below the floor. */
+/** Price when seats first go on sale under the studio's offering rules (used for new or moved classes). */
 export function lockedPointsPrice(studio: Studio, cashPrice: number) {
-  const discounted = (cashPrice * (1 - studio.discountPct)) / POINT_VALUE_USD;
-  return Math.max(studio.minPointsPrice, Math.round(discounted / 100) * 100);
-}
-
-function inBlackout(studio: Studio, iso: string) {
-  const p = nyParts(new Date(iso));
-  const bl = JSON.parse(studio.blackoutTimes) as { dow: number; startHour: number; endHour: number }[];
-  return bl.some((b) => b.dow === p.dow && p.hour >= b.startHour && p.hour < b.endHour);
+  const rules = rulesOf(studio);
+  return pointsAt(rules, cashPrice, rules.releaseWindowHours);
 }
 
 function shortTitle(title: string) {
@@ -118,21 +112,20 @@ export function computeRecommendations(studio: Studio, now = new Date()): Draft[
   const liveSessionIds = new Set(
     db.select({ sid: listings.sessionId }).from(listings).where(inArray(listings.status, ["live", "sold-out", "approved"])).all().map((r) => r.sid),
   );
-  const soon = all.filter((s) => {
-    const h = (new Date(s.startsAt).getTime() - now.getTime()) / 3600000;
-    return h > 0 && h <= FILL_WINDOW_HOURS;
-  });
-  const fillCandidates = soon
+  // Only seats inside the owner's release window, outside never-release times.
+  const rules = rulesOf(studio);
+  const fillCandidates = all
     .map((s) => ({ s, f: forecastSession(s, all, now) }))
-    .filter(({ s, f }) => f.fill < FILL_THRESHOLD && !liveSessionIds.has(s.id) && !inBlackout(studio, s.startsAt))
+    .map((x) => ({ ...x, q: quoteSeat(rules, x.s, x.f.fill, now) }))
+    .filter(({ s, f, q }) => q.state === "on-sale" && f.fill < FILL_THRESHOLD && !liveSessionIds.has(s.id))
     .sort((a, b) => a.f.fill - b.f.fill);
   const best = fillCandidates[0];
   if (best) {
-    const { s, f } = best;
+    const { s, f, q } = best;
     const expectedSeats = Math.round(f.fill * s.capacity);
     const seats = Math.max(1, Math.min(studio.maxDiscountSeatsPerClass, s.capacity - Math.max(expectedSeats, s.booked)));
-    const price = lockedPointsPrice(studio, s.cashPrice);
-    const priceUsd = pointsToUsd(price);
+    const price = q.points;
+    const priceUsd = q.usd;
     const impact = Math.round(seats * priceUsd);
     const when = whenLabel(s.startsAt, now);
     drafts.push({
@@ -144,6 +137,7 @@ export function computeRecommendations(studio: Studio, now = new Date()): Draft[
       targetSessionId: s.id,
       payload: {
         seats, pointsPrice: price, priceUsd, forecastPct: Math.round(f.fill * 100), sessionTitle: s.title,
+        bonusPct: q.bonusPct, offPct: q.offPct,
         startsAt: s.startsAt, cashPrice: s.cashPrice, capacity: s.capacity, booked: s.booked,
         maxSeats: Math.min(studio.maxDiscountSeatsPerClass, s.capacity - s.booked), minPointsPrice: studio.minPointsPrice,
         maxPointsPrice: Math.round(s.cashPrice / POINT_VALUE_USD),

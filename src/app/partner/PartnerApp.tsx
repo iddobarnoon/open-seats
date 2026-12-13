@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Badge, Button, ClassTile, Simulated, Stat } from "@/components/ui";
-import { IconBell, IconBolt, IconChart, IconChevron, IconHome, IconMessage, IconSpark, IconUser } from "@/components/icons";
+import { IconBell, IconBolt, IconChart, IconChevron, IconHome, IconMessage, IconSpark, IconTag, IconUser } from "@/components/icons";
 import { MemberFrame, Rail, type RailItem } from "@/app/member/shared";
 import { usd, whenLabel } from "@/lib/time";
 import { card, Meter, SectionTitle, Spark, StackBar } from "./kit";
@@ -12,6 +12,7 @@ import Reports from "./tabs/Reports";
 import Crm from "./tabs/Crm";
 import Marketing from "./tabs/Marketing";
 import Concierge from "./tabs/Concierge";
+import OfferingRules from "./tabs/Rules";
 
 type Studio = { id: string; name: string; category: string; neighborhood: string; isBiltPartner: boolean };
 type Rec = {
@@ -31,9 +32,9 @@ type Home = {
   studio: Studio & { bookingTool: string; minPointsPrice: number; maxDiscountSeatsPerClass: number };
   expiringBiltCashUsd: number; recommendations: Rec[]; sms: Sms[]; claudeEnabled: boolean; overview: Overview | null;
 };
-export type Tab = "home" | "reports" | "crm" | "marketing" | "concierge";
+export type Tab = "home" | "reports" | "crm" | "marketing" | "rules" | "concierge";
 
-const PATH: Record<Tab, string> = { home: "/partner", reports: "/partner/reports", crm: "/partner/crm", marketing: "/partner/marketing", concierge: "/partner/concierge" };
+const PATH: Record<Tab, string> = { home: "/partner", reports: "/partner/reports", crm: "/partner/crm", marketing: "/partner/marketing", rules: "/partner/rules", concierge: "/partner/concierge" };
 
 export default function PartnerApp({ studioId, tab }: { studioId: string; tab: Tab }) {
   const router = useRouter();
@@ -61,6 +62,7 @@ export default function PartnerApp({ studioId, tab }: { studioId: string; tab: T
     { href: `${PATH.reports}${q}`, label: "Reports", Icon: IconChart, match: (p) => p.startsWith("/partner/reports") },
     { href: `${PATH.crm}${q}`, label: "CRM", Icon: IconUser, match: (p) => p.startsWith("/partner/crm") },
     { href: `${PATH.marketing}${q}`, label: "Marketing & automations", Icon: IconBolt, match: (p) => p.startsWith("/partner/marketing") },
+    { href: `${PATH.rules}${q}`, label: "Offering rules", Icon: IconTag, match: (p) => p.startsWith("/partner/rules") },
     { href: `${PATH.concierge}${q}`, label: "Concierge", Icon: IconSpark, match: (p) => p.startsWith("/partner/concierge") },
   ];
   const initials = (current?.name ?? "OS").split(/\s+/).filter((w) => /^[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
@@ -94,6 +96,7 @@ export default function PartnerApp({ studioId, tab }: { studioId: string; tab: T
         ) : tab === "reports" ? <Reports studioId={studioId} />
           : tab === "crm" ? <Crm studioId={studioId} />
           : tab === "marketing" ? <Marketing studioId={studioId} />
+          : tab === "rules" ? <OfferingRules key={studioId} studioId={studioId} />
           : <Concierge key={studioId} studioId={studioId} studioName={current?.name ?? "your studio"} />}
       </main>
     </MemberFrame>
@@ -225,6 +228,7 @@ function RecCard({ rec, onDone, compact }: { rec: Rec; onDone: () => void; compa
         <span className="inline-flex h-8 items-center rounded-full bg-[#e8f5ee] px-3 text-[15px] tabular-nums text-positive">
           +{usd(rec.estimatedImpactUsd)}{rec.type === "create" ? " a class" : rec.type === "shift" ? " a week" : ""}
         </span>
+        {Number(rec.payload.bonusPct) > 0 && <span className="inline-flex h-8 items-center rounded-full bg-secondary px-3 text-[15px] text-ink">+{Math.round(Number(rec.payload.bonusPct) * 100)}% Bilt Cash back</span>}
         <span className="t-body text-muted">{rec.topReason}</span>
       </div>
 

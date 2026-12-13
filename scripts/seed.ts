@@ -25,7 +25,7 @@ const now = new Date();
 const today = nyParts(now);
 const tomorrowDow = (today.dow + 1) % 7;
 
-type Tpl = { title: string; dow: number; hour: number; cap: number; price: number; material: number; fill: number };
+type Tpl = { title: string; dow: number; hour: number; cap: number; price: number; material: number; fill: number; noise?: number };
 type StudioSeed = {
   key: string; name: string; category: string; neighborhood: string; lat: number; lng: number;
   partner: boolean; tool: string; minPts: number; maxSeats: number; discount: number;
@@ -39,7 +39,7 @@ const studios: StudioSeed[] = [
     blackout: [{ dow: 6, startHour: 10, endHour: 14 }],
     templates: [
       // The demo class: tomorrow evening wheel class, chronically ~40% full.
-      { title: "Wheel Throwing Basics", dow: tomorrowDow, hour: 19, cap: 10, price: 45, material: 6, fill: 0.41 },
+      { title: "Wheel Throwing Basics", dow: tomorrowDow, hour: 19, cap: 10, price: 45, material: 6, fill: 0.4, noise: 0.06 },
       { title: "Hand-Building Night", dow: 2, hour: 18, cap: 8, price: 55, material: 9, fill: 0.88 },
       { title: "Saturday Wheel Intensive", dow: 6, hour: 11, cap: 10, price: 65, material: 9, fill: 0.97 },
     ],
@@ -137,7 +137,7 @@ db.transaction(() => {
         const startsAt = nyDate(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), t.hour);
         const days = (startsAt.getTime() - now.getTime()) / 86400000;
         if (days > WEEKS_AHEAD * 7) continue;
-        const finalFill = clamp(t.fill + (rand() - 0.5) * 0.14, 0.1, 1);
+        const finalFill = clamp(t.fill + (rand() - 0.5) * (t.noise ?? 0.14), 0.1, 1);
         const finalBooked = Math.round(t.cap * finalFill);
         const booked = days < 0 ? finalBooked : Math.min(t.cap, Math.round(finalBooked * curve(days)));
         const sessionId = id("cls");
@@ -177,18 +177,18 @@ db.transaction(() => {
       for (const [dow, hour] of [[1, 18], [2, 19], [4, 18], [6, 11], [0, 14]] as const) {
         const members = Math.round(6 + rand() * 18);
         insSignal.run(id("sig"), h, c, dow, hour, members, Math.round((0.4 + rand() * 1.2) * 10) / 10,
-          Math.round(members * (20 + rand() * 25)));
+          Math.round(members * (2 + rand() * 4)));
       }
     }
   }
   // The obvious "create" gap: evening tufting in the East Village.
-  insSignal.run(id("sig"), "East Village", "tufting", 3, 19, 31, 2.6, 1240);
-  insSignal.run(id("sig"), "East Village", "tufting", 4, 19, 18, 2.3, 610);
+  insSignal.run(id("sig"), "East Village", "tufting", 3, 19, 31, 2.6, 620);
+  insSignal.run(id("sig"), "East Village", "tufting", 4, 19, 18, 2.3, 310);
   // Weekend-morning fitness peak in the LES: where Forge's Monday 11am should go.
-  insSignal.run(id("sig"), "Lower East Side", "fitness", 0, 10, 46, 1.1, 1380);
+  insSignal.run(id("sig"), "Lower East Side", "fitness", 0, 10, 46, 1.1, 540);
   insSignal.run(id("sig"), "Lower East Side", "fitness", 1, 11, 7, 0.9, 140); // under 10: filtered
   // Weeknight pottery demand near Kiln.
-  insSignal.run(id("sig"), "East Village", "pottery", tomorrowDow, 19, 22, 1.4, 760);
+  insSignal.run(id("sig"), "East Village", "pottery", tomorrowDow, 19, 22, 1.4, 380);
 
   // Card-spend aggregates for non-partner outreach (simulated).
   insAgg.run("studio_pilates", "Q4 2026", 23, 61, 2562);

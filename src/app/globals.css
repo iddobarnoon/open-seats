@@ -1,26 +1,54 @@
 @import "tailwindcss";
 
+/* Tokens from DESIGN.md (bilt.com extraction). GT America is a licensed face,
+   so Geist / Geist Mono stand in with the same tight tracking. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --primary: #202223;
+  --on-primary: #fdfeff;
+  --secondary: #f0f2f4;
+  --surface: #ffffff;
+  --on-surface: #000000;
+  --muted: #6b6f73;
+  --hairline: rgba(0, 0, 0, 0.1);
+  --positive: #1f7a4d;
+  --warning: #9a5b00;
+  --shadow-float: 0 16px 56px 0 rgba(0, 0, 0, 0.16);
+  --shadow-card: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 1px 2px 0 rgba(0, 0, 0, 0.04);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-secondary: var(--secondary);
+  --color-surface: var(--surface);
+  --color-ink: var(--on-surface);
+  --color-muted: var(--muted);
+  --color-hairline: var(--hairline);
+  --color-positive: var(--positive);
+  --color-warning: var(--warning);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --radius-card: 24px;
+  --radius-panel: 32px;
+  --radius-phone: 56px;
+  --shadow-float: var(--shadow-float);
+  --shadow-card: var(--shadow-card);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--secondary);
+  color: var(--on-surface);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  letter-spacing: -0.32px;
 }
+
+/* type scale from DESIGN.md */
+.t-display { font-size: 48px; line-height: 1.1; letter-spacing: -0.96px; font-weight: 400; }
+.t-h1 { font-size: 36px; line-height: 1.2; letter-spacing: -0.72px; font-weight: 400; }
+.t-h2 { font-size: 24px; line-height: 1.2; letter-spacing: -0.48px; font-weight: 400; }
+.t-h3 { font-size: 18px; line-height: 1.2; letter-spacing: -0.36px; font-weight: 400; }
+.t-body { font-size: 16px; line-height: 1.5; letter-spacing: -0.32px; }
+.t-small { font-size: 14px; line-height: 1.43; letter-spacing: -0.32px; }
+.t-label { font-size: 13px; line-height: 1.23; letter-spacing: -0.32px; font-weight: 460; }
+.t-mono { font-family: var(--font-geist-mono), ui-monospace, monospace; letter-spacing: -0.32px; font-variant-numeric: tabular-nums; }
+.t-num-xl { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 48px; line-height: 1; letter-spacing: -1.92px; font-variant-numeric: tabular-nums; }

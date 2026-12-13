@@ -5,12 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Badge, Button, ClassTile, Simulated, Stat } from "@/components/ui";
 import { IconBell, IconBolt, IconChart, IconChevron, IconHome, IconMessage, IconSpark, IconUser } from "@/components/icons";
-import { ConciergeInput, MemberFrame, Rail, type RailItem } from "@/app/member/shared";
+import { MemberFrame, Rail, type RailItem } from "@/app/member/shared";
 import { usd, whenLabel } from "@/lib/time";
 import { card, Meter, SectionTitle, Spark, StackBar } from "./kit";
 import Reports from "./tabs/Reports";
 import Crm from "./tabs/Crm";
 import Marketing from "./tabs/Marketing";
+import Concierge from "./tabs/Concierge";
 
 type Studio = { id: string; name: string; category: string; neighborhood: string; isBiltPartner: boolean };
 type Rec = {
@@ -30,10 +31,10 @@ type Home = {
   studio: Studio & { bookingTool: string; minPointsPrice: number; maxDiscountSeatsPerClass: number };
   expiringBiltCashUsd: number; recommendations: Rec[]; sms: Sms[]; claudeEnabled: boolean; overview: Overview | null;
 };
-export type Tab = "home" | "reports" | "crm" | "marketing";
+export type Tab = "home" | "reports" | "crm" | "marketing" | "concierge";
 
 const TYPE_LABEL = { fill: "Fill", create: "Create", shift: "Shift" } as const;
-const PATH: Record<Tab, string> = { home: "/partner", reports: "/partner/reports", crm: "/partner/crm", marketing: "/partner/marketing" };
+const PATH: Record<Tab, string> = { home: "/partner", reports: "/partner/reports", crm: "/partner/crm", marketing: "/partner/marketing", concierge: "/partner/concierge" };
 
 export default function PartnerApp({ studioId, tab }: { studioId: string; tab: Tab }) {
   const router = useRouter();
@@ -61,6 +62,7 @@ export default function PartnerApp({ studioId, tab }: { studioId: string; tab: T
     { href: `${PATH.reports}${q}`, label: "Reports", Icon: IconChart, match: (p) => p.startsWith("/partner/reports") },
     { href: `${PATH.crm}${q}`, label: "CRM", Icon: IconUser, match: (p) => p.startsWith("/partner/crm") },
     { href: `${PATH.marketing}${q}`, label: "Marketing & automations", Icon: IconBolt, match: (p) => p.startsWith("/partner/marketing") },
+    { href: `${PATH.concierge}${q}`, label: "Concierge", Icon: IconSpark, match: (p) => p.startsWith("/partner/concierge") },
   ];
   const initials = (current?.name ?? "OS").split(/\s+/).filter((w) => /^[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
@@ -74,13 +76,11 @@ export default function PartnerApp({ studioId, tab }: { studioId: string; tab: T
     </span>
   );
 
-  const withPanel = tab === "home";
-  const panel = !withPanel ? undefined : !isPartner ? <OutreachPanel studioId={studioId} />
-    : home ? <SmsPanel key={studioId} studioId={studioId} initial={home.sms} onChange={() => load()} /> : undefined;
+  const panel = !isPartner ? <OutreachPanel studioId={studioId} /> : undefined;
 
   return (
     <MemberFrame rail={<Rail items={items} avatar={initials} avatarTitle={current?.name ?? "Studio"} />} panel={panel}>
-      <main className={`mx-auto flex w-full flex-col gap-12 px-6 pb-24 pt-14 ${withPanel ? "max-w-[800px]" : "max-w-[1120px]"}`}>
+      <main className={`mx-auto flex w-full flex-col gap-12 px-6 pb-24 pt-14 ${tab === "home" ? "max-w-[880px]" : "max-w-[1120px]"}`}>
         <header className="flex flex-wrap items-center gap-3">
           {picker}
           {current && (current.isBiltPartner ? <Badge tone="dark">Bilt partner</Badge> : <Badge>Not a partner yet</Badge>)}
@@ -94,10 +94,8 @@ export default function PartnerApp({ studioId, tab }: { studioId: string; tab: T
             : <HomeTab home={home} overview={home.overview} reload={load} category={current?.category ?? "fitness"} q={q} />
         ) : tab === "reports" ? <Reports studioId={studioId} />
           : tab === "crm" ? <Crm studioId={studioId} />
-          : <Marketing studioId={studioId} />}
-        {isPartner && tab === "home" && home && (
-          <div className="flex h-[560px] flex-col xl:hidden"><SmsPanel studioId={studioId} initial={home.sms} onChange={() => load()} /></div>
-        )}
+          : tab === "marketing" ? <Marketing studioId={studioId} />
+          : <Concierge key={studioId} studioId={studioId} studioName={current?.name ?? "your studio"} />}
       </main>
     </MemberFrame>
   );
@@ -186,6 +184,7 @@ function HomeTab({ home, overview: o, reload, category, q }: { home: Home; overv
             {other.map((r) => <RecCard key={r.id} rec={r} onDone={() => reload()} />)}
           </div>
         )}
+        <Link href={`/partner/concierge${q}`} className="t-small text-ink underline underline-offset-4">Or ask the concierge to approve, skip or edit</Link>
         <p className="t-small text-muted">Forecasts and rules run in code; {home.claudeEnabled ? "Claude writes the wording." : "template wording (no ANTHROPIC_API_KEY set)."}</p>
       </section>
 
@@ -223,7 +222,7 @@ function RecCard({ rec, onDone, compact }: { rec: Rec; onDone: () => void; compa
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <span className={`inline-flex h-8 items-center rounded-full px-3.5 text-[14px] font-[460] ${rec.type === "fill" ? "bg-primary text-on-primary" : "bg-secondary text-ink"}`}>{TYPE_LABEL[rec.type]}</span>
         <span className="t-small text-muted">Est. +{usd(rec.estimatedImpactUsd)}{rec.phrasedBy === "claude" ? " · worded by Claude" : ""}</span>
-        {!pending && <span className="ml-auto"><Badge tone="positive">{rec.status}{rec.decidedVia === "sms" ? " by text" : ""}</Badge></span>}
+        {!pending && <span className="ml-auto"><Badge tone="positive">{rec.status}{rec.decidedVia === "sms" ? " by text" : rec.decidedVia === "chat" ? " in chat" : ""}</Badge></span>}
       </div>
       <h3 className="text-[20px] font-[460] leading-[1.35] tracking-[-0.3px] text-ink">{rec.reasoning}</h3>
       <p className="t-blurb mt-3 text-muted">Why: {rec.topReason}.</p>
@@ -261,48 +260,6 @@ function RecCard({ rec, onDone, compact }: { rec: Rec; onDone: () => void; compa
         </div>
       )}
     </article>
-  );
-}
-
-/** Right-hand panel: the owner's text thread, styled like the member concierge chat. */
-function SmsPanel({ studioId, initial, onChange }: { studioId: string; initial: Sms[]; onChange: () => void }) {
-  const [sent, setSent] = useState<{ base: Sms[]; extra: Sms[] }>({ base: initial, extra: [] });
-  const sms = sent.base === initial ? [...initial, ...sent.extra] : initial;
-
-  async function send(body: string) {
-    setSent({ base: initial, extra: [{ id: "tmp", direction: "in", body, createdAt: new Date().toISOString() }] });
-    await fetch("/api/sms/inbound", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ studioId, body }) });
-    onChange();
-  }
-
-  return (
-    <div className={`flex min-h-0 flex-1 flex-col ${card} p-4`}>
-      <div className="flex items-center justify-between px-2 pt-1">
-        <p className="flex items-center gap-2 text-[17px] font-[460] text-ink"><IconMessage size={18} />Approve by text</p>
-        <Simulated what="Simulated SMS" />
-      </div>
-      <div className="mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-2">
-        {sms.length === 0 && (
-          <div className="m-auto flex flex-col items-center gap-2 text-center">
-            <span aria-hidden className="text-[#9a9c9e]"><IconMessage size={40} /></span>
-            <p className="text-[18px] font-[460] text-ink">No texts yet</p>
-            <p className="max-w-[260px] t-body text-muted">When a recommendation is ready, Open Seats texts the owner here.</p>
-          </div>
-        )}
-        {sms.map((m, i) => m.direction === "in" ? (
-          <p key={m.id + i} className="max-w-[85%] self-end rounded-2xl bg-primary px-4 py-2.5 text-[16px] leading-[1.4] text-on-primary">{m.body}</p>
-        ) : (
-          <div key={m.id + i} className="flex flex-col gap-1">
-            <span className="t-label text-muted">Open Seats</span>
-            <p className="text-[16px] leading-[1.45] text-ink">{m.body}</p>
-          </div>
-        ))}
-      </div>
-      <div className="mt-3 flex flex-col gap-2">
-        <p className="px-2 t-label text-muted">Reply YES, EDIT &lt;seats&gt; &lt;pts&gt;, or SKIP. A String or Twilio webhook would hit the same handler.</p>
-        <ConciergeInput placeholder="Text message" label="Reply by text" onAsk={send} />
-      </div>
-    </div>
   );
 }
 

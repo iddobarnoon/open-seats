@@ -1,6 +1,6 @@
 # Open Seats: 2-minute demo
 
-**The problem:** Bilt members sit on points and Bilt Cash they don't know how to use well, and some of it expires. A few blocks away, studios run classes at 40% full. Open Seats connects the two. It gives studios a weekly "fill these seats" plan they approve by text, and gives members an agent that spends their balance on those seats at a locked price.
+**The problem:** Bilt members sit on points and Bilt Cash they don't know how to use well, and some of it expires. A few blocks away, studios run classes at 40% full. Open Seats connects the two. It gives studios a weekly "fill these seats" plan they approve in the dashboard or by chatting with a concierge, and gives members an agent that spends their balance on those seats at a locked price.
 
 ## Before you start
 
@@ -36,7 +36,8 @@ Backup beats if there's time: **Ask** tab ("Find me something creative Thursday 
 | Claude (plan message, picks, chat, card wording) | **Real** when `ANTHROPIC_API_KEY` is set. Otherwise rule-based, and the UI says so. |
 | Studios, classes, fill history, visit history | Simulated (seeded). |
 | Demand signals, expiring Bilt Cash, non-partner card-spend aggregates | Simulated (seeded). |
-| SMS approval | Simulated phone panel. It uses the same handler a String or Twilio webhook would call (`POST /api/sms/inbound`). |
+| SMS approval | No longer shown in the app (approvals moved to Home and the Concierge). The handler a String or Twilio webhook would call still exists (`POST /api/sms/inbound`). |
+| Partner concierge | Claude with tools when `ANTHROPIC_API_KEY` is set, otherwise a rule-based router over the same tools. Changes are proposed as cards and only happen when the owner confirms. |
 | Member location, points earned, unused monthly credits (unless the MCP returns them) | Simulated, labeled in the UI. |
 
 ## Reset between runs

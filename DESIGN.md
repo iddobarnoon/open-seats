@@ -157,7 +157,7 @@ Concierge-first and personal: "Curated by your concierge", "Your concierge will 
 
 ## Partner app
 
-Same frame as the member app: icon rail (This week, Results, Member app; studio initials as the avatar), a 760px feed, and a fixed right panel. The right panel holds the owner's **Approve by text** thread, styled like the concierge chat: the owner's replies in dark bubbles, Open Seats' texts as plain text, the same input pill. Recommendations are white 32px cards with a type pill (Fill is the dark one), a 20px/460 title, the reason in the italic serif, and Approve / Edit / Skip pills. No dark hero panels: the member app has none.
+Same frame as the member app: icon rail (Home, Reports, CRM, Marketing & automations, Concierge; studio initials as the avatar) and a feed with no right panel. The Concierge tab is a full-page chat styled like the member concierge: the owner's messages in dark bubbles, answers as plain text followed by small visual cards, the same input pill. Anything that changes data shows as a card with a 2px dark border and Confirm / Not now. Recommendations are white 32px cards with a type pill (Fill is the dark one), a 20px/460 title, the reason in the italic serif, and Approve / Edit / Skip pills. No dark hero panels: the member app has none.
 
 ## Stand-ins in Open Seats
 

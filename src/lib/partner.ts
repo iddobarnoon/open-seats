@@ -21,7 +21,7 @@ function nextOccurrence(dow: number, hour: number, minDays = 2) {
   throw new Error("no occurrence");
 }
 
-export type Decision = { action: "approve" | "skip"; seats?: number; pointsPrice?: number; via: "web" | "sms" };
+export type Decision = { action: "approve" | "skip"; seats?: number; pointsPrice?: number; via: "web" | "sms" | "chat" };
 
 export function decideRecommendation(recId: string, d: Decision) {
   const rec = db.select().from(recommendations).where(eq(recommendations.id, recId)).get();

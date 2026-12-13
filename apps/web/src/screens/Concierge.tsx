@@ -81,7 +81,7 @@ function Settings({ member }: { member: Member }) {
     <fieldset disabled={save.isPending} className="min-w-0">
       {save.error && <p role="alert" className="sticky top-2 z-10 rounded-[12px] bg-[#fff6e5] p-3 text-sm text-red-800">{errorMessage(save.error)}</p>}
       <p className="mt-10 wrap-anywhere text-[30px] sm:text-[38px] font-semibold leading-[1.15] tracking-[-0.02em]">{summary}</p>
-      <p className="mt-3 text-[14px] text-[#6b6b6b]">Summarized from what you told us. <Link className={link} to="/onboarding">Edit your preferences</Link></p>
+      <p className="mt-3 text-[14px] text-[#6b6b6b]">Summarized from what you told us. <Link className={link} to="/onboarding" state="edit">Edit your preferences</Link></p>
 
       <section className="mt-12">
         <div className="flex items-end justify-between">

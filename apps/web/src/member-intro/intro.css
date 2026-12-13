@@ -1,0 +1,116 @@
+@font-face {
+  font-family: "Canela";
+  src: url("../../../../prototypes/member-intro/src/fonts/Canela-LightItalic-Trial.otf") format("opentype");
+  font-weight: 300;
+  font-style: italic;
+  font-display: swap;
+}
+
+.member-intro {
+  --font-sf: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-canela: "Canela";
+  --ink: #0a0a0b;
+  --blue: #99d5ff;
+  --surface-2: #f0f2f4;
+  color: var(--ink);
+  font-family: var(--font-sf);
+  letter-spacing: -0.01em;
+  background: #fdfeff;
+  overflow-x: clip;
+}
+.member-intro .text-ink-soft { color: #555; }
+.member-intro .bg-accent { background: #3fc27c; }
+.member-intro .bg-accent-soft { background: #e4f6ec; }
+
+.member-intro .display {
+  font-family: var(--font-sf);
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+.member-intro .serif-italic {
+  font-family: var(--font-canela), Georgia, serif;
+  font-style: italic;
+  font-weight: 300;
+  letter-spacing: -0.01em;
+}
+
+/* Pills */
+.member-intro .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 460; /* Bilt buttons: 14px at weight 460 */
+  letter-spacing: -0.005em;
+  padding: 14px 24px;
+  transition: background-color 150ms ease, color 150ms ease, opacity 150ms ease, transform 150ms ease;
+  white-space: nowrap;
+}
+.member-intro .btn:active { transform: translateY(1px); }
+.member-intro .btn-primary { background: var(--ink); color: #fff; }
+.member-intro .btn-primary:hover { background: #262628; }
+.member-intro .btn-secondary { background: var(--surface-2); color: var(--ink); }
+.member-intro .btn-secondary:hover { background: #e4e6e8; }
+/* "New" badge: blue pill with a light sweep across it */
+.member-intro .new-pill {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  padding: 7px 14px 7px 8px;
+  background: #0a0a0b;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+}
+.member-intro .new-pill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgba(153, 213, 255, 0.55) 50%, transparent 70%);
+  transform: translateX(-100%);
+  animation: rent-sweep 3.2s ease-in-out 1.2s infinite;
+}
+@keyframes rent-sweep {
+  0% { transform: translateX(-100%); }
+  45%, 100% { transform: translateX(100%); }
+}
+
+.member-intro .ellipsis::after {
+  content: "";
+  display: inline-block;
+  width: 1.2em;
+  text-align: left;
+  animation: rent-dots 1.2s steps(4, end) infinite;
+}
+@keyframes rent-dots {
+  0% { content: ""; }
+  25% { content: "."; }
+  50% { content: ".."; }
+  75%, 100% { content: "..."; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .member-intro .new-pill::after, .member-intro .ellipsis::after { animation: none; }
+}
+
+/* Preserve the desktop stage and fit the card fan inside a narrow preview. */
+.member-intro .stage-fit { zoom: var(--stage-zoom, 1); }
+@media (max-height: 820px) { .member-intro { --stage-zoom: 0.8; } }
+@media (max-height: 680px) { .member-intro { --stage-zoom: 0.68; } }
+@media (max-width: 880px) {
+  .member-intro div.stage-fit { zoom: min(var(--stage-zoom, 1), 0.66); }
+}
+@media (max-width: 580px) {
+  .member-intro div.stage-fit { zoom: 0.42; }
+  .member-intro [data-cta] { flex-wrap: wrap; }
+  .member-intro .display { font-size: clamp(30px, 9vw, 40px); }
+}
+@supports (zoom: calc(100vw / 820px)) {
+  .member-intro div.stage-fit { zoom: min(var(--stage-zoom, 1), calc((100vw - 36px) / 820px)); }
+}

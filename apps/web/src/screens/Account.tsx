@@ -86,7 +86,7 @@ function Interests({ member }: { member: Member }) {
       <h2 className="text-[20px] font-medium">What you want more of</h2>
       <p className={muted}>
         Add your own interests here or{" "}
-        <Link className="font-medium text-[#000a14] underline underline-offset-4" to="/onboarding">edit your preferences</Link>.
+        <Link className="font-medium text-[#000a14] underline underline-offset-4" to="/onboarding" state="edit">edit your preferences</Link>.
       </p>
       <div className="mt-4 flex flex-wrap gap-2.5">
         {member.interests.map((item, index) => (

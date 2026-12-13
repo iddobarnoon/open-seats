@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router"
+import { useLocation, useNavigate } from "react-router"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { MemberPreferences } from "@open-seats/domain"
 import { useApi } from "../api/context.tsx"
@@ -6,9 +6,12 @@ import { keys, useConfig, useListings, useMe, useTimeZone } from "../api/queries
 import type { Member, MeView } from "../api/types.ts"
 import { matchesInterests, fitsSchedule } from "../lib/discovery.ts"
 import { Result, Notice } from "../shared.tsx"
-import { useCallback, useState } from "react";
+import { lazy, useCallback, useState } from "react";
 import { Icon, Wordmark } from "../components/Shell.tsx";
 import { LaunchIntro } from "../components/LaunchIntro.tsx";
+
+const MemberIntro = lazy(() => import("../member-intro/IntroFlow.tsx"))
+type Stage = "rent-day" | "launch" | "questions"
 
 const TILES: [string, string][] = [
   ["Pottery", "linear-gradient(135deg,#d9c3a5,#8a6a48)"], ["Tufting", "linear-gradient(135deg,#e7c6d7,#a46a8a)"],
@@ -147,8 +150,9 @@ function Questions({member, onSkip}: {member: Member; onSkip: () => void}) {
   const listings = useListings("any", zone)
   const rate = useConfig().data?.pointsPerDollar ?? 100
   const prefs = member.preferences
-  const [intro, setIntro] = useState(!prefs)
-  const endIntro = useCallback(() => setIntro(false), [])
+  const { state } = useLocation()
+  const [stage, setStage] = useState<Stage>(state === "edit" ? "questions" : "rent-day")
+  const endIntro = useCallback(() => setStage("questions"), [])
   const [step, setStep] = useState(0)
   const [initial] = useState(() => TILES.map(([name]) => name).filter(name =>
     member.interests.some(interest => interest.toLowerCase() === name.toLowerCase())).slice(0, PICK_CAP))
@@ -195,7 +199,8 @@ function Questions({member, onSkip}: {member: Member; onSkip: () => void}) {
   const toggleLine = (keys: string[]) => setGrid((g) => (keys.every((k) => g.includes(k)) ? g.filter((x) => !keys.includes(x)) : [...new Set([...g, ...keys])]));
   const canNext = step === 0 ? likes.length > 0 : step === 1 ? grid.length > 0 : true;
 
-  if (intro) return <LaunchIntro onDone={endIntro} />
+  if (stage === "rent-day") return <MemberIntro onExplore={() => setStage("launch")} />
+  if (stage === "launch") return <LaunchIntro onDone={endIntro} />
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-white text-[#000a14] [&>main]:overflow-y-auto">
 
@@ -212,7 +217,7 @@ function Questions({member, onSkip}: {member: Member; onSkip: () => void}) {
           <span className="size-9" aria-hidden />
         </div>
         <span className="flex items-center gap-4 justify-self-end">
-          <button onClick={() => setIntro(true)} className="hidden sm:block text-[13px] text-[#6b6b6b] underline underline-offset-4">Replay intro</button>
+          <button onClick={() => setStage("rent-day")} className="hidden sm:block text-[13px] text-[#6b6b6b] underline underline-offset-4">Replay intro</button>
           <button disabled={save.isPending} onClick={onSkip} className="text-[13px] text-[#6b6b6b] underline underline-offset-4">{prefs ? "Cancel" : "Skip for now"}</button>
         </span>
       </header>

@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { gsap, useGSAP } from "./gsap.ts";
+import { gsap, useGSAP } from "../lib/gsap.ts";
 import { MERCHANT_TYPES } from "./merchants.ts";
 
 /**

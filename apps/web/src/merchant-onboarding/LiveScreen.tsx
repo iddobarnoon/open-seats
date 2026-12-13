@@ -1,6 +1,6 @@
 import { useRef, type ReactNode, type RefObject } from "react";
 import MembersMap from "./MembersMap.tsx";
-import { SplitText, gsap, useGSAP } from "./gsap.ts";
+import { SplitText, gsap, useGSAP } from "../lib/gsap.ts";
 import type { Neighborhood } from "./merchants.ts";
 
 type Props = {

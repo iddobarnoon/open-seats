@@ -40,6 +40,7 @@ function App() {
   }, [pathname, hash])
 
   return <Routes>
+    <Route path="/member-intro" element={<Navigate replace to="/onboarding" />} />
     <Route path="/onboarding" element={<Onboarding onSkip={() => {
       setSkipped(true)
       void navigate("/", { replace: true })

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import BookingSystem from "./BookingSystem.tsx";
 import Estimator from "./Estimator.tsx";
 import LiveScreen from "./LiveScreen.tsx";
-import { gsap } from "./gsap.ts";
+import { gsap } from "../lib/gsap.ts";
 import { NEIGHBORHOODS, estimate, money } from "./merchants.ts";
 
 import { STORAGE_KEY, freshState, loadState, typeById, type State } from "./draft.ts"

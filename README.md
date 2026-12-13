@@ -6,7 +6,7 @@ Partner listings represent demo inventory released through the merchant console.
 
 ## Consumer app
 
-The pnpm web app uses the desktop designs from PR #2. Open `/` to start the launch intro and onboarding. Choose **Start exploring** to save interests, availability, party size, budget and alert preference to the local Open Seats member. On later visits the dashboard opens directly. Skip leaves the profile unchanged.
+The pnpm web app uses the desktop designs from PR #2. New members at `/` start with PR #3’s Rent Day demo. Open `/onboarding` or `/member-intro` to replay it directly. The rent amount and payment animation are illustrative. No payment is initiated. **Continue** and **Explore Open Seats™** lead into the existing launch intro and questions. **Edit your preferences** goes straight to the form. Choose **Start exploring** to save interests, availability, party size, budget and alert preference to the local Open Seats member. On later visits the dashboard opens directly. Skip leaves the profile unchanged.
 
 - `/desktop` opens Neighborhood directly. The bell carries a card into chat. The location filter estimates distances from neighborhood centers.
 - `/desktop/chat` uses the concierge API. Watches can notify or automatically hold a matching seat. Payment always requires a separate checkout. Chat history lives in the current browser session.

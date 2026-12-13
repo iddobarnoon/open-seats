@@ -119,14 +119,12 @@ function PickInterests({ likes, setLikes, onNext, count }: { count: number | und
         </div>
       </div>
       <div className="relative hidden md:block overflow-hidden bg-[#f0f0f0]">
-        {likes.map((n, i) => {
-          const t = TILES.find((x) => x[0] === n);
-          return (
-            <figure key={n} className="os-pop absolute transition-[left,top,width,height] duration-500 ease-out" style={SLOTS_ART[i]}>
-              <div className="h-full w-full shadow-[0_10px_30px_rgba(0,0,0,0.12)]" style={{ background: t?.[1] }} />
-            </figure>
-          );
-        })}
+        {/* Only picks with a real photo appear here; the rest stay off the collage until they get one. */}
+        {likes.map((n) => TILES.find((x) => x[0] === n)?.[1]).filter((bg): bg is string => bg !== undefined && bg.startsWith("url(")).map((bg, i) => (
+          <figure key={bg} className="os-pop absolute transition-[left,top,width,height] duration-500 ease-out" style={SLOTS_ART[i]}>
+            <div className="h-full w-full shadow-[0_10px_30px_rgba(0,0,0,0.12)]" style={{ background: bg }} />
+          </figure>
+        ))}
         {likes.length > 0 && (
           <p className="os-rise absolute bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#99d5ff] px-4 py-2 text-[13px] font-medium text-[#000a14]">
             {count === undefined ? likes.join(" · ") : `${count} matching experiences`}
@@ -154,7 +152,8 @@ function Questions({member, onSkip}: {member: Member; onSkip: () => void}) {
   const [stage, setStage] = useState<Stage>(state === "edit" ? "questions" : "rent-day")
   const endIntro = useCallback(() => setStage("questions"), [])
   const [step, setStep] = useState(0)
-  const [initial] = useState(() => TILES.map(([name]) => name).filter(name =>
+  // First-time onboarding starts with nothing picked; editing preferences later starts from what you saved.
+  const [initial] = useState(() => state !== "edit" ? [] : TILES.map(([name]) => name).filter(name =>
     member.interests.some(interest => interest.toLowerCase() === name.toLowerCase())).slice(0, PICK_CAP))
   const [likes, setLikes] = useState(initial)
   const [grid, setGrid] = useState<string[]>(prefs ? [...prefs.availability] : START_GRID)

@@ -7,6 +7,7 @@ const sampleFields = ["name", "address", "bookingSystem"] as const
 
 const Draft = Schema.Struct({
   screen: Schema.Int,
+  version: Schema.optional(Schema.Literal(5)),
   editedProfileFields: Schema.optional(Schema.Array(Schema.Literals(sampleFields))),
   requestId: Schema.optional(Schema.String.check(Schema.isUUID(4))),
   studioId: Schema.optional(Schema.String),
@@ -15,7 +16,7 @@ const Draft = Schema.Struct({
     neighborhood: Schema.String,
     perWeek: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 80 })),
     spots: Schema.Int.check(Schema.isBetween({ minimum: 2, maximum: 60 })),
-    booked: Schema.Int
+    booked: Schema.NullOr(Schema.Int)
   }),
   business: Schema.Struct({
     name: Schema.String,
@@ -27,10 +28,10 @@ const Draft = Schema.Struct({
   }),
   goals: Schema.Array(Schema.String).check(Schema.isMaxLength(3)),
   rules: Schema.Struct({
-    floor: Schema.Finite,
-    releaseWindowHours: Schema.Int,
-    maxSeatsPerSession: Schema.Int,
-    maxPerBooking: Schema.Int,
+    floor: Schema.NullOr(Schema.Finite),
+    releaseWindowHours: Schema.NullOr(Schema.Int),
+    maxSeatsPerSession: Schema.NullOr(Schema.Int),
+    maxPerBooking: Schema.NullOr(Schema.Int),
     neverRelease: Schema.Array(Schema.String)
   }),
   release: Schema.Struct({
@@ -99,19 +100,39 @@ export function freshState(params: URLSearchParams): State {
   const neighborhood = NEIGHBORHOODS.find(n => n.name === params.get("hood"))?.name ?? "Williamsburg";
   return {
     screen: 0,
+    version: 5,
     requestId: crypto.randomUUID(),
-    est: { typeId: type.id, neighborhood, ...defaultWeek(type) },
+    est: { typeId: type.id, neighborhood, ...defaultWeek(type), booked: null },
     business: { ...type.sample, typeId: type.id, neighborhood },
     goals: [],
     rules: {
-      floor: DEFAULT_FLOOR,
-      releaseWindowHours: 4,
-      maxSeatsPerSession: 4,
-      maxPerBooking: 2,
-      neverRelease: ["Saturday nights"],
+      floor: null,
+      releaseWindowHours: null,
+      maxSeatsPerSession: null,
+      maxPerBooking: null,
+      neverRelease: [],
     },
     release: { title: type.chip.title, startsAt: defaultStart(), capacity: type.week.spots, seats: 4, price: type.avgPrice },
   };
+}
+
+// Prior drafts stored defaults before the corresponding questions had even been shown.
+// Keep answers from reached steps and edited values when opening an older draft.
+function migrateDraft(state: State): State {
+  if (state.version === 5) return state
+  const { screen, rules, est } = state
+  return {
+    ...state,
+    version: 5,
+    est: screen < 3 && est.booked === typeById(est.typeId).week.booked ? { ...est, booked: null } : est,
+    rules: {
+      floor: screen < 6 && (rules.floor === DEFAULT_FLOOR || rules.floor === 0.8) ? null : rules.floor,
+      releaseWindowHours: screen < 5 && rules.releaseWindowHours === 4 ? null : rules.releaseWindowHours,
+      maxSeatsPerSession: screen < 7 && rules.maxSeatsPerSession === 4 ? null : rules.maxSeatsPerSession,
+      maxPerBooking: screen < 7 && rules.maxPerBooking === 2 ? null : rules.maxPerBooking,
+      neverRelease: screen < 8 && rules.neverRelease.length === 1 && rules.neverRelease[0] === "Saturday nights" ? [] : rules.neverRelease,
+    },
+  }
 }
 
 export function loadState(params: URLSearchParams, screenCount: number): State {
@@ -119,7 +140,7 @@ export function loadState(params: URLSearchParams, screenCount: number): State {
     try {
       const draft = decodeDraft(localStorage.getItem(STORAGE_KEY))
       if (Option.isSome(draft) && draft.value.screen >= 0 && draft.value.screen < screenCount) {
-        const state = draft.value
+        const state = migrateDraft(draft.value)
         // Older drafts could reach “live” without ever publishing.
         if (state.requestId && (state.screen !== screenCount - 1 || state.studioId)) return state
         return { ...state, requestId: crypto.randomUUID(), screen: Math.min(state.screen, screenCount - 2) }

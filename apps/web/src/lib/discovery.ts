@@ -6,7 +6,7 @@ export { matchesInterests } from "@open-seats/domain/Discovery"
 
 type Session = Pick<Listing, "category" | "title" | "tags" | "description" | "startsAt" | "seatsLeft" | "openSeatPriceCents">
 
-export function fitsSchedule(listing: Session, prefs: MemberPreferences, zone: string) {
+export function fitsSchedule(listing: Session, prefs: Pick<MemberPreferences, "availability" | "partySize" | "budgetDollars">, zone: string) {
   const ms = toMillis(listing.startsAt)
   const hour = localHour(ms, zone)
   const slot = hour < 12 ? "Morning" : hour < 17 ? "Afternoon" : hour < 20 ? "Evening" : "Late"

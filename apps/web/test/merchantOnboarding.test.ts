@@ -14,6 +14,28 @@ describe("merchant onboarding", () => {
     expect(html).not.toContain('href="/onboarding"')
   })
 
+  it("starts the questions blank while keeping the known business profile", () => {
+    const state = freshState(new URLSearchParams())
+    expect(state.business.name).toBeTruthy()
+    expect(state.est.booked).toBeNull()
+    expect(state.goals).toEqual([])
+    expect(state.rules).toEqual({
+      floor: null, releaseWindowHours: null, maxSeatsPerSession: null, maxPerBooking: null, neverRelease: []
+    })
+  })
+
+  it("clears unreached defaults in an older draft and preserves answered or edited rules", () => {
+    const params = new URLSearchParams()
+    const draft = {
+      ...freshState(params), version: undefined, screen: 6,
+      rules: { floor: 0.7, releaseWindowHours: 2, maxSeatsPerSession: 4, maxPerBooking: 3, neverRelease: ["Saturday nights"] }
+    }
+    vi.stubGlobal("localStorage", { getItem: () => JSON.stringify(draft) })
+    expect(loadState(params, 12).rules).toEqual({
+      floor: 0.7, releaseWindowHours: 2, maxSeatsPerSession: null, maxPerBooking: 3, neverRelease: []
+    })
+  })
+
   it("resumes only the merchant draft unless a new business type is requested", () => {
     const params = new URLSearchParams()
     const draft = { ...freshState(params), screen: 3, goals: ["keep-prices"] }

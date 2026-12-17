@@ -8,7 +8,8 @@ import BookingSystem from "./BookingSystem.tsx";
 import Estimator from "./Estimator.tsx";
 import LiveScreen from "./LiveScreen.tsx";
 import { gsap } from "../lib/gsap.ts";
-import { NEIGHBORHOODS, estimate, money } from "./merchants.ts";
+import { ChoiceRange } from "../components/ChoiceRange.tsx"
+import { DEFAULT_FLOOR, NEIGHBORHOODS, estimate, money } from "./merchants.ts";
 
 import { STORAGE_KEY, freshState, loadState, typeById, updateEstimate, updateProfile, type State } from "./draft.ts"
 
@@ -81,20 +82,15 @@ export default function Setup() {
   }, [state.screen]);
 
   const type = typeById(state.business.typeId);
-  const est = useMemo(() => estimate(type, state.est, state.rules.floor), [type, state.est, state.rules.floor]);
+  const week = useMemo(() => ({ ...state.est, booked: state.est.booked ?? Math.min(type.week.booked, state.est.spots) }), [state.est, type]);
+  const floor = state.rules.floor;
+  const est = useMemo(() => estimate(type, week, floor ?? DEFAULT_FLOOR), [type, week, floor]);
 
   const set = <K extends keyof State>(key: K, value: State[K]) => setState((s) => ({ ...s, [key]: value }));
   const setRules = (patch: Partial<Rules>) => setState((s) => ({ ...s, rules: { ...s.rules, ...patch } }));
   const { id: screen, segment } = SCREENS[state.screen] ?? SCREENS[0];
 
-  const next = () =>
-    setState((s) => {
-      const leaving = SCREENS[s.screen]?.id;
-      // "Keep my prices intact" starts the floor higher.
-      const rules =
-        leaving === "goals" && s.goals.includes("keep-prices") && s.rules.floor < 0.8 ? { ...s.rules, floor: 0.8 } : s.rules;
-      return { ...s, rules, screen: Math.min(s.screen + 1, SCREENS.length - 1) };
-    });
+  const next = () => setState(s => ({ ...s, screen: Math.min(s.screen + 1, SCREENS.length - 1) }));
   const back = () => set("screen", Math.max(state.screen - 1, 0));
   const reset = () => {
     setState(freshState(new URLSearchParams()));
@@ -106,7 +102,7 @@ export default function Setup() {
   const flipFrom = useRef<DOMRect | null>(null);
   const [publishError, setPublishError] = useState("")
   const finish = async () => {
-    if (publishing) return;
+    if (publishing || !canContinue.release) return;
     flipFrom.current = null;
     setPublishing(true);
     setPublishError("")
@@ -162,12 +158,17 @@ export default function Setup() {
   const canContinue: Partial<Record<ScreenId, boolean>> = {
     "goals-intro": !!state.business.name.trim(),
     goals: state.goals.length > 0,
-    release: state.release.title.trim().length > 1 && !!state.release.startsAt && state.release.price >= 0 &&
+    fullness: state.est.booked !== null,
+    window: state.rules.releaseWindowHours !== null,
+    floor: floor !== null,
+    limits: state.rules.maxSeatsPerSession !== null && state.rules.maxPerBooking !== null,
+    release: floor !== null && state.rules.releaseWindowHours !== null &&
+      state.rules.maxSeatsPerSession !== null && state.rules.maxPerBooking !== null && state.release.title.trim().length > 1 && !!state.release.startsAt && state.release.price >= 0 &&
       Number.isInteger(state.release.seats) && Number.isInteger(state.release.capacity) &&
       state.release.seats > 0 && state.release.seats <= state.release.capacity,
   };
 
-  const discounted = Math.round(state.release.price * state.rules.floor);
+  const discounted = Math.round(state.release.price * (floor ?? DEFAULT_FLOOR));
   const pts = discounted * 80; // ~1.25¢ per point, labelled as an estimate
 
   return (
@@ -218,10 +219,12 @@ export default function Setup() {
           {screen === "estimate" && (
             <div className="mx-auto max-w-6xl">
               <Estimator
-                initial={state.est}
+                initial={week}
                 businessName={state.business.name}
                 bookingSystem={state.business.bookingSystem}
-                onChange={(v) => setState(s => updateEstimate(s, v))}
+                onChange={(v) => setState(s => updateEstimate(s, {
+                  ...v, booked: s.est.booked !== null && s.est.typeId === v.typeId ? v.booked : null,
+                }))}
               />
             </div>
           )}
@@ -233,29 +236,22 @@ export default function Setup() {
             >
               <div className="rounded-2xl border border-line px-6 py-10 text-center">
                 <p className="display text-[64px] leading-none tabular-nums md:text-[80px]">
-                  {state.est.booked} of {state.est.spots}
+                  {state.est.booked ?? "—"} of {state.est.spots}
                 </p>
                 <p className="mt-3 text-[15px] text-ink-soft">
                   {type.words.spots} booked in a typical {type.words.session}
                 </p>
                 <div className="mx-auto mt-8 max-w-sm">
-                  <input
-                    type="range"
-                    min={1}
-                    max={state.est.spots}
-                    value={state.est.booked}
-                    onChange={(e) => setState((s) => ({ ...s, est: { ...s.est, booked: Number(e.target.value) } }))}
-                    className="slider"
-                    style={{ ["--pct" as string]: `${((state.est.booked - 1) / Math.max(1, state.est.spots - 1)) * 100}%` }}
-                    aria-label={`Booked ${type.words.spots} in a typical ${type.words.session}`}
-                  />
+                  <ChoiceRange min={1} max={state.est.spots} value={state.est.booked}
+                    onChange={(booked) => setState(s => ({ ...s, est: { ...s.est, booked } }))}
+                    className="slider" label={`Booked ${type.words.spots} in a typical ${type.words.session}`} />
                   <div className="mt-2 flex justify-between text-xs text-label">
                     <span>Mostly empty</span>
                     <span>Sold out</span>
                   </div>
                 </div>
                 <p className="mt-6 text-sm text-ink-soft">
-                  {est.openPerWeek > 0 ? (
+                  {state.est.booked === null ? "Choose how many spots are usually booked." : est.openPerWeek > 0 ? (
                     <>
                       About {est.openPerWeek} open {type.words.spots} a week, worth about{" "}
                       <span className="font-medium text-ink">{money(est.revenue)}</span> a month.
@@ -294,32 +290,23 @@ export default function Setup() {
             <Question title="What's the lowest price you'd accept?" subtitle="Open Seats™ never goes below this floor. Your own members never see the discount.">
               <div className="rounded-2xl border border-line px-6 py-10 text-center">
                 <p className="display text-[64px] leading-none tabular-nums md:text-[80px]">
-                  {money(Math.round(type.avgPrice * state.rules.floor))}
+                  {floor === null ? "—" : money(Math.round(type.avgPrice * floor))}
                 </p>
                 <p className="mt-3 text-[15px] text-ink-soft">
-                  per seat · {Math.round(state.rules.floor * 100)}% of your usual {money(type.avgPrice)}
+                  {floor === null ? "Choose a floor price per seat" : `per seat · ${Math.round(floor * 100)}% of your usual ${money(type.avgPrice)}`}
                 </p>
                 <div className="mx-auto mt-8 max-w-sm">
-                  <input
-                    type="range"
-                    min={50}
-                    max={90}
-                    step={5}
-                    value={Math.round(state.rules.floor * 100)}
-                    onChange={(e) => setRules({ floor: Number(e.target.value) / 100 })}
-                    className="slider"
-                    style={{ ["--pct" as string]: `${((state.rules.floor * 100 - 50) / 40) * 100}%` }}
-                    aria-label="Floor price"
-                  />
+                  <ChoiceRange min={50} max={90} step={5} value={floor === null ? null : Math.round(floor * 100)}
+                    onChange={(percent) => setRules({ floor: percent / 100 })} className="slider" label="Floor price" />
                   <div className="mt-2 flex justify-between text-xs text-label">
                     <span>50%</span>
                     <span>90%</span>
                   </div>
                 </div>
-                <p className="mt-6 text-sm text-ink-soft">
+                {floor !== null && <p className="mt-6 text-sm text-ink-soft">
                   At this floor: about <span className="font-medium text-ink">{money(est.revenue)}</span> a month from{" "}
                   {est.seatsFilled} {type.words.spots}.
-                </p>
+                </p>}
               </div>
             </Question>
           )}
@@ -426,7 +413,7 @@ export default function Setup() {
                   </StackedField>
                 </div>
               </fieldset>
-              {state.release.seats > state.rules.maxSeatsPerSession && (
+              {state.rules.maxSeatsPerSession !== null && state.release.seats > state.rules.maxSeatsPerSession && (
                 <p data-release-note className="text-sm text-[#b4551f]">
                   That&apos;s above your limit of {state.rules.maxSeatsPerSession} seats per session. Open Seats™ will cap it.
                 </p>
@@ -438,14 +425,14 @@ export default function Setup() {
             </Question>
           )}
 
-          {screen === "live" && (
+          {screen === "live" && floor !== null && (
             <LiveScreen
               studioId={state.studioId ?? ""}
               businessName={state.business.name}
               hood={hood}
               goals={state.goals.map((id) => GOALS.find((g) => g.id === id)?.title).filter((t): t is string => !!t)}
               rules={[
-                ["Floor price", `${Math.round(state.rules.floor * 100)}% of full price`],
+                ["Floor price", `${Math.round(floor * 100)}% of full price`],
                 ["Release window", `${state.rules.releaseWindowHours} hours before start`],
                 ["Limits", `${state.rules.maxSeatsPerSession} per session · ${state.rules.maxPerBooking} per booking`],
                 ["Never on", state.rules.neverRelease.join(", ") || "No blackout times"],
@@ -630,7 +617,7 @@ function CounterRow({
 }: {
   label: string;
   hint: string;
-  value: number;
+  value: number | null;
   min: number;
   max: number;
   onChange: (v: number) => void;
@@ -644,13 +631,13 @@ function CounterRow({
         <p className="mt-1 text-[15px] text-ink-soft">{hint}</p>
       </div>
       <div className="flex shrink-0 items-center gap-4">
-        <button type="button" className={btn} onClick={() => onChange(value - 1)} disabled={value <= min} aria-label={`Fewer ${label.toLowerCase()}`}>
+        <button type="button" className={btn} onClick={() => onChange((value ?? min) - 1)} disabled={value === null || value <= min} aria-label={`Fewer ${label.toLowerCase()}`}>
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
             <path d="M2 6h8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
           </svg>
         </button>
-        <span className="w-6 text-center text-[16px] tabular-nums">{value}</span>
-        <button type="button" className={btn} onClick={() => onChange(value + 1)} disabled={value >= max} aria-label={`More ${label.toLowerCase()}`}>
+        <span className="w-6 text-center text-[16px] tabular-nums">{value ?? "—"}</span>
+        <button type="button" className={btn} onClick={() => onChange(value === null ? min : value + 1)} disabled={value !== null && value >= max} aria-label={`More ${label.toLowerCase()}`}>
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
             <path d="M2 6h8M6 2v8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
           </svg>
@@ -762,7 +749,7 @@ function ListingPreview({ state, discounted, pts, live }: { state: State; discou
   const type = typeById(state.business.typeId);
   const starts = state.release.startsAt ? new Date(state.release.startsAt) : null;
   const when = starts ? starts.toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }) : "Soon";
-  const off = Math.round((1 - state.rules.floor) * 100);
+  const off = Math.round((1 - (state.rules.floor ?? DEFAULT_FLOOR)) * 100);
   return (
     <div data-flip-id="listing" className={`overflow-hidden rounded-2xl border border-line bg-white shadow-[0_8px_24px_rgba(0,0,0,0.08)] ${live ? "" : "max-w-sm"}`}>
       <div className="relative aspect-[4/3]">
@@ -786,7 +773,7 @@ function ListingPreview({ state, discounted, pts, live }: { state: State; discou
                 <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#3fc27c]" />
               </span>
             )}
-            {Math.min(state.release.seats, state.rules.maxSeatsPerSession)} seats left
+            {Math.min(state.release.seats, state.rules.maxSeatsPerSession ?? state.release.seats)} seats left
           </p>
         </div>
         <p className="mt-1 text-lg leading-tight">{state.release.title || "Untitled session"}</p>

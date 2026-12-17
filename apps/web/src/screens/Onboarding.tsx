@@ -96,10 +96,9 @@ function PickInterests({ likes, setLikes, onNext, count }: { count: number | und
                 {items.map((n) => {
                   const on = likes.includes(n), locked = full && !on;
                   return (
-                    <button key={g + n} disabled={locked} aria-pressed={on} onClick={() => setLikes((s) => (on ? s.filter((x) => x !== n) : [...s, n]))} className={`flex h-14 items-center justify-between rounded-full border gap-1.5 px-1.5 sm:gap-2 sm:px-2.5 text-left text-[15px] font-medium outline-none transition-colors duration-200 focus:outline-none ${on ? "border-transparent bg-[#e6e8eb]" : locked ? "border-[#f0f0f0] bg-white text-[#b3b7bb]" : "border-[#e1e4e6] bg-white hover:border-[#b3b7bb]"}`}>
-                      <img src={photoFor(n)} alt="" className={`size-8 shrink-0 rounded-full object-cover sm:size-10 ${locked ? "opacity-50" : ""}`} />
-                      <span className="flex-1 leading-tight">{n}</span>
-                      <span className={`grid size-6 shrink-0 place-items-center rounded-full sm:size-9 ${on ? "bg-white" : "bg-[#f0f0f0]"}`}>{on ? <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" /></svg> : <span aria-hidden className="text-[18px] leading-none">+</span>}</span>
+                    <button key={g + n} disabled={locked} aria-pressed={on} onClick={() => setLikes((s) => (on ? s.filter((x) => x !== n) : [...s, n]))} className={`flex h-14 items-center justify-between rounded-full border pl-3 lg:pl-6 pr-2.5 text-left text-[15px] font-medium outline-none transition-colors duration-200 focus:outline-none ${on ? "border-transparent bg-[#e6e8eb]" : locked ? "border-[#f0f0f0] bg-white text-[#b3b7bb]" : "border-[#e1e4e6] bg-white hover:border-[#b3b7bb]"}`}>
+                      {n}
+                      <span className={`grid size-9 place-items-center rounded-full ${on ? "bg-white" : "bg-[#f0f0f0]"}`}>{on ? <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" /></svg> : <span aria-hidden className="text-[18px] leading-none">+</span>}</span>
                     </button>
                   );
                 })}

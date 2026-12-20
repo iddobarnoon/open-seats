@@ -1,5 +1,7 @@
 # Open Seats
 
+**1st overall** at [eeg/hack 2026](https://hack.nyueeg.org/) · 1st in Vert (UI/UX) · 4th in String (browser use) · Finalist in four tracks
+
 Open Seats lets a Bilt member find discounted seats at local experiences in New York. A member can ask for a pottery class on Thursday evening, save a watch and have the concierge hold a matching seat. The member opens the order to pay through hosted Bilt Checkout.
 
 Partner listings represent demo inventory released through the merchant console. Scouted listings come from public event pages through String. Open Seats estimates their discount and points value. Bilt Checkout uses guest staging sessions and test cards. It does not spend the member’s points.
